@@ -1,0 +1,574 @@
+//! Turns raw state into what the UI shows. This is where relevance is decided.
+use crate::intel::normal_name;
+use crate::model::*;
+use crate::{scan, version};
+use serde::Serialize;
+use std::collections::{BTreeMap, HashMap, HashSet};
+
+/// How much a finding matters for a folder, most urgent first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Tier {
+    /// Known to be exploited, malicious, or critical in code you call yourself.
+    Act,
+    /// A runtime package you declare or import.
+    Used,
+    /// A runtime package that only another dependency needs.
+    Indirect,
+    /// Only reachable through development tooling, or a maintenance notice.
+    Dev,
+    Dismissed,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Snapshot {
+    folders: Vec<FolderView>,
+    packages: Vec<PackageRow>,
+    advisories: Vec<AdvisoryRow>,
+    news: Vec<NewsRow>,
+    sources: Vec<Source>,
+    settings: Settings,
+    last_check: i64,
+    errors: Vec<String>,
+    has_x_token: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct FolderView {
+    id: String,
+    name: String,
+    path: String,
+    last_scan: i64,
+    error: Option<String>,
+    package_count: usize,
+    unchecked: usize,
+    lockfiles: Vec<Lockfile>,
+    uncovered: Vec<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PackageRow {
+    pub key: String,
+    pub folder_id: String,
+    pub ecosystem: String,
+    pub name: String,
+    pub tier: Tier,
+    pub reason: String,
+    pub severity: String,
+    pub exploited: bool,
+    pub malware: bool,
+    pub epss: Option<f32>,
+    pub direct: bool,
+    pub dev: bool,
+    pub traceable: bool,
+    pub installs: Vec<Install>,
+    pub imports: Vec<Import>,
+    pub import_count: usize,
+    /// The version that fixes every open advisory that has a fix.
+    pub fix: Option<String>,
+    pub unfixed: usize,
+    pub advisories: Vec<Finding>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Install {
+    version: String,
+    lockfile: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Finding {
+    pub id: String,
+    pub cve: Option<String>,
+    pub summary: String,
+    pub severity: String,
+    pub score: Option<f32>,
+    pub epss: Option<f32>,
+    pub kev: Option<Kev>,
+    pub malware: bool,
+    pub informational: bool,
+    pub fix: Option<String>,
+    pub published: String,
+    pub tier: Tier,
+    pub dismissed: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AdvisoryRow {
+    #[serde(flatten)]
+    advisory: AdvisoryView,
+    exploited: bool,
+    /// affected | installed | none
+    status: &'static str,
+    /// Folder ids the status refers to.
+    folders: Vec<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AdvisoryView {
+    id: String,
+    cve: Option<String>,
+    summary: String,
+    description: String,
+    severity: String,
+    kind: String,
+    published: String,
+    url: String,
+    packages: Vec<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct NewsRow {
+    #[serde(flatten)]
+    item: NewsItem,
+    mentions: Vec<Mention>,
+}
+
+#[derive(Serialize, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+struct Mention {
+    label: String,
+    /// True when the item names a vulnerability found in a folder, false when it only names a package in use.
+    finding: bool,
+    folders: Vec<String>,
+}
+
+fn severity_rank(s: &str) -> u8 {
+    match s {
+        "critical" => 0,
+        "high" => 1,
+        "moderate" => 2,
+        "low" => 3,
+        _ => 4,
+    }
+}
+
+pub fn dismiss_key(folder: &str, ecosystem: &str, name: &str, advisory: &str) -> String {
+    format!("{folder}|{ecosystem}|{name}|{advisory}")
+}
+
+/// Databases describe the same flaw under several ids. Returns one advisory per flaw, GitHub's if it has one.
+fn dedupe<'a>(mut vulns: Vec<&'a Vuln>) -> Vec<&'a Vuln> {
+    vulns.sort_by_key(|v| (!v.id.starts_with("GHSA-"), severity_rank(&v.severity), v.id.clone()));
+    let mut seen: HashSet<&str> = HashSet::new();
+    let mut out = vec![];
+    for v in vulns {
+        let ids: Vec<&str> = std::iter::once(&v.id).chain(&v.aliases).map(String::as_str).collect();
+        if !ids.iter().any(|i| seen.contains(i)) {
+            out.push(v);
+        }
+        seen.extend(ids);
+    }
+    out
+}
+
+pub fn packages(s: &State) -> Vec<PackageRow> {
+    let mut rows = vec![];
+    for folder in &s.folders {
+        let mut groups: BTreeMap<(&str, &str), Vec<&Installed>> = BTreeMap::new();
+        for p in &folder.scan.packages {
+            let hit = s.matches.get(&pkg_key(&p.ecosystem, &p.name, &p.version)).is_some_and(|m| !m.is_empty());
+            if hit {
+                groups.entry((&p.ecosystem, &p.name)).or_default().push(p);
+            }
+        }
+        for ((ecosystem, name), installs) in groups {
+            if let Some(r) = row(s, folder, ecosystem, name, &installs) {
+                rows.push(r);
+            }
+        }
+    }
+    rows.sort_by(|a, b| {
+        let k = |r: &PackageRow| (r.tier, !r.malware, !r.exploited, severity_rank(&r.severity));
+        k(a).cmp(&k(b))
+            .then(b.epss.unwrap_or(0.0).total_cmp(&a.epss.unwrap_or(0.0)))
+            .then_with(|| a.name.cmp(&b.name))
+    });
+    rows
+}
+
+fn row(s: &State, folder: &Folder, ecosystem: &str, name: &str, installs: &[&Installed]) -> Option<PackageRow> {
+    let direct = installs.iter().any(|p| p.direct);
+    let dev = installs.iter().all(|p| p.dev);
+    let imports = folder.scan.imports.get(&format!("{ecosystem}|{name}")).cloned().unwrap_or_default();
+    let imported = imports.iter().any(|i| !i.test);
+    let used = direct || imported;
+
+    let ids = |p: &Installed| s.matches.get(&pkg_key(&p.ecosystem, &p.name, &p.version));
+    let unique: HashSet<&String> = installs.iter().filter_map(|p| ids(p)).flatten().collect();
+    let vulns = dedupe(unique.into_iter().filter_map(|id| s.vulns.get(id)).collect());
+
+    let mut findings: Vec<Finding> = vulns
+        .into_iter()
+        .map(|v| {
+            let entry = v.entry(ecosystem, name);
+            let informational = !entry.is_empty() && entry.iter().all(|a| a.informational);
+            let all = || std::iter::once(&v.id).chain(&v.aliases);
+            let kev = all().find_map(|i| s.kev.get(i)).cloned();
+            let epss = all().filter_map(|i| s.epss.get(i)).copied().reduce(f32::max);
+            let dismissed = s.dismissed.get(&dismiss_key(&folder.id, ecosystem, name, &v.id)).cloned();
+            let critical = v.severity == "critical" || epss.is_some_and(|e| e >= 0.5);
+            let tier = if dismissed.is_some() {
+                Tier::Dismissed
+            } else if v.malware {
+                Tier::Act // Malware runs at install time, so dev-only is no protection.
+            } else if dev || informational {
+                Tier::Dev
+            } else if kev.is_some() || (used && critical) {
+                Tier::Act
+            } else if used {
+                Tier::Used
+            } else {
+                Tier::Indirect
+            };
+            // Only the versions this advisory applies to need the upgrade.
+            let fix = installs
+                .iter()
+                .filter(|p| ids(p).is_some_and(|m| all().any(|i| m.contains(i))))
+                .map(|p| v.fix_for(ecosystem, name, &p.version))
+                .collect::<Option<Vec<_>>>()
+                .and_then(|f| f.into_iter().max_by(|a, b| version::compare(a, b)));
+            Finding {
+                id: v.id.clone(),
+                cve: v.cve().map(str::to_string),
+                summary: v.summary.clone(),
+                severity: v.severity.clone(),
+                score: v.score,
+                published: v.published.clone(),
+                malware: v.malware,
+                epss,
+                kev,
+                informational,
+                fix,
+                tier,
+                dismissed,
+            }
+        })
+        .collect();
+    findings.sort_by(|a, b| {
+        (a.tier, a.kev.is_none(), severity_rank(&a.severity)).cmp(&(b.tier, b.kev.is_none(), severity_rank(&b.severity)))
+            .then(b.epss.unwrap_or(0.0).total_cmp(&a.epss.unwrap_or(0.0)))
+    });
+    let tier = findings.first()?.tier;
+    let open: Vec<&Finding> = findings.iter().filter(|f| f.dismissed.is_none() || tier == Tier::Dismissed).collect();
+    let exploited = open.iter().any(|f| f.kev.is_some());
+    let malware = open.iter().any(|f| f.malware);
+    let severity = open.iter().map(|f| f.severity.clone()).min_by_key(|s| severity_rank(s)).unwrap_or_default();
+    let epss = open.iter().filter_map(|f| f.epss).reduce(f32::max);
+    let reason = reason(tier, &open, direct, imported, dev);
+    Some(PackageRow {
+        key: format!("{}|{ecosystem}|{name}", folder.id),
+        folder_id: folder.id.clone(),
+        ecosystem: ecosystem.into(),
+        name: name.into(),
+        fix: open.iter().filter_map(|f| f.fix.clone()).max_by(|a, b| version::compare(a, b)),
+        unfixed: open.iter().filter(|f| f.fix.is_none() && !f.informational).count(),
+        traceable: scan::traceable(ecosystem),
+        installs: installs.iter().map(|p| Install { version: p.version.clone(), lockfile: p.lockfile.clone() }).collect(),
+        import_count: imports.len(),
+        imports: imports.into_iter().take(25).collect(),
+        advisories: findings,
+        tier,
+        reason,
+        severity,
+        exploited,
+        malware,
+        epss,
+        direct,
+        dev,
+    })
+}
+
+fn reason(tier: Tier, open: &[&Finding], direct: bool, imported: bool, dev: bool) -> String {
+    let usage = if imported {
+        "your code imports it"
+    } else if direct {
+        "you depend on it directly"
+    } else {
+        "another runtime dependency needs it"
+    };
+    match tier {
+        Tier::Act if open.iter().any(|f| f.malware) => {
+            "This version is reported as malicious. Treat machines that installed it as compromised".into()
+        }
+        Tier::Act if open.iter().any(|f| f.kev.is_some()) => format!("Attackers are exploiting this, and {usage}"),
+        Tier::Act if open.iter().any(|f| f.severity == "critical") => format!("Rated critical, and {usage}"),
+        Tier::Act => format!("Likely to be exploited soon, and {usage}"),
+        Tier::Used if imported => "Your code imports it".into(),
+        Tier::Used => "You depend on it directly".into(),
+        Tier::Indirect => "Only needed by another dependency".into(),
+        Tier::Dev if dev => "Only used by development tooling".into(),
+        Tier::Dev => "Maintenance notice, not a vulnerability".into(),
+        Tier::Dismissed => "You dismissed every advisory".into(),
+    }
+}
+
+/// Package names that are also ordinary words; a news item has to spell them `name.js` to count.
+const COMMON_WORDS: &[&str] = &[
+    "account", "address", "agent", "attack", "async", "base", "browser", "build", "bytes", "cache", "chrome", "client",
+    "cloud", "code", "color", "colors", "command", "common", "config", "connect", "content", "context", "cookie", "core",
+    "crypto", "data", "date", "debug", "defined", "delegates", "deploy", "digest", "either", "email", "engine", "error",
+    "errors", "escape", "events", "express", "extend", "extended", "faker", "file", "files", "find", "flat", "form",
+    "forms", "formula", "framework", "fresh", "generic", "glob", "global", "hash", "host", "hosts", "html", "http",
+    "https", "icons", "image", "images", "index", "inherits", "input", "install", "instant", "itself", "json", "keyring",
+    "link", "linux", "list", "local", "login", "macos", "mail", "marked", "match", "media", "memory", "merge", "model",
+    "module", "motion", "native", "network", "news", "next", "node", "note", "notify", "number", "object", "once",
+    "open", "options", "package", "parse", "password", "patch", "path", "plist", "process", "proxy", "query", "random",
+    "react", "regex", "registry", "release", "remote", "request", "requests", "resolve", "rich", "router", "safe",
+    "search", "secure", "security", "send", "server", "session", "shell", "signature", "site", "socket", "source",
+    "split", "state", "stream", "string", "style", "table", "target", "test", "text", "through", "time", "token",
+    "tools", "type", "types", "update", "upload", "user", "uuid", "validator", "version", "view", "wallet", "warning",
+    "watch", "which", "windows", "word", "wheel", "write", "yargs", "zone",
+];
+
+pub fn snapshot(s: &State, has_x_token: bool) -> Snapshot {
+    let packages = packages(s);
+
+    // name -> (versions, folders) of everything installed
+    let mut installed: HashMap<(&str, String), Vec<(&str, &str)>> = HashMap::new();
+    let mut by_name: HashMap<String, (bool, Vec<String>)> = HashMap::new();
+    for f in &s.folders {
+        for p in &f.scan.packages {
+            installed
+                .entry((&p.ecosystem, normal_name(&p.ecosystem, &p.name)))
+                .or_default()
+                .push((&f.id, &p.version));
+            let e = by_name.entry(p.name.to_lowercase()).or_default();
+            e.0 |= p.direct;
+            if !e.1.contains(&f.id) {
+                e.1.push(f.id.clone());
+            }
+        }
+    }
+    let mut by_cve: HashMap<&str, Vec<String>> = HashMap::new();
+    for p in &packages {
+        for cve in p.advisories.iter().filter(|a| a.dismissed.is_none()).filter_map(|a| a.cve.as_deref()) {
+            let e = by_cve.entry(cve).or_default();
+            if !e.contains(&p.folder_id) {
+                e.push(p.folder_id.clone());
+            }
+        }
+    }
+
+    let advisories = s
+        .advisories
+        .iter()
+        .map(|a| {
+            let (mut affected, mut present) = (vec![], vec![]);
+            for p in &a.packages {
+                for (folder, v) in installed.get(&(p.ecosystem.as_str(), p.name.clone())).into_iter().flatten() {
+                    let list = if version::in_range(v, &p.range) { &mut affected } else { &mut present };
+                    if !list.contains(&folder.to_string()) {
+                        list.push(folder.to_string());
+                    }
+                }
+            }
+            if let Some(f) = a.cve.as_deref().and_then(|c| by_cve.get(c)) {
+                affected.extend(f.iter().filter(|f| !affected.contains(f)).cloned().collect::<Vec<_>>());
+            }
+            let (status, folders) = match (affected.is_empty(), present.is_empty()) {
+                (false, _) => ("affected", affected),
+                (_, false) => ("installed", present),
+                _ => ("none", vec![]),
+            };
+            let mut names: Vec<String> = vec![];
+            for p in &a.packages {
+                if !names.contains(&p.name) {
+                    names.push(p.name.clone());
+                }
+            }
+            AdvisoryRow {
+                exploited: a.kind == "exploited" || a.cve.as_ref().is_some_and(|c| s.kev.contains_key(c)),
+                status,
+                folders,
+                advisory: AdvisoryView {
+                    id: a.id.clone(),
+                    cve: a.cve.clone(),
+                    summary: a.summary.clone(),
+                    description: a.description.clone(),
+                    severity: a.severity.clone(),
+                    kind: a.kind.clone(),
+                    published: a.published.clone(),
+                    url: a.url.clone(),
+                    packages: names,
+                },
+            }
+        })
+        .collect();
+
+    let news = s
+        .news
+        .iter()
+        .map(|n| {
+            let mut mentions: Vec<Mention> = vec![];
+            for cve in &n.cves {
+                if let Some(f) = by_cve.get(cve.as_str()) {
+                    mentions.push(Mention { label: cve.clone(), finding: true, folders: f.clone() });
+                }
+            }
+            for label in package_mentions(&format!("{} {}", n.title, n.summary), &by_name) {
+                let folders = by_name[&label].1.clone();
+                mentions.push(Mention { label, finding: false, folders });
+            }
+            NewsRow { item: n.clone(), mentions }
+        })
+        .collect();
+
+    Snapshot {
+        folders: s
+            .folders
+            .iter()
+            .map(|f| FolderView {
+                id: f.id.clone(),
+                name: f.name.clone(),
+                path: f.path.clone(),
+                last_scan: f.last_scan,
+                error: f.error.clone(),
+                package_count: f.scan.packages.len(),
+                unchecked: f
+                    .scan
+                    .packages
+                    .iter()
+                    .filter(|p| !s.matches.contains_key(&pkg_key(&p.ecosystem, &p.name, &p.version)))
+                    .count(),
+                lockfiles: f.scan.lockfiles.clone(),
+                uncovered: f.scan.uncovered.clone(),
+            })
+            .collect(),
+        packages,
+        advisories,
+        news,
+        sources: s.sources.clone(),
+        settings: s.settings.clone(),
+        last_check: s.last_check,
+        errors: s.errors.clone(),
+        has_x_token,
+    }
+}
+
+/// Finds names of installed packages in free text, erring on the side of missing some over false alarms.
+fn package_mentions(text: &str, by_name: &HashMap<String, (bool, Vec<String>)>) -> Vec<String> {
+    let mut out: Vec<String> = vec![];
+    for word in text.split(|c: char| !(c.is_alphanumeric() || "@/-_.".contains(c))) {
+        let word = word.trim_matches(['.', '-', '/', '_']).to_lowercase();
+        if let Some(stem) = word.strip_suffix(".js").filter(|s| by_name.get(*s).is_some_and(|b| b.0)) {
+            if !out.iter().any(|o| o == stem) {
+                out.push(stem.into());
+            }
+            continue;
+        }
+        let Some((direct, _)) = by_name.get(&word) else { continue };
+        let distinctive = word.contains(['-', '/', '_']);
+        let plain = *direct && word.len() >= 4 && !COMMON_WORDS.contains(&word.as_str());
+        if (distinctive || plain) && !out.contains(&word) {
+            out.push(word);
+        }
+    }
+    out.truncate(4);
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pkg(name: &str, version: &str, direct: bool, dev: bool) -> Installed {
+        Installed { ecosystem: "npm".into(), name: name.into(), version: version.into(), direct, dev, lockfile: "package-lock.json".into() }
+    }
+
+    fn vuln(id: &str, aliases: &[&str], severity: &str, name: &str, fixed: Option<&str>) -> Vuln {
+        Vuln {
+            id: id.into(),
+            aliases: aliases.iter().map(|s| s.to_string()).collect(),
+            severity: severity.into(),
+            affected: vec![Affected {
+                ecosystem: "npm".into(),
+                name: name.into(),
+                ranges: vec![("0".into(), fixed.map(str::to_string))],
+                informational: false,
+            }],
+            ..Default::default()
+        }
+    }
+
+    fn state(installs: Vec<Installed>, vulns: Vec<Vuln>) -> State {
+        let mut s = State::default();
+        for p in &installs {
+            let ids = vulns.iter().filter(|v| v.affected[0].name == p.name).map(|v| v.id.clone()).collect();
+            s.matches.insert(pkg_key("npm", &p.name, &p.version), ids);
+        }
+        s.vulns = vulns.into_iter().map(|v| (v.id.clone(), v)).collect();
+        s.folders.push(Folder { id: "f".into(), scan: Scan { packages: installs, ..Default::default() }, ..Default::default() });
+        s
+    }
+
+    #[test]
+    fn ranks_by_relevance() {
+        let mut s = state(
+            vec![
+                pkg("direct-high", "1.0.0", true, false),
+                pkg("deep-critical", "1.0.0", false, false),
+                pkg("direct-critical", "1.0.0", true, false),
+                pkg("dev-critical", "1.0.0", true, true),
+                pkg("deep-exploited", "1.0.0", false, false),
+                pkg("dev-malware", "1.0.0", false, true),
+                pkg("clean", "1.0.0", true, false),
+            ],
+            vec![
+                vuln("GHSA-1", &[], "high", "direct-high", Some("1.2.0")),
+                vuln("GHSA-2", &[], "critical", "deep-critical", None),
+                vuln("GHSA-3", &[], "critical", "direct-critical", None),
+                vuln("GHSA-4", &[], "critical", "dev-critical", None),
+                vuln("GHSA-5", &["CVE-5"], "moderate", "deep-exploited", None),
+                Vuln { malware: true, ..vuln("MAL-6", &[], "critical", "dev-malware", None) },
+            ],
+        );
+        s.kev.insert("CVE-5".into(), Kev::default());
+        let rows = packages(&s);
+        let got: Vec<_> = rows.iter().map(|r| (r.name.as_str(), r.tier)).collect();
+        assert_eq!(got, [
+            ("dev-malware", Tier::Act),
+            ("deep-exploited", Tier::Act),
+            ("direct-critical", Tier::Act),
+            ("direct-high", Tier::Used),
+            ("deep-critical", Tier::Indirect),
+            ("dev-critical", Tier::Dev),
+        ]);
+
+        s.dismissed.insert(dismiss_key("f", "npm", "direct-critical", "GHSA-3"), "Not reachable".into());
+        assert_eq!(packages(&s).last().unwrap().tier, Tier::Dismissed);
+    }
+
+    #[test]
+    fn merges_aliases_and_picks_highest_fix() {
+        let s = state(
+            vec![pkg("a", "1.0.0", true, false)],
+            vec![
+                vuln("GHSA-1", &["CVE-1"], "high", "a", Some("1.2.0")),
+                vuln("OSV-1", &["CVE-1"], "unknown", "a", Some("1.2.0")),
+                vuln("GHSA-2", &["CVE-2"], "low", "a", Some("1.10.0")),
+                vuln("GHSA-3", &["CVE-3"], "low", "a", None),
+            ],
+        );
+        let r = &packages(&s)[0];
+        assert_eq!(r.advisories.len(), 3);
+        assert_eq!((r.fix.as_deref(), r.unfixed), (Some("1.10.0"), 1));
+    }
+
+    #[test]
+    fn recognises_packages_in_news() {
+        let names = [("lodash", true), ("next", true), ("debug", true), ("event-stream", false), ("qs", true)]
+            .map(|(n, d)| (n.to_string(), (d, vec!["f".to_string()])))
+            .into();
+        assert_eq!(package_mentions("Next.js and Lodash hit; debug the event-stream.", &names), ["next", "lodash", "event-stream"]);
+        assert!(package_mentions("What comes next? Debug builds", &names).is_empty());
+    }
+}

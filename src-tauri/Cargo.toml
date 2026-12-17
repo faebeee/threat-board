@@ -1,0 +1,46 @@
+[package]
+name = "situation-board"
+version = "0.1.0"
+description = "Tracks which published vulnerabilities affect your local code"
+edition = "2024"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[lib]
+# Suffixed so the lib and bin names do not collide on Windows.
+name = "situation_board_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-opener = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1.54.2", features = ["time", "sync", "rt", "macros"] }
+reqwest = { version = "0.13.5", default-features = false, features = ["json", "rustls", "gzip", "brotli", "http2", "charset"] }
+tauri-plugin-dialog = "2.9.0"
+tauri-plugin-notification = "2.8.1"
+feed-rs = "3.1.0"
+regex = "1.13.2"
+ignore = "0.4.35"
+notify = "9.0.0"
+toml = "1.2.3"
+serde_yaml_ng = "0.10.0"
+json5 = "1.3.8"
+futures = "0.3.34"
+chrono = "0.4.46"
+url = "2.5.9"
+keyring = "4.2.0"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true
+
+[dev-dependencies]
+tempfile = "3.27.0"
