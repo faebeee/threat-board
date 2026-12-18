@@ -313,6 +313,7 @@ Canvas page **v2 · Glass ops**. It is a new look for the same app: the data, sc
 | First run (`V2FirstRun`) | §8 in the new look |
 | Project setup — sheet (`V2ProjectSetup`) | Per-project sheet: coverage, lockfiles, images, how fixes are made |
 | Components and states (`V2States`) | The gauge at all four levels, sphere hover, focus and calm states, controls, busy and error states |
+| Motion (`V2Motion`) | Every animation playing, with timing tokens and rules |
 
 ### 16.1 Direction
 
@@ -443,7 +444,50 @@ The `V2States` artboard is the reference for:
 - **Writing the daily summary:** three skeleton lines and "Writing on this computer".
 - **A project that can't be read:** a red-tinted banner that names the project and the likely cause, and says the last scan is shown.
 
-### 16.11 Open questions
+### 16.11 Motion
+
+The board should feel alive, not busy. Motion has two jobs: quiet ambient movement that shows the board is watching, and clear motion when something changes. `V2Motion` plays every animation; Overview and Board use them in place.
+
+**Tokens**
+
+| Token | Value | Used for |
+|---|---|---|
+| `--t-fast` | 120 ms | Hover, press, focus ring |
+| `--t-base` | 200 ms | Tabs, switches, sheet closing, scrim |
+| `--t-move` | 320 ms | Arrive, collapse; sheet opening is 280 ms |
+| `--t-slow` | 600 ms | Gauge settle, first-load draw |
+| `--ease-out` | `cubic-bezier(.2,.8,.2,1)` | Everything that enters or moves |
+| `--ease-spring` | `cubic-bezier(.34,1.56,.64,1)` | Gauge needle only |
+
+**Ambient loops**
+
+- **Drift:** the Overview sphere turns on its own, one turn every 120 s. It stops while the pointer is over it, while dragging and while a tooltip is open, and starts again 4 s later.
+- **Twinkle:** about 1 in 20 healthy dots fades to 20 % and back over 5 s, each at its own offset.
+- **Sweep:** a soft light wedge circles the sphere every 10 s at half strength. While a check runs it speeds up to one turn per project (about 2.5 s) and the 3 px progress bar runs under the top bar.
+- **Pulse:** a ring grows out of each Act now dot every 2.2 s. At most 5 dots pulse at once.
+- **Flow:** dashes on the shared-package arcs move from one project to the other, 1.4 s per cycle, linear.
+- **Breathe:** when there is exactly one top action, its button glow swells every 3.2 s. It stops after the first click.
+- **Live marker:** the LIVE / STREAMING dot keeps its 1.8 s pulse.
+- The gauge needle glows softly every 3 s.
+
+**Event motion**
+
+- **Arrive:** a new report drops 12 px into the stream in 320 ms while older cards move down, and an accent ring fades over 3 s. A new finding's table row gets a short accent flash. Several arrivals at once are grouped into one.
+- **Settle:** when the threat level changes, the needle swings to its new band with a spring (600 ms), and ticks light up 20 ms apart.
+- **Count:** KPI numbers count to their new value in 400 ms, in tabular figures. The "since seen" line fades in under them.
+- **Sheet:** report and project sheets slide in from the right in 280 ms and the board behind dims; closing takes 200 ms.
+- **Resolve:** a fixed or dismissed row flashes accent, shows "Fixed" for a moment, then folds away in 320 ms and the rows below move up.
+- **Draw:** on the first load of each launch, sparklines draw left to right (1.2 s) and bars grow from the baseline, 25 ms apart. A later refresh only changes values.
+
+**Rules**
+
+- Motion means something changed or needs you. Nothing moves just to decorate.
+- No more than 3 loops are visible at once: drift, one group of pulses, and either flow or breathe.
+- Pause everything when the window is hidden or minimised, and on battery saver. Tauri: listen for the window's focus and visibility events.
+- With Reduce motion on (`prefers-reduced-motion`), every loop stops, entrances become 120 ms fades, the sphere stays still until dragged, and numbers change without counting.
+- Animate only `transform` and `opacity` in the DOM. The sphere's dots, twinkle, pulse and sweep are drawn on the same Canvas 2D frame loop, capped at 60 fps, which drops to 30 fps when nothing is changing.
+
+### 16.12 Open questions
 
 - **The sphere's projection.** It is decorative, and the placement of the dots carries no meaning beyond "which project". If that is too much spectacle for a daily tool, the fallback is a flat dot map with the same continents and the same callouts.
 - **Glass on Windows and Linux.** The blur relies on the webview supporting `backdrop-filter`. Where it is not supported, use the solid fallback `#0D171B`.
