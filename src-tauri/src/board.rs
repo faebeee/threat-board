@@ -1,7 +1,9 @@
 //! Turns raw state into what the UI shows. This is where relevance is decided.
 use crate::intel::normal_name;
 use crate::model::*;
-use crate::{scan, version};
+use crate::changes::{self, Changes};
+use crate::threats::{self, ImageRow, Risk};
+use crate::{intel, scan, version};
 use serde::Serialize;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -31,7 +33,25 @@ pub struct Snapshot {
     settings: Settings,
     last_check: i64,
     errors: Vec<String>,
-    has_x_token: bool,
+    services: Vec<crate::radar::ServiceView>,
+    last_health: i64,
+    risks: Vec<Risk>,
+    images: Vec<ImageRow>,
+    changes: Changes,
+    fixes: Vec<FixRun>,
+    summary: Option<Summary>,
+    #[serde(flatten)]
+    status: Status,
+}
+
+/// What the engine knows besides the saved state.
+#[derive(Serialize, Default, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct Status {
+    pub has_x_token: bool,
+    pub has_trivy: bool,
+    pub writing_summary: bool,
+    pub summary_error: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -76,8 +96,8 @@ pub struct PackageRow {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Install {
-    version: String,
-    lockfile: String,
+    pub version: String,
+    pub lockfile: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -263,7 +283,12 @@ fn row(s: &State, folder: &Folder, ecosystem: &str, name: &str, installs: &[&Ins
     let malware = open.iter().any(|f| f.malware);
     let severity = open.iter().map(|f| f.severity.clone()).min_by_key(|s| severity_rank(s)).unwrap_or_default();
     let epss = open.iter().filter_map(|f| f.epss).reduce(f32::max);
-    let reason = reason(tier, &open, direct, imported, dev);
+    let mut reason = reason(tier, &open, direct, imported, dev);
+    if ecosystem == intel::ACTIONS && malware && tier == Tier::Act {
+        reason = "Attackers controlled this version. Move to a fixed one, and replace the secrets your workflows could read".into();
+    } else if ecosystem == intel::ACTIONS {
+        reason = reason.replace("you depend on it directly", "your workflows run it").replace("You depend on it directly", "Your workflows run it");
+    }
     Some(PackageRow {
         key: format!("{}|{ecosystem}|{name}", folder.id),
         folder_id: folder.id.clone(),
@@ -329,18 +354,15 @@ const COMMON_WORDS: &[&str] = &[
     "watch", "which", "windows", "word", "wheel", "write", "yargs", "zone",
 ];
 
-pub fn snapshot(s: &State, has_x_token: bool) -> Snapshot {
-    let packages = packages(s);
+/// Lowercase package name -> (is a direct dependency, folders)
+type Names = HashMap<String, (bool, Vec<String>)>;
+/// CVE -> folders it was found in
+type Cves = HashMap<String, Vec<String>>;
 
-    // name -> (versions, folders) of everything installed
-    let mut installed: HashMap<(&str, String), Vec<(&str, &str)>> = HashMap::new();
-    let mut by_name: HashMap<String, (bool, Vec<String>)> = HashMap::new();
+fn index(s: &State, packages: &[PackageRow]) -> (Names, Cves) {
+    let mut by_name = Names::new();
     for f in &s.folders {
         for p in &f.scan.packages {
-            installed
-                .entry((&p.ecosystem, normal_name(&p.ecosystem, &p.name)))
-                .or_default()
-                .push((&f.id, &p.version));
             let e = by_name.entry(p.name.to_lowercase()).or_default();
             e.0 |= p.direct;
             if !e.1.contains(&f.id) {
@@ -348,13 +370,51 @@ pub fn snapshot(s: &State, has_x_token: bool) -> Snapshot {
             }
         }
     }
-    let mut by_cve: HashMap<&str, Vec<String>> = HashMap::new();
-    for p in &packages {
+    let mut by_cve = Cves::new();
+    for p in packages {
         for cve in p.advisories.iter().filter(|a| a.dismissed.is_none()).filter_map(|a| a.cve.as_deref()) {
-            let e = by_cve.entry(cve).or_default();
+            let e = by_cve.entry(cve.to_string()).or_default();
             if !e.contains(&p.folder_id) {
                 e.push(p.folder_id.clone());
             }
+        }
+    }
+
+    (by_name, by_cve)
+}
+
+fn mentions(n: &NewsItem, (by_name, by_cve): &(Names, Cves)) -> Vec<Mention> {
+    let mut mentions: Vec<Mention> = vec![];
+    for cve in &n.cves {
+        if let Some(f) = by_cve.get(cve.as_str()) {
+            mentions.push(Mention { label: cve.clone(), finding: true, folders: f.clone() });
+        }
+    }
+    for label in package_mentions(&format!("{} {}", n.title, n.summary), by_name) {
+        let folders = by_name[&label].1.clone();
+        mentions.push(Mention { label, finding: false, folders });
+    }
+    mentions
+}
+
+/// Facts for the daily summary.
+pub fn facts(s: &State) -> Vec<crate::summary::Fact> {
+    let (rows, risks) = (packages(s), threats::risks(s));
+    let index = index(s, &rows);
+    let recent = s.news.iter().filter(|n| n.published > now() - 2 * 86_400);
+    let named = recent.map(|n| (n.id.clone(), mentions(n, &index).into_iter().map(|m| m.label).collect::<Vec<_>>()));
+    let named = named.filter(|(_, m)| !m.is_empty()).collect();
+    crate::summary::facts(s, &rows, &risks, &changes::diff(s, &rows, &risks), &named)
+}
+
+pub fn snapshot(s: &State, status: Status) -> Snapshot {
+    let packages = packages(s);
+    let risks = threats::risks(s);
+    let index = index(s, &packages);
+    let mut installed: HashMap<(&str, String), Vec<(&str, &str)>> = HashMap::new();
+    for f in &s.folders {
+        for p in &f.scan.packages {
+            installed.entry((&p.ecosystem, normal_name(&p.ecosystem, &p.name))).or_default().push((&f.id, &p.version));
         }
     }
 
@@ -371,7 +431,7 @@ pub fn snapshot(s: &State, has_x_token: bool) -> Snapshot {
                     }
                 }
             }
-            if let Some(f) = a.cve.as_deref().and_then(|c| by_cve.get(c)) {
+            if let Some(f) = a.cve.as_deref().and_then(|c| index.1.get(c)) {
                 affected.extend(f.iter().filter(|f| !affected.contains(f)).cloned().collect::<Vec<_>>());
             }
             let (status, folders) = match (affected.is_empty(), present.is_empty()) {
@@ -407,19 +467,7 @@ pub fn snapshot(s: &State, has_x_token: bool) -> Snapshot {
     let news = s
         .news
         .iter()
-        .map(|n| {
-            let mut mentions: Vec<Mention> = vec![];
-            for cve in &n.cves {
-                if let Some(f) = by_cve.get(cve.as_str()) {
-                    mentions.push(Mention { label: cve.clone(), finding: true, folders: f.clone() });
-                }
-            }
-            for label in package_mentions(&format!("{} {}", n.title, n.summary), &by_name) {
-                let folders = by_name[&label].1.clone();
-                mentions.push(Mention { label, finding: false, folders });
-            }
-            NewsRow { item: n.clone(), mentions }
-        })
+        .map(|n| NewsRow { item: n.clone(), mentions: mentions(n, &index) })
         .collect();
 
     Snapshot {
@@ -432,7 +480,7 @@ pub fn snapshot(s: &State, has_x_token: bool) -> Snapshot {
                 path: f.path.clone(),
                 last_scan: f.last_scan,
                 error: f.error.clone(),
-                package_count: f.scan.packages.len(),
+                package_count: f.scan.packages.iter().filter(|p| p.ecosystem != intel::ACTIONS).count(),
                 unchecked: f
                     .scan
                     .packages
@@ -443,19 +491,26 @@ pub fn snapshot(s: &State, has_x_token: bool) -> Snapshot {
                 uncovered: f.scan.uncovered.clone(),
             })
             .collect(),
+        changes: changes::diff(s, &packages, &risks),
+        images: threats::images(s),
+        fixes: s.fixes.clone(),
+        summary: s.summary.clone(),
         packages,
+        risks,
         advisories,
         news,
         sources: s.sources.clone(),
         settings: s.settings.clone(),
         last_check: s.last_check,
         errors: s.errors.clone(),
-        has_x_token,
+        status,
+        services: crate::radar::services(s),
+        last_health: s.last_health,
     }
 }
 
 /// Finds names of installed packages in free text, erring on the side of missing some over false alarms.
-fn package_mentions(text: &str, by_name: &HashMap<String, (bool, Vec<String>)>) -> Vec<String> {
+fn package_mentions(text: &str, by_name: &Names) -> Vec<String> {
     let mut out: Vec<String> = vec![];
     for word in text.split(|c: char| !(c.is_alphanumeric() || "@/-_.".contains(c))) {
         let word = word.trim_matches(['.', '-', '/', '_']).to_lowercase();
@@ -493,6 +548,7 @@ mod tests {
                 ecosystem: "npm".into(),
                 name: name.into(),
                 ranges: vec![("0".into(), fixed.map(str::to_string))],
+                closed: vec![],
                 informational: false,
             }],
             ..Default::default()

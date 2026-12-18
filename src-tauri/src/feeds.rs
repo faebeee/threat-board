@@ -212,6 +212,7 @@ fn parse(body: &[u8], source_id: &str, base: &str) -> Option<(Option<String>, Ve
                 url,
                 published,
                 cves,
+                group: String::new(),
             }
         })
         .collect();
@@ -342,6 +343,7 @@ fn parse_x(v: &Value, source_id: &str) -> (Vec<NewsItem>, Option<String>) {
                 summary: if user == "i" { String::new() } else { format!("@{user}") },
                 url: format!("https://x.com/{user}/status/{id}"),
                 published: published.map_or_else(now, |d| d.timestamp()),
+                group: String::new(),
             })
         })
         .collect();

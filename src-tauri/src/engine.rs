@@ -1,20 +1,22 @@
 //! Owns the state: scanning, checking, background refresh, file watching and persistence.
 use crate::board::{self, Tier};
 use crate::model::*;
-use crate::{feeds, intel, lockfiles, scan};
+use crate::{changes, feeds, fix, group, images, intel, lockfiles, radar, releases, scan, summary, threats};
 use notify::{RecursiveMode, Watcher};
 use reqwest::Client;
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter};
 use tauri_plugin_notification::NotificationExt;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 
 const MAX_ADVISORIES: usize = 600;
 const MAX_NEWS: usize = 2000;
+/// Status pages and health checks are polled this often, independently of the vulnerability check.
+const HEALTH_SECONDS: i64 = 300;
 const KEYCHAIN: (&str, &str) = ("ch.fabs.situationboard", "x-api-token");
 
 #[derive(Clone, Serialize)]
@@ -30,8 +32,16 @@ pub struct Engine {
     state: Mutex<State>,
     /// Only one job at a time may scan or fetch.
     job: tokio::sync::Mutex<()>,
+    /// Health polling has its own lock, so a slow status page never delays a scan.
+    health_job: tokio::sync::Mutex<()>,
     watcher: Mutex<Option<notify::RecommendedWatcher>>,
     x_token: Mutex<Option<String>>,
+    status: Mutex<board::Status>,
+    /// Image scans download a lot, so they run one after the other.
+    image_job: tokio::sync::Mutex<()>,
+    summary_job: tokio::sync::Mutex<()>,
+    /// Id of the running fix, and the switch that stops it.
+    fix: Mutex<Option<(String, watch::Sender<bool>)>>,
 }
 
 impl Engine {
@@ -40,6 +50,10 @@ impl Engine {
         if feeds::offer_defaults(&mut state) {
             state.last_check = 0; // read the new sources right away
         }
+        if state.last_cycles == 0 {
+            state.last_check = 0; // saved by a version that did not look for these threats yet
+        }
+        tidy(&mut state, &file);
         // Reading the keychain can show a system prompt, so only do it when X is in use.
         let token = if state.sources.iter().any(|s| s.kind == "x") { read_token() } else { None };
         let engine = Arc::new(Self {
@@ -48,10 +62,36 @@ impl Engine {
             file,
             state: Mutex::new(state),
             job: Default::default(),
+            health_job: Default::default(),
             watcher: Default::default(),
+            status: Default::default(),
+            image_job: Default::default(),
+            summary_job: Default::default(),
+            fix: Default::default(),
             x_token: Mutex::new(token),
         });
         engine.clone().watch();
+        let h = engine.clone();
+        tauri::async_runtime::spawn(async move {
+            loop {
+                let due = now() - h.lock().last_health >= HEALTH_SECONDS;
+                if due {
+                    h.check_health().await;
+                }
+                tokio::time::sleep(Duration::from_secs(30)).await;
+            }
+        });
+        let d = engine.clone();
+        tauri::async_runtime::spawn(async move {
+            let mut tried: Option<Instant> = None;
+            loop {
+                tokio::time::sleep(Duration::from_secs(60)).await;
+                if tried.is_none_or(|t| t.elapsed() > Duration::from_secs(3600)) && summary_due(&d.lock()) {
+                    tried = Some(Instant::now());
+                    d.write_summary(false).await;
+                }
+            }
+        });
         let e = engine.clone();
         tauri::async_runtime::spawn(async move {
             loop {
@@ -77,8 +117,12 @@ impl Engine {
     }
 
     pub fn snapshot(&self) -> board::Snapshot {
-        let token = self.token().is_some();
-        board::snapshot(&self.lock(), token)
+        let status = board::Status { has_x_token: self.token().is_some(), ..self.status().clone() };
+        board::snapshot(&self.lock(), status)
+    }
+
+    fn status(&self) -> MutexGuard<'_, board::Status> {
+        self.status.lock().unwrap_or_else(|p| p.into_inner())
     }
 
     /// Saves and tells the UI to reload.
@@ -134,7 +178,11 @@ impl Engine {
         }
 
         self.check(&mut errors).await;
+        self.support_dates(&mut errors).await;
         self.news(manual, &mut errors).await;
+        // Asks the login shell for its PATH the first time, so keep it off the async threads.
+        let trivy = tauri::async_runtime::spawn_blocking(images::has_trivy).await.unwrap_or(false);
+        self.status().has_trivy = trivy;
 
         {
             let mut s = self.lock();
@@ -226,12 +274,50 @@ impl Engine {
             s.vulns.retain(|id, _| wanted.contains_key(id.as_str()));
             s.vulns.extend(details.into_iter().map(|v| (v.id.clone(), v)));
             s.matches = matches.iter().map(|(k, v)| (k.clone(), v.iter().map(|(id, _)| id.clone()).collect())).collect();
+            threats::filter_actions(&mut s);
             let cves: HashSet<String> = s.vulns.values().filter_map(|v| v.cve().map(str::to_string)).collect();
             cves.into_iter().collect()
         };
         match intel::epss(&self.http, &cves).await {
             Ok(e) => self.lock().epss = e,
             Err(e) => errors.push(format!("Exploit predictions (EPSS) {e}")),
+        }
+        self.release_dates(&packages).await;
+    }
+
+    /// Release dates never change, so each version is looked up once. Failures are tried again next time.
+    async fn release_dates(&self, packages: &[(String, String, String)]) {
+        let wanted = {
+            let mut s = self.lock();
+            let installed: HashSet<String> = packages.iter().map(|(e, n, v)| pkg_key(e, n, v)).collect();
+            s.releases.retain(|k, _| installed.contains(k));
+            if !s.settings.release_dates {
+                return;
+            }
+            let private = releases::Private::read(s.folders.iter().map(|f| Path::new(&f.path)));
+            releases::wanted(packages, &s.releases, &private)
+        };
+        if wanted.is_empty() {
+            return;
+        }
+        self.progress(&format!("Looking up {} release dates", wanted.len()));
+        let (dates, _) = releases::lookup(&self.http, wanted).await;
+        self.lock().releases.extend(dates);
+    }
+
+    /// Support dates change rarely, so once a day is enough.
+    async fn support_dates(&self, errors: &mut Vec<String>) {
+        if now() - self.lock().last_cycles < 86_400 {
+            return;
+        }
+        self.progress("Loading support dates");
+        let (cycles, failed) = threats::cycles(&self.http).await;
+        let mut s = self.lock();
+        s.cycles.extend(cycles);
+        if failed == 0 {
+            s.last_cycles = now();
+        } else {
+            errors.push(format!("{failed} support dates from endoflife.date could not be loaded"));
         }
     }
 
@@ -272,6 +358,7 @@ impl Engine {
                 }
             }
         }
+        group::assign(&mut s.news);
         if failed > 0 {
             errors.push(format!(
                 "{failed} news {} could not be read. See Sources",
@@ -316,6 +403,7 @@ impl Engine {
             }
             s.sources.push(source);
             merge_news(&mut s, items);
+            group::assign(&mut s.news);
         }
         self.commit();
         Ok(())
@@ -344,9 +432,63 @@ impl Engine {
         Ok(())
     }
 
+    /// Polls the status pages and health checks of every service on a radar.
+    pub async fn check_health(&self) {
+        let _job = self.health_job.lock().await;
+        let probes = radar::probes(&self.lock());
+        let results = if probes.is_empty() { Default::default() } else { radar::poll(&self.http, probes).await };
+        {
+            let mut s = self.lock();
+            for (key, mut h) in results {
+                if h.error.is_some()
+                    && let Some(old) = s.health.get(&key)
+                {
+                    h.last_known = old.last_known.clone().or(Some(old.state.clone())).filter(|x| x != "unknown");
+                    h.ok_at = old.ok_at;
+                }
+                s.health.insert(key, h);
+            }
+            let live: HashSet<String> = radar::probes(&s).iter().map(radar::Probe::key).collect();
+            s.health.retain(|k, _| live.contains(k));
+            s.last_health = now();
+        }
+        self.notify_incidents();
+        self.commit();
+    }
+
+    /// Tells the user about outages that started recently on a service they rely on.
+    fn notify_incidents(&self) {
+        let mut s = self.lock();
+        let recent = (chrono::Utc::now() - chrono::Duration::hours(6)).to_rfc3339();
+        let mut current = std::collections::BTreeSet::new();
+        let mut fresh: Vec<String> = vec![];
+        for v in radar::services(&s).into_iter().filter(|v| !v.hidden) {
+            let Some(h) = &v.health else { continue };
+            for i in &h.incidents {
+                let key = if i.url.is_empty() { format!("{}|{}", v.name, i.name) } else { i.url.clone() };
+                if !current.insert(key.clone()) {
+                    continue;
+                }
+                let serious = h.state == "incident" || matches!(i.impact.as_str(), "major" | "critical");
+                if serious && i.started >= recent && !s.incidents_notified.contains(&key) {
+                    fresh.push(format!("{}: {}", v.name, i.name));
+                }
+            }
+        }
+        if s.settings.notifications && !fresh.is_empty() {
+            let title = match fresh.len() {
+                1 => "A service you rely on has an incident".to_string(),
+                n => format!("{n} services you rely on have incidents"),
+            };
+            let _ = self.app.notification().builder().title(title).body(&fresh[0]).show();
+        }
+        s.incidents_notified = current;
+    }
+
     fn notify(&self) {
         let mut s = self.lock();
-        let urgent: Vec<(String, String, String)> = board::packages(&s)
+        let (rows, risks) = (board::packages(&s), threats::risks(&s));
+        let mut urgent: Vec<(String, String, String)> = rows
             .iter()
             .flat_map(|r| {
                 r.advisories
@@ -355,13 +497,17 @@ impl Engine {
                     .map(|a| (format!("{}|{}", r.key, a.id), r.folder_id.clone(), format!("{}: {}", r.name, a.summary)))
             })
             .collect();
+        let serious = risks.iter().filter(|r| r.dismissed.is_none() && matches!(r.severity, "critical" | "high"));
+        urgent.extend(serious.map(|r| (r.key.clone(), r.folder_id.clone(), r.title.clone())));
+        // After an update the app may know risks it did not look for before. They are not new.
+        let upgraded = s.seen.is_none();
         let quiet: HashSet<String> = s.folders.iter().filter(|f| !f.baselined).map(|f| f.id.clone()).collect();
         let fresh: Vec<&(String, String, String)> =
             urgent.iter().filter(|(key, folder, _)| !s.notified.contains(key) && !quiet.contains(folder)).collect();
-        if s.settings.notifications && !fresh.is_empty() {
+        if s.settings.notifications && !fresh.is_empty() && !upgraded {
             let title = match fresh.len() {
-                1 => "New vulnerability needs action".to_string(),
-                n => format!("{n} new vulnerabilities need action"),
+                1 => "New finding needs action".to_string(),
+                n => format!("{n} new findings need action"),
             };
             let _ = self.app.notification().builder().title(title).body(&fresh[0].2).show();
         }
@@ -375,8 +521,139 @@ impl Engine {
             })
             .map(|f| f.id.clone())
             .collect();
+        let fresh: Vec<String> =
+            s.folders.iter().filter(|f| checked.contains(&f.id) && (upgraded || !f.baselined)).map(|f| f.id.clone()).collect();
         for f in s.folders.iter_mut().filter(|f| checked.contains(&f.id)) {
             f.baselined = true;
+        }
+        changes::baseline(&mut s, &fresh, &changes::items(&rows, &risks));
+    }
+
+    pub fn mark_seen(&self) {
+        {
+            let mut s = self.lock();
+            let items = changes::items(&board::packages(&s), &threats::risks(&s));
+            s.seen = Some(Seen { at: now(), items });
+        }
+        self.commit();
+    }
+
+    pub async fn scan_image(&self, image: &str) -> Result<(), String> {
+        if !self.lock().folders.iter().any(|f| f.scan.threats.images.iter().any(|i| i.image == image)) {
+            return Err("This image is not used in your projects".into());
+        }
+        self.lock().image_scans.entry(image.into()).or_default().running = true;
+        self.commit();
+        let _job = self.image_job.lock().await;
+        let result = images::scan(image).await;
+        {
+            let mut s = self.lock();
+            let used: HashSet<String> =
+                s.folders.iter().flat_map(|f| &f.scan.threats.images).map(|i| i.image.clone()).collect();
+            s.image_scans.insert(image.into(), result);
+            s.image_scans.retain(|k, _| used.contains(k));
+        }
+        self.commit();
+        Ok(())
+    }
+
+    /// Writes the daily summary with a model on this computer.
+    pub async fn write_summary(&self, manual: bool) {
+        let Ok(_job) = self.summary_job.try_lock() else { return };
+        self.status().writing_summary = true;
+        let _ = self.app.emit("changed", ());
+        let (settings, facts) = {
+            let s = self.lock();
+            (s.settings.clone(), board::facts(&s))
+        };
+        let result = summary::write(&settings, facts).await;
+        {
+            let mut status = self.status();
+            status.writing_summary = false;
+            status.summary_error = result.as_ref().err().cloned();
+        }
+        if let Ok(summary) = result {
+            let text = if summary.headline.is_empty() { summary.points.first().map(|p| p.text.clone()) } else { Some(summary.headline.clone()) };
+            if !manual && settings.notifications && !summary.points.is_empty() {
+                let _ = self.app.notification().builder().title("Your daily security summary").body(text.unwrap_or_default()).show();
+            }
+            self.lock().summary = Some(summary);
+        }
+        self.commit();
+    }
+
+    /// The steps that fix a package row or a risk.
+    pub fn plan(&self, target: &str) -> Result<fix::Plan, String> {
+        let s = self.lock();
+        let plan = if target.contains("|risk|action:") {
+            threats::risks(&s).iter().find(|r| r.key == target).and_then(|r| fix::for_action(&s, r))
+        } else {
+            board::packages(&s).iter().find(|r| r.key == target).map(|r| fix::for_package(&s, r))
+        };
+        plan.ok_or_else(|| "This finding no longer exists".into())
+    }
+
+    pub async fn start_fix(self: Arc<Self>, target: String, tests: bool) -> Result<String, String> {
+        let plan = self.plan(&target)?;
+        let mut run = plan.start();
+        run.target = target.clone();
+        let id = run.id.clone();
+        let (stop, stopped) = watch::channel(false);
+        {
+            let mut current = self.fix.lock().unwrap_or_else(|p| p.into_inner());
+            if current.is_some() {
+                return Err("Another fix is still running".into());
+            }
+            *current = Some((id.clone(), stop));
+        }
+        {
+            let mut s = self.lock();
+            s.fixes.retain(|f| f.target != target);
+            s.fixes.insert(0, run.clone());
+            s.fixes.truncate(20);
+        }
+        self.commit();
+        let temp = self.file.with_file_name("worktrees").join(&id);
+        let _ = std::fs::create_dir_all(temp.parent().unwrap());
+        tauri::async_runtime::spawn(async move {
+            let live = Mutex::new((run, Instant::now()));
+            let tell = |e: fix::Event| {
+                let mut l = live.lock().unwrap_or_else(|p| p.into_inner());
+                let quick = matches!(e, fix::Event::Line(_)) && l.1.elapsed() < Duration::from_millis(200);
+                match e {
+                    fix::Event::Branch(b) => l.0.branch = b,
+                    fix::Event::Message(m) => l.0.message = m,
+                    fix::Event::Line(line) => {
+                        l.0.log.push_str(&line);
+                        l.0.log.push('\n');
+                        keep_end(&mut l.0.log, 16_000);
+                    }
+                }
+                if !quick {
+                    l.1 = Instant::now();
+                    let _ = self.app.emit("fix", &l.0);
+                }
+            };
+            let (status, message) = fix::execute(plan, tests, temp, stopped, tell).await;
+            let mut run = live.into_inner().unwrap_or_else(|p| p.into_inner()).0;
+            run.status = status.into();
+            run.message = message;
+            run.finished = now();
+            let _ = self.app.emit("fix", &run);
+            if let Some(f) = self.lock().fixes.iter_mut().find(|f| f.id == run.id) {
+                *f = run;
+            }
+            *self.fix.lock().unwrap_or_else(|p| p.into_inner()) = None;
+            self.commit();
+        });
+        Ok(id)
+    }
+
+    pub fn stop_fix(&self, id: &str) {
+        if let Some((current, stop)) = &*self.fix.lock().unwrap_or_else(|p| p.into_inner())
+            && current == id
+        {
+            let _ = stop.send(true);
         }
     }
 
@@ -393,7 +670,7 @@ impl Engine {
             }
             for path in &event.paths {
                 let is_lock = path.file_name().and_then(|f| f.to_str()).is_some_and(|f| lockfiles::ecosystem(f).is_some());
-                if !is_lock {
+                if !is_lock && !threats::is_watched(path) {
                     continue;
                 }
                 for (id, root) in &roots {
@@ -433,6 +710,38 @@ impl Engine {
 
 fn read_token() -> Option<String> {
     keyring::v1::Entry::new(KEYCHAIN.0, KEYCHAIN.1).ok()?.get_password().ok().filter(|t| !t.is_empty())
+}
+
+fn keep_end(text: &mut String, max: usize) {
+    if text.len() > max {
+        let cut = (text.len() - max..).find(|i| text.is_char_boundary(*i)).unwrap_or(0);
+        text.drain(..cut);
+    }
+}
+
+/// Once a day, after the chosen hour and the first complete check.
+fn summary_due(s: &State) -> bool {
+    use chrono::{Local, TimeZone, Timelike};
+    let now = Local::now();
+    let today = |at: i64| Local.timestamp_opt(at, 0).single().is_some_and(|d| d.date_naive() == now.date_naive());
+    s.settings.summary_provider != "off"
+        && !s.folders.is_empty()
+        && now.hour() >= s.settings.summary_hour
+        && today(s.last_check)
+        && !s.summary.as_ref().is_some_and(|x| today(x.at))
+}
+
+/// Cleans up after work that was cut off when the app ended.
+fn tidy(s: &mut State, file: &Path) {
+    for f in s.fixes.iter_mut().filter(|f| f.status == "running") {
+        f.status = "error".into();
+        f.message = "The app was closed before this was done".into();
+    }
+    for i in s.image_scans.values_mut() {
+        i.running = false;
+    }
+    // Only holds the temporary worktrees this app made. Git forgets missing ones by itself.
+    let _ = std::fs::remove_dir_all(file.with_file_name("worktrees"));
 }
 
 fn load(file: &Path) -> State {
@@ -498,4 +807,5 @@ fn merge_news(s: &mut State, items: Vec<NewsItem>) {
     list.sort_by(|a, b| b.published.cmp(&a.published).then_with(|| a.id.cmp(&b.id)));
     list.truncate(MAX_NEWS);
     s.news = list;
+
 }

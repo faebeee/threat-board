@@ -13,6 +13,9 @@ const KEV: &str = "https://www.cisa.gov/sites/default/files/feeds/known_exploite
 const EPSS: &str = "https://api.first.org/data/v1/epss";
 const GITHUB: &str = "https://api.github.com/advisories";
 
+/// OSV's name for the ecosystem of GitHub Actions.
+pub const ACTIONS: &str = "GitHub Actions";
+
 pub type Res<T> = Result<T, String>;
 
 pub fn client() -> Client {
@@ -36,7 +39,7 @@ pub fn explain(e: reqwest::Error) -> String {
     }
 }
 
-async fn get_json(req: reqwest::RequestBuilder) -> Res<Value> {
+pub async fn get_json(req: reqwest::RequestBuilder) -> Res<Value> {
     req.send().await.and_then(|r| r.error_for_status()).map_err(explain)?.json().await.map_err(explain)
 }
 
@@ -64,7 +67,12 @@ pub async fn osv_match(c: &Client, packages: &[(String, String, String)]) -> Res
         let queries: Vec<Value> = todo
             .iter()
             .map(|((eco, name, ver), token)| {
-                let mut q = json!({"package": {"ecosystem": eco, "name": name}, "version": ver});
+                // OSV can't compare versions of actions, so ask for everything and compare here.
+                let mut q = if eco == ACTIONS {
+                    json!({"package": {"ecosystem": eco, "name": name}})
+                } else {
+                    json!({"package": {"ecosystem": eco, "name": name}, "version": ver})
+                };
                 if let Some(t) = token {
                     q["page_token"] = json!(t);
                 }
@@ -150,7 +158,7 @@ pub fn parse_vuln(v: &Value) -> Vuln {
         .flatten()
         .map(|a| {
             let ecosystem = text(&a["package"]["ecosystem"]).split(':').next().unwrap_or_default().to_string();
-            let mut ranges = vec![];
+            let (mut ranges, mut closed) = (vec![], vec![]);
             for r in a["ranges"].as_array().into_iter().flatten().filter(|r| r["type"] != "GIT") {
                 let mut from = None;
                 for e in r["events"].as_array().into_iter().flatten() {
@@ -160,6 +168,8 @@ pub fn parse_vuln(v: &Value) -> Vuln {
                         }
                     } else if let Some(f) = e["fixed"].as_str() {
                         ranges.push((from.take().unwrap_or_else(|| "0".into()), Some(f.to_string())));
+                    } else if let Some(l) = e["last_affected"].as_str() {
+                        closed.push((from.clone().unwrap_or_else(|| "0".into()), l.to_string()));
                     }
                 }
                 if let Some(open) = from {
@@ -171,6 +181,7 @@ pub fn parse_vuln(v: &Value) -> Vuln {
                 informational: a["database_specific"]["informational"].is_string(),
                 ecosystem,
                 ranges,
+                closed,
             }
         })
         .collect();
@@ -196,6 +207,7 @@ impl Vuln {
 
     /// The first release after `installed` that closes the range it falls into.
     pub fn fix_for(&self, ecosystem: &str, name: &str, installed: &str) -> Option<String> {
+        let installed = &version::concrete(ecosystem, installed);
         self.entry(ecosystem, name)
             .iter()
             .flat_map(|a| &a.ranges)
@@ -203,6 +215,20 @@ impl Vuln {
             .filter_map(|(_, fixed)| fixed.clone())
             .filter(|f| version::compare(f, installed).is_gt())
             .min_by(|a, b| version::compare(a, b))
+    }
+
+    /// Whether `installed` falls into an affected range.
+    pub fn affects(&self, ecosystem: &str, name: &str, installed: &str) -> bool {
+        let v = version::concrete(ecosystem, installed);
+        self.entry(ecosystem, name).iter().any(|a| {
+            a.ranges.iter().any(|(from, fixed)| {
+                version::compare(from, &v).is_le()
+                    && match fixed {
+                        Some(f) => version::compare(&v, f).is_lt(),
+                        None => !a.closed.iter().any(|(f, last)| f == from && version::compare(&v, last).is_gt()),
+                    }
+            })
+        })
     }
 
     pub fn cve(&self) -> Option<&str> {

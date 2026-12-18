@@ -297,3 +297,126 @@ interface SourceStatus { id: string; label: string; enabled: boolean;
 - Say what to do, not just what happened: "Upgrade to 14.2.25", "Schedule the minor-version upgrade window".
 - Relative times in lists ("3m", "1h"), absolute on hover and in the detail sheet.
 - Never claim certainty the data doesn't have: unknowns are shown as amber "!" evidence lines, not hidden.
+
+---
+
+## 16. Service radar (per project)
+
+Artboards: **Service radar — per project** (`Radar`) and **Add service — sheet** (`AddService`). The header gets a **Board | Radar** view switch; the Radar tab carries a red or amber dot when a service on the current project has an incident or is degraded.
+
+### 16.1 Purpose
+
+The radar gives one picture of everything the project depends on outside its own code: SDKs and APIs it calls, where it runs, and how it is built and shipped. It marks which of those are having problems right now.
+
+### 16.2 Layout
+
+- Left: the radar, a square that scales with the window (max ~840 px). Right: the selected service's card, then the services list (flex 1 1 400px). Below ~1100 px the list moves under the radar.
+- **Centre**: the project, an 80 px accent disc labelled with the project name.
+- **Three rings**, inside out, with a small uppercase label on the left horizontal axis:
+  1. **In code**: SDKs and APIs the code calls (Sentry, Stripe, Clerk, Resend, OpenAI…).
+  2. **Runs on**: hosting, edge, data and queues (Vercel, Cloudflare, AWS, Supabase, Upstash…).
+  3. **Builds & ships**: repo, CI, registries (GitHub, GitHub Actions, npm, Docker Hub…).
+- **Sectors** by category, clockwise from 12 o'clock: Observability, Messaging & email, Payments & commerce, Data, Hosting & edge, Code & CI, Auth & identity, AI. Nodes in the same ring and sector spread evenly inside the sector, so their labels never collide.
+- Faint crosshair lines and a slow radar sweep (8 s per turn, 16 % accent at the leading edge). Sweep and incident pings stop under reduced motion.
+
+### 16.3 Node encoding
+
+| Property | Encoding |
+|---|---|
+| Detected from the code | Circle |
+| Added by the user | Rounded square (12 px radius) |
+| Operational | 2 px accent ring |
+| Degraded | 2 px orange ring, tinted fill, orange label |
+| Incident / outage | 2 px red ring, tinted fill, red bold label, ping animation |
+| Not monitored (no status feed or check URL) | 2 px dashed grey ring, muted label |
+| Selected | 2 px light outline at 4 px offset |
+
+The node shows a two-letter monogram (no third-party logos), with its name below it. Every node is a `<button>` whose label reads like "Cloudflare, incident, detected". A legend under the radar explains shape and colour.
+
+### 16.4 Selected-service card
+
+Header: monogram, name, "{category} · {ring} · detected | added by you", status badge (OPERATIONAL / DEGRADED / INCIDENT / NOT MONITORED). If there is an active incident, a tinted box shows the incident title, its stage (investigating / identified / monitoring), when it started, the affected components, and "From the provider's status page". Then facts: **Found in** (evidence files), **You use** (role text), **Security** (count of news items and advisories from the last 30 days that mention the service, linking to the filtered stream), **Last checked**. Actions: Open status page · Edit · Remove (detected services are hidden, not deleted, and come back with "Show hidden").
+
+### 16.5 Services list
+
+Ordered by incident, then degraded, then not monitored, then operational. Operational services collapse into a single summary row. **+ Add service** opens the sheet.
+
+### 16.6 Auto-detection
+
+Detection runs as part of the folder scan, reads only files inside the folder, and records each piece of evidence (file path):
+
+| Signal | Examples |
+|---|---|
+| Installed packages | `@sentry/*`, `sentry-sdk` → Sentry; `stripe` → Stripe; `@clerk/*` → Clerk; `@supabase/*` → Supabase; `@upstash/*` → Upstash; `openai` → OpenAI; `@anthropic-ai/sdk`, `anthropic` → Anthropic; `@vercel/*` → Vercel; `wrangler`, `@cloudflare/*` → Cloudflare; `firebase` → Firebase; `aws-sdk`, `@aws-sdk/*`, `boto3` → AWS |
+| Config files | `vercel.json` → Vercel; `wrangler.toml/json/jsonc` → Cloudflare; `netlify.toml` → Netlify; `fly.toml` → Fly.io; `render.yaml` → Render; `railway.json` → Railway; `firebase.json` → Firebase; `supabase/config.toml` → Supabase; `sentry.properties`, `sentry.*.config.*` → Sentry; `.github/workflows/*` → GitHub Actions; `.gitlab-ci.yml` → GitLab CI; `.circleci/config.yml` → CircleCI; `Dockerfile` → Docker Hub (when a base image has no registry host) |
+| Lockfiles | npm/pnpm/yarn/bun lockfile → npm registry; `Cargo.lock` → crates.io; Python lockfiles → PyPI |
+| Git remote | `.git/config` remote host → GitHub, GitLab or Bitbucket |
+| Example env files only | variable names in `.env.example` / `.env.sample` (e.g. `SENTRY_DSN`, `STRIPE_SECRET_KEY`). Real `.env` files are never read. |
+
+### 16.7 Add / edit service sheet
+
+- Left: search over the built-in catalog, with category filter pills. Results show the monogram, name, category and whether a status feed is available. The last result is always "Add "{query}" as a custom service". Under the results: "Already on the radar from your code: …".
+- Right: **What it does for this project** (free text), **Ring** (three radio cards), **Watch for issues**: the catalog's status page is used automatically; custom services can enter a Statuspage URL. Then **Also check this URL** (optional HTTP health check, every 5 min; anything other than 2xx counts as degraded, and no response as an outage). The last option is the checkbox "Count news and advisories that mention {name} as relevant".
+- Footer: Cancel · **Add to radar** (primary). Editing uses the same sheet titled "Edit {name}", plus Remove.
+
+### 16.8 Health monitoring
+
+- Statuspage-compatible providers: `GET {page}/api/v2/summary.json` every 5 minutes. `status.indicator` none → operational; minor → degraded; major or critical → incident. Unresolved `incidents[]` give the incident title, stage, start time, components and link.
+- Custom health check URL: `GET` with a 10 s timeout. A 2xx response is operational, any other status is degraded, and a timeout or connection error is an outage.
+- Polling runs separately from the vulnerability check, so a slow status page never delays a scan.
+- A newly started incident on any project's service triggers a desktop notification (when notifications are on) and adds the Radar tab dot.
+- Failed polls (the status page itself unreachable) show "Status unknown · last known {state} {time}"; they are never shown as operational.
+
+### 16.9 3D view
+
+A second way to see the same radar, switched with a **2D | 3D** control in the radar's header. The choice is remembered per device. Everything else on the screen (service card, list, add sheet) is identical in both views.
+
+- **Floor:** the three rings and eight sector spokes are drawn on a floor tilted toward the viewer (vertical scale 0.42, about 65° of tilt). Sector names sit just outside the outer ring and turn with the floor; ring names stay fixed at the front edge of each ring. The sweep runs on the floor.
+- **Project:** a short accent-coloured column in the centre with the project name above it.
+- **Services stand on stems.** Each node sits where it would in 2D, raised on a stem. The stem's height shows impact, so trouble literally sticks out:
+
+  | State | Stem height (× an operational stem) | Stem | Extra |
+  |---|---|---|---|
+  | Incident | 3× | 4 px wide, red, soft glow | A ripple ring spreads on the floor at its foot |
+  | Degraded | 1.8× | 4 px wide, orange, soft glow | — |
+  | Operational | 1× (tall enough to show below the disc) | 2 px, green | — |
+  | Not monitored | 0.75× | 2 px, dashed grey | — |
+
+  The disc on top (38 px, slightly smaller than in 2D) keeps the 2D encoding (circle = detected, rounded square = added by you, same fills and borders) plus a drop shadow. A small tinted ellipse marks each stem's foot.
+- **Depth:** nodes nearer the viewer draw on top of those behind them.
+- **Orbit:** drag horizontally to turn the floor; the two rotate buttons turn it by 45°; double-click the floor to face north again (Observability at the back). The arrow keys turn it when the radar has focus. Only rotation around the vertical axis is allowed, the tilt stays fixed, so labels stay readable.
+- **Motion:** with Reduce Motion on, there's no sweep, ripple or animated turning; the buttons jump straight to the new angle.
+- **Implementation:** project each point yourself (rotate around the centre by the orbit angle, then multiply y by 0.42 and subtract `height × 0.91`) and draw the floor in one SVG with HTML buttons for the discs. This avoids CSS 3D transforms, keeps text sharp, and keeps hit areas exact.
+
+## 17. Threat map (3D overview of all projects)
+
+A third view next to **Board** and **Radar** in the header. It always shows every project; the project menu only decides which project is highlighted. It answers "what is coming at us, and which projects does it hit?" at a glance.
+
+### 17.1 Layout
+Same split as the radar: the map on the left (about 860 px wide, fluid), a side column on the right with the selected threat, a projects list and a threats list. The map uses the radar's 3D floor (§16.9): same tilt, projection, orbit controls and Reduce Motion rules.
+
+### 17.2 Projects in the centre
+- Each project is a column standing in a small circle around the centre (one project: dead centre).
+- **Height** = open findings (dismissed ones excluded), from a short stub at zero to a capped maximum.
+- **Top colour** = the project's threat level (§ Board summary): severe red, elevated orange, guarded yellow, clear green. A faint tinted ellipse marks its footprint.
+- The label above the column gives the name and the open-findings count in the level colour.
+- Clicking a column selects that project: its links and threats stay bright, everything else dims, and the project menu switches to it. Clicking it again clears that.
+
+### 17.3 Threats on the floor
+- **What counts as a threat:** every intel item ranked Act now, Today or This week for any project (§9), plus every service on any radar with an open incident or degraded status. FYI items are not drawn.
+- **Rings by urgency:** Act now is the inner ring, Today the middle one, This week the outer one. Ring names stay fixed at the front edge, in the band colour.
+- **Sectors by kind** (120° each): **Your dependencies** (advisories that match installed packages), **News & reports** (news, posts and advisories without a package match), **Providers** (service incidents from the radars). By default the floor is turned so Your dependencies faces the viewer.
+- **Pins:** a diamond (32 px rounded square turned 45°) filled with the band colour, showing the severity letter C/H/M/L, on a stem in the same colour. Stem height follows severity (critical tallest, then high, medium, low). Act now and Today stems glow; Act now pins also send a ripple across the floor. Below the pin goes a short id (CVE, provider name or source) in mono.
+- **Links:** a curve on the floor from each threat's foot to every project it hits, in the band colour. It is dashed and faint normally, and solid and bright for the selected threat or project.
+- **Spreading:** within a sector, threats spread evenly by angle in order of publication, and nudge in or out a little within their ring so neighbours don't collide.
+
+### 17.4 Side column
+- **Selected threat card:** band badge, severity, source and age, title, the id, then **Hits N projects** with one row per project (installed → fixed version, or the service's role), and the actions **Open report** (opens the report detail sheet, §5) and **Copy fix** when there is a single command. A provider incident shows its incident name and stage instead, with **Open status page**.
+- **Projects:** one row per project with its level colour, level name and `N act · N total`. Clicking a row equals clicking the column.
+- **Threats:** most urgent first, with the severity letter chip, title, which projects (or "N projects") and age. Clicking a row selects the pin.
+- **Filters** in the map header: All / Act now / Today, each with its count.
+
+### 17.5 States
+- **No projects:** the view is not offered; the first-run screen shows instead.
+- **No threats:** the columns stand alone, and a quiet note on the floor says "Nothing needs attention across N projects".
+- **Too many pins in one sector:** show the 12 most urgent per sector and a "+N more" label at the sector's outer edge that switches to the Board filtered to that kind.

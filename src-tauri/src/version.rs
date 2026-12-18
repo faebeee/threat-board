@@ -92,6 +92,15 @@ pub fn compare(a: &str, b: &str) -> Ordering {
     Ordering::Equal
 }
 
+/// `v4` of an action is a tag that follows the newest 4.x release, so compare it as such.
+pub fn concrete(ecosystem: &str, v: &str) -> String {
+    let core = v.trim_start_matches('v');
+    if ecosystem != crate::intel::ACTIONS || core.matches('.').count() >= 2 || !core.starts_with(|c: char| c.is_ascii_digit()) {
+        return v.to_string();
+    }
+    format!("{core}.999999")
+}
+
 /// Evaluates GitHub's range syntax, for example `>= 1.0, < 1.4.2`.
 pub fn in_range(version: &str, range: &str) -> bool {
     let mut any = false;

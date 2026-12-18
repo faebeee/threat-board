@@ -112,10 +112,13 @@ pub fn scan(root: &Path) -> Result<Scan, String> {
     for list in out.imports.values_mut() {
         list.sort_by(|a, b| (a.test, &a.path).cmp(&(b.test, &b.path)));
     }
+    out.threats = crate::threats::find(root, &out.packages);
+    out.services = crate::radar::detect(root, &out.packages, &out.lockfiles);
+    out.packages.extend(crate::threats::as_packages(&out.threats));
     Ok(out)
 }
 
-fn relative(root: &Path, p: &Path) -> String {
+pub fn relative(root: &Path, p: &Path) -> String {
     p.strip_prefix(root).unwrap_or(p).to_string_lossy().into_owned()
 }
 
@@ -129,7 +132,7 @@ fn declares_dependencies(path: &Path) -> bool {
     ["ependencies", "\"require\"", "[packages]", "gem ", "PackageReference"].iter().any(|n| text.contains(n))
 }
 
-fn is_test(path: &str) -> bool {
+pub fn is_test(path: &str) -> bool {
     let p = format!("/{}", path.to_lowercase());
     ["/test/", "/tests/", "/__tests__/", "/e2e/", "/spec/", ".test.", ".spec.", "_test.go", "/test_", "/conftest.py"]
         .iter()

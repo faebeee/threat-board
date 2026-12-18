@@ -14,10 +14,13 @@
       {
         "label": "main",
         "title": "Situation Board",
-        "width": 1280,
-        "height": 820,
-        "minWidth": 860,
-        "minHeight": 560
+        "width": 1440,
+        "height": 900,
+        "minWidth": 960,
+        "minHeight": 600,
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true,
+        "backgroundColor": "#0A0D12"
       }
     ],
     "security": {
