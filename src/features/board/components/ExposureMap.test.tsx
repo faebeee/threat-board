@@ -1,6 +1,6 @@
 import { fireEvent, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import type { PackageRow } from "@/shared/api";
+import type { Folder, PackageRow } from "@/shared/api";
 import { makeFolder, makePackage, makeSnapshot } from "@/test/fixtures";
 import { renderWithBoard } from "@/test/render";
 import { MACHINE_ID } from "@/shared/lib/folders";
@@ -14,6 +14,7 @@ const shared = makePackage({ folderId: panel.id, name: "lodash", tier: "act", se
 const dismissed = makePackage({ name: "chalk", tier: "dismissed" });
 
 interface Setup {
+  folders?: Folder[];
   packages?: PackageRow[];
   callouts?: PackageRow[];
   scope?: string | null;
@@ -21,13 +22,20 @@ interface Setup {
   newKeys?: Set<string>;
 }
 
-function setup({ packages = [exploited, dismissed], callouts = [exploited], scope = null, filter = "vulnerable", newKeys = new Set() }: Setup = {}) {
+function setup({
+  folders = [shop, panel],
+  packages = [exploited, dismissed],
+  callouts = [exploited],
+  scope = null,
+  filter = "vulnerable",
+  newKeys = new Set(),
+}: Setup = {}) {
   const onOpen = vi.fn();
   const onScope = vi.fn();
   const r = renderWithBoard(
     <ExposureMap scope={scope} busy={false} callouts={callouts} filter={filter} newKeys={newKeys} onOpen={onOpen} onScope={onScope} />,
     {
-      snapshot: makeSnapshot({ folders: [shop, panel], packages }),
+      snapshot: makeSnapshot({ folders, packages }),
     },
   );
   return { ...r, onOpen, onScope };
@@ -70,6 +78,23 @@ describe("ExposureMap", () => {
     expect(map.querySelectorAll(".map-link[data-on]")).toHaveLength(2);
     fireEvent.pointerLeave(screen.getByRole("button", { name: /^lodash/ }));
     expect(map).not.toHaveAttribute("data-focus");
+  });
+
+  it("keeps shared lines for the pointer and counts the projects instead when there are many projects", () => {
+    const more = ["a", "b", "c"].map((n) => makeFolder({ id: `/work/${n}`, name: n }));
+    const moderate = Array.from({ length: 14 }, (_, i) => makePackage({ name: `m${i}`, severity: "moderate" }));
+    setup({ folders: [shop, panel, ...more], packages: [exploited, shared, ...moderate], callouts: [] });
+    const map = screen.getByRole("group", { name: /Exposure map/ });
+    expect(map).toHaveAttribute("data-crowded");
+    expect(screen.getByRole("button", { name: /^lodash/ })).toHaveTextContent("lodash ×2");
+    // Past 14 findings only what needs action gets a name; a moderate finding shows its name on hover.
+    expect(screen.getByRole("button", { name: /^m0 / })).not.toHaveTextContent("m0");
+  });
+
+  it("shows every line and label with a few projects", () => {
+    setup({ packages: [exploited, shared], callouts: [] });
+    expect(screen.getByRole("group", { name: /Exposure map/ })).not.toHaveAttribute("data-crowded");
+    expect(screen.getByRole("button", { name: /^lodash/ })).toHaveTextContent(/^lodash$/);
   });
 
   it("draws a package vulnerable in two projects as one dot naming both", () => {

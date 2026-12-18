@@ -67,7 +67,13 @@ export function ExposureMap({ scope, busy, callouts, filter, newKeys, onOpen, on
   const drag = useRef<{ x: number; y: number; scale: number } | null>(null);
   const [dragging, setDragging] = useState(false);
 
-  const { centre } = map;
+  const { centre, crowded } = map;
+  // View-box units per screen pixel, zoom included: text and gaps are sized with it, so they keep their size on screen.
+  const u = units / zoom;
+  const svg = useRef<SVGSVGElement>(null);
+  useEffect(() => {
+    svg.current?.style.setProperty("--u", String(u));
+  }, [u]);
   const toView = (p: Point) => ({ x: (p.x - centre.x) * zoom + centre.x + pan.x, y: (p.y - centre.y) * zoom + centre.y + pan.y });
   const transform = `translate(${centre.x + pan.x} ${centre.y + pan.y}) scale(${zoom}) translate(${-centre.x} ${-centre.y})`;
 
@@ -75,6 +81,8 @@ export function ExposureMap({ scope, busy, callouts, filter, newKeys, onOpen, on
   const folderName = (id: string) => folders.find((f) => f.id === id)?.name ?? "";
   const hubOf = new Map(map.hubs.map((h) => [h.folderId, h]));
   const labelAll = map.findings.length <= LABEL_ALL;
+  // Crowded, only what needs action now gets a name; the rest show theirs on hover.
+  const named = (f: MapFinding) => labelAll || f.act || f.severity === "critical" || (!crowded && f.severity === "high");
   const describe = (f: MapFinding) => {
     const row = rows.get(f.keys[0]);
     return `${f.name} ${row?.installs[0]?.version ?? ""}, ${SEVERITY_LABEL[f.severity].toLowerCase()}, ${f.folderIds.map(folderName).join(" and ")}`;
@@ -136,7 +144,9 @@ export function ExposureMap({ scope, busy, callouts, filter, newKeys, onOpen, on
     <div className="map">
       <div className="map-stage" ref={stage} data-busy={busy || undefined}>
         <svg
+          ref={svg}
           className="map-svg"
+          data-crowded={crowded || undefined}
           viewBox={`0 0 ${width} ${MAP_SIZE.height}`}
           role="group"
           aria-label={label}
@@ -237,9 +247,16 @@ export function ExposureMap({ scope, busy, callouts, filter, newKeys, onOpen, on
                 {f.act && <circle className="pulse" cx={f.x} cy={f.y} r={8} />}
                 <circle className="map-hit" cx={f.x} cy={f.y} r={11} />
                 <circle className="map-lit" cx={f.x} cy={f.y} r={f.severity === "critical" ? 5.5 : 4.5} />
-                {(labelAll || f.act || f.severity === "critical" || f.severity === "high") && (
-                  <text className="map-finding-label" x={f.x + (labelLeft(f) ? -9 : 9)} y={f.y + 4} textAnchor={labelLeft(f) ? "end" : "start"}>
-                    {f.name}
+                {(named(f) || (crowded && f.folderIds.length > 1)) && (
+                  <text
+                    className="map-finding-label"
+                    x={f.x + (labelLeft(f) ? -1 : 1) * (6 + 6 * u)}
+                    y={f.y + 4 * u}
+                    textAnchor={labelLeft(f) ? "end" : "start"}
+                  >
+                    {named(f) && f.name}
+                    {/* Crowded, shared lines wait for the pointer; the count says how many projects use the package. */}
+                    {crowded && f.folderIds.length > 1 && <tspan className="map-finding-count">{`${named(f) ? " " : ""}×${f.folderIds.length}`}</tspan>}
                   </text>
                 )}
               </g>
@@ -247,8 +264,8 @@ export function ExposureMap({ scope, busy, callouts, filter, newKeys, onOpen, on
             {map.hubs.map((h) => {
               const right = Math.cos((h.angle * Math.PI) / 180) >= 0;
               const up = Math.sin((h.angle * Math.PI) / 180) < 0;
-              const tx = h.x + (right ? h.r + 10 : -(h.r + 10));
-              const ty = h.y + (up ? -h.r - 4 : h.r + 14);
+              const tx = h.x + (right ? 1 : -1) * (h.r + 8 * u);
+              const ty = h.y + (up ? -h.r - 18 * u : h.r + 14 * u);
               return (
                 <g
                   key={h.folderId}
@@ -274,7 +291,7 @@ export function ExposureMap({ scope, busy, callouts, filter, newKeys, onOpen, on
                   <text className="map-hub-name" x={tx} y={ty} textAnchor={right ? "start" : "end"}>
                     {h.name}
                   </text>
-                  <text className="map-hub-meta" x={tx} y={ty + 14} textAnchor={right ? "start" : "end"}>
+                  <text className="map-hub-meta" x={tx} y={ty + 14 * u} textAnchor={right ? "start" : "end"}>
                     {h.packages.toLocaleString("en")} · {h.findings}
                   </text>
                 </g>

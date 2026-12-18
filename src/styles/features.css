@@ -112,7 +112,7 @@
 @keyframes map-spin { to { rotate: 360deg; } }
 .map-ring { fill: none; stroke: var(--accent); stroke-opacity: 0.08; stroke-dasharray: 2 6; }
 .map-ring[data-ring="core"] { stroke-opacity: 0.16; stroke-dasharray: none; }
-.map-ring-label { font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; fill: var(--muted); }
+.map-ring-label { font-size: calc(10px * var(--u, 1)); letter-spacing: 0.08em; text-transform: uppercase; fill: var(--muted); }
 .map-threads { fill: none; stroke: var(--accent); stroke-opacity: 0.07; }
 .map-dots circle { fill: var(--accent); fill-opacity: 0.45; transition: fill-opacity var(--t-base); }
 .map-dots .tw { animation: twinkle 5s ease-in-out infinite; }
@@ -138,16 +138,20 @@
 .map-finding:focus-visible .map-hit, .map-hub:focus-visible .map-hub-ring { stroke: var(--accent); stroke-width: 2; stroke-opacity: 1; }
 .map-finding .pulse { fill: none; stroke: var(--level); stroke-width: 1.4; transform-box: fill-box; transform-origin: center; animation: ring 2.2s ease-out infinite; }
 @keyframes ring { 0% { transform: scale(0.6); opacity: 0.9; } 100% { transform: scale(2.4); opacity: 0; } }
-.map-finding-label { font-family: var(--mono); font-size: 11px; fill: var(--text-2); paint-order: stroke; stroke: var(--bg); stroke-width: 4px; }
+.map-finding-label { font-family: var(--mono); font-size: calc(11px * var(--u, 1)); fill: var(--text-2); paint-order: stroke; stroke: var(--bg); stroke-width: calc(4px * var(--u, 1)); }
+.map-finding-count { fill: var(--muted); }
 .map-finding[data-level="critical"] .map-finding-label { fill: var(--crit-text); }
 .map-hub-ring { fill: none; stroke: var(--level, var(--accent)); stroke-opacity: 0.35; }
 .map-hub-core { fill: var(--panel-solid); stroke: var(--accent); stroke-opacity: 0.6; stroke-width: 1.2; transition: stroke-opacity var(--t-fast); }
 .map-hub:hover .map-hub-core, .map-hub[aria-pressed="true"] .map-hub-core { stroke-opacity: 1; }
 .map-hub[aria-pressed="true"] .map-hub-ring { stroke: var(--accent); stroke-opacity: 0.8; }
 .map-hub-mark { fill: none; stroke: var(--accent); stroke-width: 1.4; }
-.map-hub-name, .map-hub-meta { paint-order: stroke; stroke: var(--bg); stroke-width: 4px; }
-.map-hub-name { font-size: 13px; font-weight: 600; fill: var(--text); }
-.map-hub-meta { font-size: 10.5px; fill: var(--text-2); }
+.map-hub-name, .map-hub-meta { paint-order: stroke; stroke: var(--bg); stroke-width: calc(4px * var(--u, 1)); }
+.map-hub-name { font-size: calc(13px * var(--u, 1)); font-weight: 600; fill: var(--text); }
+.map-hub-meta { font-size: calc(10.5px * var(--u, 1)); fill: var(--text-2); }
+/* Crowded (more than four projects): shared lines and project details wait until you point at them. */
+.map-svg[data-crowded] .map-link.shared:not([data-on]) { display: none; }
+.map-svg[data-crowded] .map-hub:not(:hover, :focus-visible, [aria-pressed="true"], [data-on]) .map-hub-meta { display: none; }
 .map-leader { fill: none; stroke: var(--crit); stroke-opacity: 0.5; pointer-events: none; }
 .map-callout { position: absolute; right: 1.5%; width: clamp(200px, 31%, 260px); }
 .map-callout[data-at="top"] { top: 2%; }

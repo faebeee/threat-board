@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { makeFolder, makePackage } from "@/test/fixtures";
 import { MACHINE_ID } from "@/shared/lib/folders";
-import { buildMap, findingsLine, hash, litBy, MAP_SIZE, mapProjects, meanAngle, polar, RINGS, seeded, urgencyRank } from "./exposureMap";
+import { buildMap, findingsLine, hash, hubOffset, litBy, MAP_SIZE, mapProjects, meanAngle, polar, RINGS, seeded, urgencyRank } from "./exposureMap";
 
 const shop = makeFolder({ packageCount: 1200 });
 const panel = makeFolder({ id: "/work/panel", name: "panel", packageCount: 300 });
@@ -96,6 +96,18 @@ describe("buildMap", () => {
     expect(map.stretch).toBeGreaterThan(1);
     expect(buildMap([shop], []).stretch).toBeCloseTo(1.456);
     expect(map.dots.every((d) => d.x < 994)).toBe(true);
+  });
+
+  it("spreads the projects out and marks the map crowded past four", () => {
+    expect(hubOffset(2)).toBe(80);
+    expect(hubOffset(4)).toBe(80);
+    expect(hubOffset(6)).toBe(96);
+    expect(hubOffset(20)).toBe(RINGS.core);
+    const many = Array.from({ length: 9 }, (_, i) => makeFolder({ id: `/p${i}`, name: `p${i}`, packageCount: 2000 }));
+    const map = buildMap(many, []);
+    expect(map.crowded).toBe(true);
+    expect(map.hubs.every((h) => h.r <= 18)).toBe(true);
+    expect(buildMap([shop], []).crowded).toBe(false);
   });
 
   it("puts a single project in the middle", () => {

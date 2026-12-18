@@ -14,6 +14,13 @@ export const RINGS = { core: 118, direct: 165, indirect: 215, deep: 250 } as con
 
 /** How far a hub sits from the centre, and how far apart two lit dots must stay. */
 const HUB_OFFSET = 80;
+/** Above this many projects the map is crowded: shared lines and details wait for the pointer (DESIGN_SPEC.md §16.5). */
+export const CROWDED = 4;
+
+/** How far the hubs sit from the centre: farther with more projects, out to the core ring, so neighbours keep apart. */
+export function hubOffset(projects: number): number {
+  return projects <= CROWDED ? HUB_OFFSET : Math.min(RINGS.core, HUB_OFFSET + (projects - CROWDED) * 8);
+}
 const MIN_GAP = 30;
 
 export interface Point {
@@ -64,6 +71,8 @@ export function mapProjects(folders: Folder[], machine: MachineSummary, checked:
 
 export interface ExposureMap {
   centre: Point;
+  /** More than `CROWDED` projects: the map shows less until you point at something. */
+  crowded: boolean;
   /** How much wider than tall the map is drawn, to use the room of a wide card: rings become ellipses. */
   stretch: number;
   hubs: Hub[];
@@ -166,12 +175,12 @@ export function buildMap(
   const hubs: Hub[] = folders.map((f, i) => {
     const angle = n <= 1 ? -90 : start + (360 / n) * i;
     const rows = open.filter((p) => p.folderId === f.id);
-    const place = n <= 1 ? centre : at(angle, HUB_OFFSET);
+    const place = n <= 1 ? centre : at(angle, hubOffset(n));
     return {
       ...place,
       folderId: f.id,
       name: f.name,
-      r: Math.min(26, 10 + Math.sqrt(f.packageCount) / 4.5),
+      r: Math.min(n > CROWDED ? 18 : 26, 10 + Math.sqrt(f.packageCount) / 4.5),
       angle,
       packages: f.packageCount,
       findings: findingsLine(rows),
@@ -219,5 +228,5 @@ export function buildMap(
       act: rows.some((x) => x.tier === "act"),
     });
   }
-  return { centre, stretch, hubs, dots, findings };
+  return { centre, crowded: n > CROWDED, stretch, hubs, dots, findings };
 }
