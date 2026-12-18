@@ -13,6 +13,7 @@ const summary: Summary = {
     { text: "1 more package needs action.", link: "more:" },
   ],
   model: "Apple Intelligence",
+  briefing: "2026-12-18",
 };
 
 describe("DailySummary", () => {
@@ -39,7 +40,7 @@ describe("DailySummary", () => {
   it("writes a summary on request, and says while it writes", async () => {
     const write = vi.spyOn(api, "writeSummary").mockResolvedValue();
     const { user, rerenderWith } = renderWithBoard(<DailySummary onOpen={() => {}} />);
-    expect(screen.getByText("The first one is written after 8:00, once your projects are checked.")).toBeInTheDocument();
+    expect(screen.getByText("The first one covers the 24 hours up to 06:00, and is written once your projects were checked after that.")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Write now" }));
     expect(write).toHaveBeenCalled();
     rerenderWith(makeSnapshot({ writingSummary: true }));
@@ -57,5 +58,12 @@ describe("DailySummary", () => {
       snapshot: makeSnapshot({ settings: makeSettings({ summaryProvider: "off" }) }),
     });
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it("opens the briefing it belongs to", async () => {
+    const onBriefings = vi.fn();
+    const { user } = renderWithBoard(<DailySummary onOpen={vi.fn()} onBriefings={onBriefings} />, { snapshot: makeSnapshot({ summary }) });
+    await user.click(screen.getByRole("button", { name: "Open the briefing" }));
+    expect(onBriefings).toHaveBeenCalled();
   });
 });

@@ -20,7 +20,7 @@ describe("useUpdateSettings", () => {
   it("reports a failed save", async () => {
     vi.spyOn(api, "setSettings").mockRejectedValue("The settings could not be saved");
     const { result } = renderHook(() => useUpdateSettings(makeSettings()), { wrapper });
-    act(() => result.current({ summaryHour: 7 }));
+    act(() => result.current({ briefingMinute: 420 }));
     await waitFor(() => expect(document.querySelector('[role="alert"]')).toHaveTextContent("The settings could not be saved"));
   });
 });

@@ -3,6 +3,7 @@ import { api, SnapshotProvider, useLiveSnapshot, useSnapshot } from "@/shared/ap
 import { ToastProvider, useAction } from "@/shared/ui";
 import type { Severity } from "@/shared/api";
 import { Board, Overview } from "@/features/board";
+import { BriefingsPage } from "@/features/briefings";
 import { HistoryView } from "@/features/history";
 import { FirstRun } from "@/features/onboarding";
 import { SettingsPage, type SettingsTab } from "@/features/settings";
@@ -15,7 +16,7 @@ import { useFolderDrop } from "./hooks/useFolderDrop";
 import { useShortcuts } from "./hooks/useShortcuts";
 import { useTicker } from "./hooks/useTicker";
 
-const TITLES: Record<View, string> = { overview: "Situation", board: "Board", history: "Exposure history", settings: "Settings" };
+const TITLES: Record<View, string> = { overview: "Situation", board: "Board", history: "Exposure history", briefings: "Briefings", settings: "Settings" };
 
 /** The root: providers around the window. */
 export function App() {
@@ -63,6 +64,7 @@ export function Workspace({ progress }: { /** What the backend is doing, or empt
     "1": () => show("overview"),
     "2": () => show("board"),
     "3": () => show("history"),
+    "4": () => show("briefings"),
   });
 
   const choose = () => void folders.choose();
@@ -91,16 +93,25 @@ export function Workspace({ progress }: { /** What the backend is doing, or empt
             <FirstRun onChoose={choose} onGithub={() => openSettings("projects")} />
           ) : view === "history" ? (
             <HistoryView />
+          ) : view === "briefings" ? (
+            <BriefingsPage />
           ) : view === "overview" ? (
             <Overview
-              key={folder?.id ?? "all"}
               folder={folder}
               busy={!!progress}
               onScope={setScope}
               onOpenBoard={(severity) => show("board", severity ?? null)}
+              onOpenBriefings={() => show("briefings")}
             />
           ) : (
-            <Board key={folder?.id ?? "all"} folder={folder} intelQuery={intelQuery} onIntelQuery={setIntelQuery} initialSeverity={boardSeverity} />
+            <Board
+              key={folder?.id ?? "all"}
+              folder={folder}
+              intelQuery={intelQuery}
+              onIntelQuery={setIntelQuery}
+              initialSeverity={boardSeverity}
+              onOpenBriefings={() => show("briefings")}
+            />
           )}
         </div>
 

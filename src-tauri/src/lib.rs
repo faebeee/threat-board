@@ -1,4 +1,5 @@
 mod board;
+mod briefing;
 mod changes;
 mod engine;
 mod export;
@@ -234,8 +235,26 @@ async fn summary_models() -> summary::Models {
 
 #[tauri::command]
 async fn write_summary(engine: Eng<'_>) -> Result<(), String> {
-    engine.write_summary(true).await;
+    engine.write_briefing(true).await;
     Ok(())
+}
+
+/// Every installed package of every project and of this computer, for the exposure map's detail.
+#[tauri::command(async)]
+fn inventory(engine: Eng) -> Vec<board::Inventory> {
+    board::inventory(&engine.lock())
+}
+
+/// Kept briefings that contain every word of the query, newest first.
+#[tauri::command(async)]
+fn briefings(engine: Eng, query: String) -> Vec<briefing::Meta> {
+    engine.list_briefings(&query)
+}
+
+/// One kept briefing with its sections; None if there is none with that id.
+#[tauri::command(async)]
+fn briefing(engine: Eng, id: String) -> Option<briefing::Briefing> {
+    engine.briefing(&id)
 }
 
 /// How a finding would be fixed. Changes nothing.
@@ -327,6 +346,9 @@ pub fn run() {
             scan_image,
             summary_models,
             write_summary,
+            briefings,
+            briefing,
+            inventory,
             fix_plan,
             start_fix,
             stop_fix

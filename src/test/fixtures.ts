@@ -1,6 +1,21 @@
 /** Factories for test data. Each returns a complete, valid object; pass only what a test is about. */
 import type { IntelItem } from "@/features/intel";
-import type { Advisory, Changes, Finding, FixRun, Folder, ImageRow, NewsItem, PackageRow, Risk, Settings, Snapshot, Source } from "@/shared/api";
+import type {
+  Advisory,
+  Briefing,
+  BriefingMeta,
+  Changes,
+  Finding,
+  FixRun,
+  Folder,
+  ImageRow,
+  NewsItem,
+  PackageRow,
+  Risk,
+  Settings,
+  Snapshot,
+  Source,
+} from "@/shared/api";
 
 /** A fixed "now" for tests that format times: 2026-12-18 10:00 UTC. */
 export const NOW = Date.UTC(2026, 11, 18, 10) / 1000;
@@ -144,7 +159,7 @@ export const makeSettings = (o: Partial<Settings> = {}): Settings => ({
   releaseDates: true,
   summaryProvider: "auto",
   summaryModel: "",
-  summaryHour: 8,
+  briefingMinute: 360,
   machine: true,
   extensionLookup: false,
   ...o,
@@ -212,3 +227,41 @@ export const makeIntelItem = (o: Partial<IntelItem> = {}): IntelItem => ({
   related: [],
   ...o,
 });
+
+/** A kept briefing for the 24 hours up to 06:00 on the day of `NOW`, with one new finding and one news report. */
+export function makeBriefing(o: Partial<Briefing> = {}): Briefing {
+  const to = NOW - 4 * 3600;
+  return {
+    id: "2026-12-18",
+    from: to - 86_400,
+    to,
+    written: NOW - 3600,
+    headline: "1 new finding, 1 news report.",
+    model: "",
+    counts: { new: 1, resolved: 0, open: 0, news: 1 },
+    points: [],
+    sections: [
+      {
+        kind: "new",
+        title: "New or more urgent",
+        more: 0,
+        items: [
+          { text: "lodash 4.17.15", detail: "Command Injection in lodash", project: "shop", level: "critical", url: "", link: `package:${makePackage().key}` },
+        ],
+      },
+      {
+        kind: "news",
+        title: "In the news",
+        more: 0,
+        items: [{ text: "A worm in npm", detail: "2 sources", project: "", level: "note", url: "https://example.com/worm", link: "news:n1" }],
+      },
+    ],
+    ...o,
+  };
+}
+
+/** The list entry of a briefing. */
+export function makeBriefingMeta(o: Partial<BriefingMeta> = {}): BriefingMeta {
+  const { id, from, to, written, headline, model, counts } = makeBriefing();
+  return { id, from, to, written, headline, model, counts, ...o };
+}

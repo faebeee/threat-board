@@ -13,6 +13,8 @@ describe("Rail", () => {
     expect(onView).toHaveBeenCalledWith("board");
     await userEvent.click(screen.getByRole("button", { name: "Exposure history" }));
     expect(onView).toHaveBeenCalledWith("history");
+    await userEvent.click(screen.getByRole("button", { name: "Briefings" }));
+    expect(onView).toHaveBeenCalledWith("briefings");
   });
 
   it("opens settings, and marks it while it is in view", async () => {

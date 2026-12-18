@@ -20,10 +20,12 @@ export interface BoardProps {
   onIntelQuery: (query: string) => void;
   /** A severity to filter the table to when the board opens, as from the overview's counters. */
   initialSeverity?: Severity | null;
+  /** Opens the briefings screen. */
+  onOpenBriefings?: () => void;
 }
 
 /** The main screen (DESIGN_SPEC.md "Board"): threat level, counters, top action, summary, exposure and live intel. */
-export function Board({ folder, intelQuery, onIntelQuery, initialSeverity = null }: BoardProps) {
+export function Board({ folder, intelQuery, onIntelQuery, initialSeverity = null, onOpenBriefings }: BoardProps) {
   const snapshot = useSnapshot();
   const view = useBoardView(snapshot, folder);
   const [severity, setSeverity] = useState<Severity | null>(initialSeverity);
@@ -39,7 +41,7 @@ export function Board({ folder, intelQuery, onIntelQuery, initialSeverity = null
         <TopAction row={view.top} checked={view.checked} waiting={view.waiting} onOpen={openPackage} />
       </section>
 
-      <DailySummary onOpen={(link) => setSheet(parseSummaryLink(link))} />
+      <DailySummary onOpen={(link) => setSheet(parseSummaryLink(link))} onBriefings={onOpenBriefings} />
       <ChangesBar changes={view.changes} onOpen={() => setSheet({ kind: "changes" })} />
 
       <div className="columns">

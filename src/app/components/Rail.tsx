@@ -2,12 +2,13 @@ import { isMac } from "@/shared/lib/platform";
 import { Icon, type IconName } from "@/shared/ui";
 
 /** The screens of the window. */
-export type View = "overview" | "board" | "history" | "settings";
+export type View = "overview" | "board" | "history" | "briefings" | "settings";
 
 const VIEWS: { id: Exclude<View, "settings">; label: string; icon: IconName; key: string }[] = [
   { id: "overview", label: "Overview", icon: "globe", key: "1" },
   { id: "board", label: "Board", icon: "board", key: "2" },
   { id: "history", label: "Exposure history", icon: "branch", key: "3" },
+  { id: "briefings", label: "Briefings", icon: "brief", key: "4" },
 ];
 
 export interface RailProps {

@@ -1,5 +1,18 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { Decision, ExposureAnswer, ExposureQuery, FixPlan, RepoInfo, ReportFormat, Settings, Snapshot, SummaryModels } from "./types";
+import type {
+  Briefing,
+  Inventory,
+  BriefingMeta,
+  Decision,
+  ExposureAnswer,
+  ExposureQuery,
+  FixPlan,
+  RepoInfo,
+  ReportFormat,
+  Settings,
+  Snapshot,
+  SummaryModels,
+} from "./types";
 
 /**
  * Typed wrappers around the Tauri commands registered in `src-tauri/src/lib.rs`.
@@ -44,7 +57,14 @@ export const api = {
   markSeen: () => invoke<void>("mark_seen"),
   scanImage: (image: string) => invoke<void>("scan_image", { image }),
   summaryModels: () => invoke<SummaryModels>("summary_models"),
+  /** Writes the briefing for the last complete period again, and the overview's summary with it. */
   writeSummary: () => invoke<void>("write_summary"),
+  /** Kept briefings that contain every word of the query, newest first. */
+  briefings: (query: string) => invoke<BriefingMeta[]>("briefings", { query }),
+  /** Every installed package of every project and of this computer. */
+  inventory: () => invoke<Inventory[]>("inventory"),
+  /** One kept briefing; null if there is none with that id. */
+  briefing: (id: string) => invoke<Briefing | null>("briefing", { id }),
   fixPlan: (target: string) => invoke<FixPlan>("fix_plan", { target }),
   /** Starts applying a fix on a new branch and resolves with the run id. */
   startFix: (target: string, tests: boolean) => invoke<string>("start_fix", { target, tests }),

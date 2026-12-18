@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api";
 import { makeSettings } from "@/test/fixtures";
@@ -18,8 +18,13 @@ describe("SummarySettings", () => {
     expect(await screen.findByText("Apple Intelligence: Apple Intelligence is turned off. Ollama: 2 local models.")).toBeInTheDocument();
     await user.selectOptions(screen.getByRole("combobox", { name: "Ollama model" }), "gemma4:12b");
     expect(setSettings).toHaveBeenCalledWith({ ...settings, summaryModel: "gemma4:12b" });
-    await user.selectOptions(screen.getByRole("combobox", { name: "Not before" }), "7:00");
-    expect(setSettings).toHaveBeenLastCalledWith({ ...settings, summaryHour: 7 });
+    const time = screen.getByLabelText("Briefings end at");
+    expect(time).toHaveValue("06:00");
+    fireEvent.change(time, { target: { value: "07:30" } });
+    expect(setSettings).toHaveBeenLastCalledWith({ ...settings, briefingMinute: 450 });
+    const calls = setSettings.mock.calls.length;
+    fireEvent.change(time, { target: { value: "" } });
+    expect(setSettings).toHaveBeenCalledTimes(calls);
   });
 
   it("hides the model choice when Apple Intelligence writes it", async () => {

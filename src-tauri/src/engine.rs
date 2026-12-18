@@ -1,7 +1,7 @@
 //! Owns the state: scanning, checking, background refresh, file watching and persistence.
 use crate::board::{self, Tier};
 use crate::model::*;
-use crate::{changes, feeds, fix, github, group, history, images, intel, lockfiles, machine, marketplace, reach, releases, scan, summary, threats};
+use crate::{briefing, changes, feeds, fix, github, group, history, images, intel, lockfiles, machine, marketplace, reach, releases, scan, summary, threats};
 use notify::{RecursiveMode, Watcher};
 use reqwest::Client;
 use serde::Serialize;
@@ -40,6 +40,8 @@ pub struct Engine {
     /// Image scans download a lot, so they run one after the other.
     image_job: tokio::sync::Mutex<()>,
     summary_job: tokio::sync::Mutex<()>,
+    /// Every briefing written, newest first. Saved in their own file, next to the state.
+    briefings: Mutex<Vec<briefing::Briefing>>,
     /// Id of the running fix, and the switch that stops it.
     fix: Mutex<Option<(String, watch::Sender<bool>)>>,
 }
@@ -54,6 +56,7 @@ impl Engine {
             state.last_check = 0; // saved by a version that did not look for these threats yet
         }
         tidy(&mut state, &file);
+        let briefings = briefing::load(&briefings_file(&file));
         // Reading the keychain can show a system prompt, so only do it when X is in use.
         let token = if state.sources.iter().any(|s| s.kind == "x") { read_token() } else { None };
         let github = if state.github.is_some() { read_secret(GITHUB_KEYCHAIN) } else { None };
@@ -67,6 +70,7 @@ impl Engine {
             status: Default::default(),
             image_job: Default::default(),
             summary_job: Default::default(),
+            briefings: Mutex::new(briefings),
             fix: Default::default(),
             x_token: Mutex::new(token),
             github_token: Mutex::new(github),
@@ -78,9 +82,10 @@ impl Engine {
             let mut tried: Option<Instant> = None;
             loop {
                 tokio::time::sleep(Duration::from_secs(60)).await;
-                if tried.is_none_or(|t| t.elapsed() > Duration::from_secs(3600)) && summary_due(&d.lock()) {
+                let due = briefing::due(&d.lock(), &d.briefings(), now()).is_some();
+                if due && tried.is_none_or(|t| t.elapsed() > Duration::from_secs(3600)) {
                     tried = Some(Instant::now());
-                    d.write_summary(false).await;
+                    d.write_briefing(false).await;
                 }
             }
         });
@@ -120,6 +125,19 @@ impl Engine {
     /// Where mirrors of GitHub repositories are kept.
     pub fn data_dir(&self) -> PathBuf {
         self.file.parent().map(Path::to_path_buf).unwrap_or_default()
+    }
+
+    fn briefings(&self) -> MutexGuard<'_, Vec<briefing::Briefing>> {
+        self.briefings.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    /// Briefings that contain every word of the query, newest first, without their sections.
+    pub fn list_briefings(&self, query: &str) -> Vec<briefing::Meta> {
+        self.briefings().iter().filter(|b| b.matches(query)).map(briefing::Briefing::meta).collect()
+    }
+
+    pub fn briefing(&self, id: &str) -> Option<briefing::Briefing> {
+        self.briefings().iter().find(|b| b.id == id).cloned()
     }
 
     fn status(&self) -> MutexGuard<'_, board::Status> {
@@ -777,6 +795,7 @@ impl Engine {
         if !s.machine.baselined {
             quiet.insert(MACHINE.into());
         }
+        briefing::record(&mut s, &rows, &risks, &quiet, now());
         let fresh: Vec<&(String, String, String)> =
             urgent.iter().filter(|(key, folder, _)| !s.notified.contains(key) && !quiet.contains(folder)).collect();
         if s.settings.notifications && !fresh.is_empty() && !upgraded {
@@ -839,26 +858,48 @@ impl Engine {
     }
 
     /// Writes the daily summary with a model on this computer.
-    pub async fn write_summary(&self, manual: bool) {
+    /// Writes the briefing for the last complete period, the 24 hours up to the set time of day, and keeps it.
+    /// A local model words its headline and main points when one is set up; without one the app's wording stays.
+    pub async fn write_briefing(&self, manual: bool) {
         let Ok(_job) = self.summary_job.try_lock() else { return };
         self.status().writing_summary = true;
         let _ = self.app.emit("changed", ());
-        let (settings, facts) = {
+        let (settings, mut b) = {
             let s = self.lock();
-            (s.settings.clone(), board::facts(&s))
+            let to = briefing::period_end(now(), s.settings.briefing_minute);
+            (s.settings.clone(), board::briefing(&s, briefing::period_start(to), to))
         };
-        let result = summary::write(&settings, facts).await;
+        let facts = briefing::facts(&b);
+        let mut error = None;
+        if settings.summary_provider != "off" && !facts.is_empty() {
+            match summary::write(&settings, facts).await {
+                Ok(w) => {
+                    if !w.headline.is_empty() {
+                        b.headline = w.headline;
+                    }
+                    b.points = w.points;
+                    b.model = w.model;
+                }
+                Err(e) => error = Some(e),
+            }
+        }
+        b.written = now();
         {
             let mut status = self.status();
             status.writing_summary = false;
-            status.summary_error = result.as_ref().err().cloned();
+            status.summary_error = error;
         }
-        if let Ok(summary) = result {
-            let text = if summary.headline.is_empty() { summary.points.first().map(|p| p.text.clone()) } else { Some(summary.headline.clone()) };
-            if !manual && settings.notifications && !summary.points.is_empty() {
-                let _ = self.app.notification().builder().title("Your daily security summary").body(text.unwrap_or_default()).show();
-            }
-            self.lock().summary = Some(summary);
+        if !manual && settings.notifications && (b.counts.new > 0 || b.counts.open > 0) {
+            let _ = self.app.notification().builder().title("Your daily briefing").body(&b.headline).show();
+        }
+        self.lock().summary = Some(Summary { at: b.written, headline: b.headline.clone(), points: b.points.clone(), model: b.model.clone(), briefing: b.id.clone() });
+        let saved = {
+            let mut list = self.briefings();
+            briefing::keep(&mut list, b);
+            briefing::save(&briefings_file(&self.file), &list)
+        };
+        if let Err(e) = saved {
+            self.status().summary_error = Some(e);
         }
         self.commit();
     }
@@ -1010,15 +1051,9 @@ fn keep_end(text: &mut String, max: usize) {
 }
 
 /// Once a day, after the chosen hour and the first complete check.
-fn summary_due(s: &State) -> bool {
-    use chrono::{Local, TimeZone, Timelike};
-    let now = Local::now();
-    let today = |at: i64| Local.timestamp_opt(at, 0).single().is_some_and(|d| d.date_naive() == now.date_naive());
-    s.settings.summary_provider != "off"
-        && !s.folders.is_empty()
-        && now.hour() >= s.settings.summary_hour
-        && today(s.last_check)
-        && !s.summary.as_ref().is_some_and(|x| today(x.at))
+/// Briefings are kept next to the state, in a file of their own: they only grow, and the state is saved often.
+fn briefings_file(state: &Path) -> PathBuf {
+    state.with_file_name("briefings.json")
 }
 
 /// Cleans up after work that was cut off when the app ended.

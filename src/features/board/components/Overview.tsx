@@ -20,19 +20,28 @@ export interface OverviewProps {
   folder: Folder | null;
   /** A check is running. */
   busy: boolean;
-  onScope: (folderId: string) => void;
+  /** Focuses on a project, or on all of them again with null. */
+  onScope: (folderId: string | null) => void;
   /** Opens the board, filtered to a severity when one is given. */
   onOpenBoard: (severity?: Severity) => void;
+  /** Opens the briefings screen. */
+  onOpenBriefings?: () => void;
 }
 
 /**
  * The start screen of v2 (DESIGN_SPEC.md §16.4): threat level and open findings on the left, the exposure map in
  * the middle, the daily summary and top intel on the right, and what to act on below.
  */
-export function Overview({ folder, busy, onScope, onOpenBoard }: OverviewProps) {
+export function Overview({ folder, busy, onScope, onOpenBoard, onOpenBriefings }: OverviewProps) {
   const snapshot = useSnapshot();
   const view = useBoardView(snapshot, folder);
   const [sheet, setSheet] = useState<SheetTarget | null>(null);
+  // A sheet belongs to the project it was opened in. The overview stays when the project changes, so the globe can morph.
+  const [sheetFolder, setSheetFolder] = useState(folder?.id ?? null);
+  if (sheetFolder !== (folder?.id ?? null)) {
+    setSheetFolder(folder?.id ?? null);
+    setSheet(null);
+  }
   const [mapFilter, setMapFilter] = useState<MapFilter>("vulnerable");
   const open = view.packages.filter((p) => p.tier !== "dismissed");
   const urgent = actNow(view.packages);
@@ -108,7 +117,7 @@ export function Overview({ folder, busy, onScope, onOpenBoard }: OverviewProps) 
       </Panel>
 
       <div className="ov-right">
-        <DailySummary onOpen={(link) => setSheet(parseSummaryLink(link))} />
+        <DailySummary onOpen={(link) => setSheet(parseSummaryLink(link))} onBriefings={onOpenBriefings} />
         <Panel className="ov-intel">
           <Panel.Header>
             <Panel.Title>Live intel</Panel.Title>

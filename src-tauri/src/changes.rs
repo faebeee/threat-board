@@ -66,12 +66,7 @@ pub fn diff(s: &State, rows: &[PackageRow], risks: &[Risk]) -> Changes {
             _ => {}
         }
     }
-    let dismissed: HashSet<&str> = rows
-        .iter()
-        .filter(|r| r.tier == Tier::Dismissed)
-        .map(|r| r.key.as_str())
-        .chain(risks.iter().filter(|r| r.dismissed.is_some()).map(|r| r.key.as_str()))
-        .collect();
+    let dismissed = dismissed(rows, risks);
     for (key, item) in seen.items.iter().filter(|(k, _)| !now.contains_key(*k) && !dismissed.contains(k.as_str())) {
         // A very new release grows old by itself; that is no news.
         if !key.contains("|risk|release:") && is_gone(s, key, item) {
@@ -84,9 +79,18 @@ pub fn diff(s: &State, rows: &[PackageRow], risks: &[Risk]) -> Changes {
     out
 }
 
+/// Keys of findings the user dismissed: they left the list, but were not fixed.
+pub fn dismissed<'a>(rows: &'a [PackageRow], risks: &'a [Risk]) -> HashSet<&'a str> {
+    rows.iter()
+        .filter(|r| r.tier == Tier::Dismissed)
+        .map(|r| r.key.as_str())
+        .chain(risks.iter().filter(|r| r.dismissed.is_some()).map(|r| r.key.as_str()))
+        .collect()
+}
+
 /// Tells "fixed" from "can't be checked right now".
 /// This computer counts while its check is on; with it off, nothing there was looked at.
-fn is_gone(s: &State, key: &str, item: &SeenItem) -> bool {
+pub fn is_gone(s: &State, key: &str, item: &SeenItem) -> bool {
     let machine = s.machine_folder();
     let Some(f) = s.folders.iter().chain(machine.as_ref()).find(|f| f.id == item.folder_id) else { return false };
     if f.error.is_some() || !f.baselined {

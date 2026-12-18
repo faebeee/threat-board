@@ -1,7 +1,22 @@
 import type { ReactNode } from "react";
 
 export type IconName =
-  "logo" | "refresh" | "gear" | "close" | "external" | "chevron" | "check" | "alert" | "x" | "folder" | "plus" | "globe" | "board" | "minus" | "branch";
+  | "logo"
+  | "refresh"
+  | "gear"
+  | "close"
+  | "external"
+  | "chevron"
+  | "check"
+  | "alert"
+  | "x"
+  | "folder"
+  | "plus"
+  | "globe"
+  | "board"
+  | "minus"
+  | "branch"
+  | "brief";
 const PATHS: Record<IconName, ReactNode> = {
   logo: (
     <>
@@ -22,6 +37,12 @@ const PATHS: Record<IconName, ReactNode> = {
     </>
   ),
   minus: <path d="M5 12h14" />,
+  brief: (
+    <>
+      <path d="M6 3h9l4 4v14H6z" />
+      <path d="M14 3v5h5M9 12h7M9 16h5" />
+    </>
+  ),
   branch: (
     <>
       <circle cx="6" cy="5" r="2" />

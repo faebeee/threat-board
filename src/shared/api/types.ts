@@ -172,7 +172,8 @@ export interface Settings {
   releaseDates: boolean;
   summaryProvider: "off" | "auto" | "apple" | "ollama";
   summaryModel: string;
-  summaryHour: number;
+  /** Time of day, in minutes after midnight, at which a briefing's 24 hours end. 360 is 06:00. */
+  briefingMinute: number;
   /** Check the tools, extensions and stored credentials of this computer. */
   machine: boolean;
   /** Ask the extension marketplaces whether installed extensions are listed, and by whom. */
@@ -264,6 +265,57 @@ export interface Summary {
   headline: string;
   points: { text: string; link: string }[];
   model: string;
+  /** Id of the briefing it belongs to. */
+  briefing: string;
+}
+
+/** What a briefing counts, for its line in the list. */
+export interface BriefingCounts {
+  new: number;
+  resolved: number;
+  open: number;
+  news: number;
+}
+
+/** A kept briefing without its sections. */
+export interface BriefingMeta {
+  /** The local date its period ends on, such as 2026-12-18. */
+  id: string;
+  from: number;
+  to: number;
+  written: number;
+  headline: string;
+  /** Which model wrote the narrative; empty when the app wrote everything. */
+  model: string;
+  counts: BriefingCounts;
+}
+
+export type BriefingLevel = "critical" | "high" | "moderate" | "low" | "note" | "good" | "unknown";
+
+export interface BriefingItem {
+  text: string;
+  detail: string;
+  /** The project's name; empty for news. */
+  project: string;
+  level: BriefingLevel;
+  /** An address on the web, for news. */
+  url: string;
+  /** What the board opens: `package:<key>`, `risk:<key>` or `news:<id>`; empty for nothing. */
+  link: string;
+}
+
+export interface BriefingSection {
+  kind: "new" | "resolved" | "open" | "dependencies" | "fixes" | "news";
+  title: string;
+  items: BriefingItem[];
+  /** Items left out to keep the section short. */
+  more: number;
+}
+
+/** What happened in the 24 hours up to the set time of day. */
+export interface Briefing extends BriefingMeta {
+  points: { text: string; link: string }[];
+  sections: BriefingSection[];
 }
 
 export interface SummaryModels {
@@ -345,4 +397,23 @@ export interface Snapshot {
   hasTrivy: boolean;
   writingSummary: boolean;
   summaryError: string | null;
+}
+
+/** One installed package, for the exposure globe's detail. */
+export interface InstalledPackage {
+  ecosystem: string;
+  name: string;
+  version: string;
+  /** Declared by the project itself. */
+  direct: boolean;
+  /** Only needed to develop or build the project. */
+  dev: boolean;
+  /** The project's code imports it. */
+  imported: boolean;
+}
+
+/** What one project, or this computer, has installed: direct packages first, then by name. */
+export interface Inventory {
+  folderId: string;
+  packages: InstalledPackage[];
 }

@@ -41,6 +41,9 @@ async function callAll() {
   await api.scanImage("node:16");
   await api.summaryModels();
   await api.writeSummary();
+  await api.briefings("lodash");
+  await api.briefing("2026-12-18");
+  await api.inventory();
   await api.fixPlan("row");
   await api.startFix("row", true);
   await api.stopFix("run");

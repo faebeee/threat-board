@@ -306,7 +306,7 @@ Canvas page **v2 · Glass ops**. It is a new look for the same app: the data, sc
 
 | Artboard | What it defines |
 |---|---|
-| Overview — exposure map (`V2Overview`) | New start view: the situation across all projects at a glance |
+| Overview — exposure globe (`V2Overview`) | New start view: the situation across all projects at a glance |
 | Board — exposure and live intel (`V2Board`) | The split view from §4 in the new look |
 | Report detail — sheet (`V2Report`) | §5 in the new look, with the urgency ring and "Apply on a new branch" |
 | Settings — sources (`V2Settings`) | Settings window, Sources tab |
@@ -318,7 +318,7 @@ Canvas page **v2 · Glass ops**. It is a new look for the same app: the data, sc
 ### 16.1 Direction
 
 - **A control room, not a spreadsheet.** Deep teal-black, frosted panels and light-weight large numbers, so the window reads at a distance on a second monitor.
-- **One hero per screen.** On Overview it is the exposure map. Everything else is a supporting panel.
+- **One hero per screen.** On Overview it is the exposure globe. Everything else is a supporting panel.
 - **Glow means "look here".** Only the accent and the severity colours glow, and only on things that need attention (act-now dots, the gauge needle, the primary button). Nothing else glows.
 - **Kept from v1:** relevance beats volume, every alert carries its fix, the score is always explained, no emoji, and colour is never the only signal (labels stay).
 
@@ -356,7 +356,7 @@ The window opens here. Layout: three columns over a bottom row.
   - **Threat level gauge.** A half-circle of 41 ticks split into four bands: Clear (accent), Guarded, Elevated, Severe. Ticks are lit up to the current level and the rest stay at 22 %. A glowing needle dot marks the level, with "3 of 4" in the centre. Under it come the level word (Space Grotesk 26, in the level colour) and the one-line reason from `threatLevel()`.
   - **Open findings.** A 2×2 grid of KPI tiles (critical, high, medium, low): the count, a 7-day sparkline in the severity colour, and the change since the board was last marked as seen. Clicking a tile opens the Board filtered to that severity.
   - **Since you last looked.** New, more urgent and resolved counts, plus Show changes and Mark as seen.
-- **Centre: the exposure map** (§16.5). It is the only panel that grows with the window.
+- **Centre: the exposure globe** (§16.5). It is the only panel that grows with the window.
 - **Right column (280–360 px)**
   - **Daily summary.** An "On this computer" pill, the headline, and up to 3 points, each with its band pill and an Open link. The footer says which model wrote it and when.
   - **Live intel.** The 3 most urgent items that concern you, and "Open stream" (which goes to the Board).
@@ -366,29 +366,36 @@ The window opens here. Layout: three columns over a bottom row.
 
 With one project, the scope pill shows it and the map has a single hub in the middle. With no findings, the gauge shows Clear, the map has no lit dots, and Act now reads "Nothing needs action. 2,850 packages checked."
 
-### 16.5 Exposure map
+### 16.5 Exposure globe
 
-A flat map with your projects in the middle and their packages around them. It replaced the 3D sphere: the distance from the centre now means something.
+A globe you can turn and zoom. Each project holds a region of it, and its installed packages spread out from it. The angle from the project means something, as distance from the centre did on the flat map this replaced: the farther out a package sits, the deeper the dependency. The closer you look, the more it names. Choosing a project morphs the globe into one of that project alone, with its emblem at the front.
 
-- **Mapping**
-  - **Hub:** one project, a hexagon mark in a circle 80 units from the centre, 8 units farther for each project past four, out to the core ring. Its radius grows with the square root of its package count (10–26 units, at most 18 past four projects), and its outer ring takes the colour of its worst open finding. Projects face out diagonally (four fill the four corners); one project sits in the middle. When "Check this computer" found global tools, **This computer** is one more hub after the projects, sized by its tool count.
-  - **Dot:** one installed package, accent at 45 %, fanned out in its project's sector. Faint threads link some of them to their hub. Placement is seeded by the project id, so the map is the same every time.
-  - **Rings:** core (118), direct (165), indirect (215) and deep (250) units from the centre, labelled in small caps. The farther out a dot sits, the deeper the dependency. In a wide card the whole map spreads sideways, up to 1.6 times as wide as tall, so the rings become ellipses.
-  - **Spacing:** lit dots stay at least 30 units apart, and dots on about the same line keep 110 units between them for their names. A dot that would crowd another steps round its ring until it is clear.
-  - **Lit dot:** a vulnerable package, in its severity colour, on the direct or indirect ring, with a line back to its project. Act-now dots pulse with a ring every 2.2 s.
-  - **Shared dot:** the same vulnerable package in several projects (next in acme-web and docs-site) is one dot between them, with a dashed, flowing curve to each project, in the colour of the worse severity. Past four projects the curves show only while you point at the dot; the dot carries "×3" for the number of projects instead.
-- **Callouts.** Up to 2 frosted cards for the act-now findings, pinned to the top-right and bottom-right corners. The map's centre moves left to make room. Each card is joined to its dot by a leader line in the critical colour, with an elbow. A card shows the severity, flags, package, installed → fix (or → remove) and the projects.
-- **Labels.** Each hub has its name and "packages · findings" beside it, on the side away from the centre. Lit dots carry their package name; past 14 findings only act-now, critical and high ones do (act-now and critical only, past four projects). Past four projects, "packages · findings" shows only while you point at a project, focus it or have it in scope. Labels turn inward at the edges and before the callout cards. Text keeps its size on screen (11 px names, 13 px projects) whatever the card size or zoom: a bigger card gives more room, not bigger text.
-- **Filter.** Vulnerable (default) / Act now / New since seen. The filter decides which dots are lit; the rest fall back to healthy. A callout whose finding the filter leaves out is hidden, and with nothing lit the pill says so: "Nothing to act on now" or "No new findings since you last looked".
+- **Mapping (all projects)**
+  - **Project:** an emblem (a hexagon with two letters from its name, "AW" for acme-web), ringed in the colour of its worst open finding. The radius grows with the square root of its package count (10–22 px, up to 1.8 times that zoomed in). Its name sits below it, or above when that place is taken, with "packages · findings" under the name. Up to six projects stand round the front, 0.35 + 0.12 × n radians from it, so all of them show at first; more are spread evenly over the whole globe. **This computer** is one more region when "Check this computer" found tools, with a screen in place of letters.
+  - **Region:** a faint circle round each project, reaching about half way to its nearest neighbour, larger for projects with more packages.
+  - **Package dot:** one installed package (up to 3,000 in all, shared by package count; direct ones first). By depth, as fractions of the region: direct (declared, or imported by the code) 0.16–0.42, indirect 0.42–0.74, development only 0.74–1. Placement is seeded by the package and version, so a dot keeps its place. Until the installed packages are loaded, stand-in dots show how many there are.
+  - **Lit dot:** an open finding, on its package's dot, in its severity colour, with a line along the surface to its project. Act-now dots pulse every 2.2 s.
+  - **Shared dot:** the same vulnerable package in several projects is one dot between them, with a dashed, flowing line to each, labelled "×2". Past four projects these lines show only while you point at the dot.
+  - **Grid and sweep:** faint parallels and meridians every 30°, and one brighter meridian that circles the globe in 12 s (3 s while a check runs).
+- **Focused on one project.** It is alone, at the front, with a large emblem (34 px), its name in 16 px and "packages · findings" under it. Its packages wrap round the globe out to 1.95 radians: direct and indirect ones face you, and development-only ones are on the back. Dashed rings mark the depths, labelled Direct, Indirect and Development only on the point of each ring nearest to you. Lines show only for the finding you point at. "All projects" in the top-left corner, or clicking the emblem again, goes back.
+- **Morph.** Choosing a project or going back takes 1.1 s, eased. Every dot that is in both views moves along the surface to its new place; the others fade out or in. The globe dips to 86 % half way, and the camera turns to face the new front at zoom 1. New data for the same view moves things into place in 0.4 s without moving the camera.
+- **Detail.** What the globe names depends on the zoom (zoomed in 1.6 times further when focused on a project):
+  - Below 1.6×: project names (with their details up to four projects), and act-now, critical and high findings.
+  - From 1.6×: every finding, and every project's details.
+  - From 3×: the names of direct packages; pointing at a package shows its version, depth and project.
+  - From 6×: the names of all packages. From 9×: their versions too.
+  - Labels never overlap. A label that does not fit tries the other side of its dot, then above and below; findings go first, then direct packages.
+- **Callouts.** Up to 2 frosted cards for the act-now findings, pinned to the top-right and bottom-right corners. A line in the critical colour joins each card to its dot, with an elbow, while the dot faces you.
+- **Filter.** Vulnerable (default) / Act now / New since seen. The filter decides which dots are lit. A callout whose finding the filter leaves out is hidden, and with nothing lit the pill says so: "Nothing to act on now" or "No new findings since you last looked".
 - **Interaction**
-  - Drag to pan; + / − to zoom (0.7–2×); the third button resets the view and is disabled while nothing has moved.
-  - Hovering or focusing a lit dot grows it and shows where it is used: its lines turn solid, glow and flow, the projects that use it get a ring in its colour, and everything else fades to 18 %. A tooltip opens on the side away from the projects (below the dot near an edge): severity, package and version, projects, path and fix. Clicking the dot, or pressing Enter or Space, opens its detail sheet.
-  - Clicking a hub sets the scope to that project. The other projects, their dots and their links drop to 25 % opacity. The This computer hub is not a project: it cannot be chosen, and it and its dots stay lit in every scope, since its tools touch every project.
-  - All clear: no lit dots and no links. A single pill reads "Nothing needs action".
-  - Keyboard: Tab moves through the lit dots in order of urgency, then the hubs, then the callouts and zoom buttons.
-  - With Reduce Motion on, nothing turns, flows or pulses.
-- **Rendering.** SVG. The map has no height of its own: it fills the card, which takes its height from the overview's row (the left and right columns). Stacked on a narrow window, the card is at least 520 px tall. The view box is 520 units tall and as wide as the card's shape asks (520–1400 units), so the map never letterboxes; the centre sits in the middle, or left of the callout cards when they show. Up to about 420 package dots. Callouts (200–260 px wide), the tooltip and the zoom buttons are HTML on top.
-- **Accessibility.** The map is a group named with a summary ("2,850 installed packages in 4 projects; 9 vulnerable packages"). Lit dots and project hubs are buttons with full names ("next 14.1.0, critical, acme-web and docs-site"); the This computer hub is an image with the same kind of name. Every lit dot is also in the Act now table and on the Board.
+  - Drag to turn the globe; it drifts on a little after you let go. Scroll or pinch to zoom (1–16×) towards the pointer. Double-click empty space to zoom in on it. + and − zoom, and the third button turns it back to the front at 1×.
+  - Left alone for 8 s at less than 1.3×, with nothing pointed at, the whole globe slowly turns (one turn in 4 minutes).
+  - Pointing at a lit dot grows it and shows where it is used: its lines turn solid and glow, the projects that have it are ringed, and everything else fades to 18 %. A tooltip opens to the right of it (to the left near the right edge) with the severity, package and version, projects, whether it is direct, and the fix. It follows the dot while the globe turns. Clicking opens its detail sheet.
+  - Clicking a project focuses on it, which sets the board's scope. This computer is not a project: it cannot be chosen.
+  - Keyboard: the globe takes focus; arrow keys turn it, + and − zoom, 0 resets. Tab then moves through a list of the findings in order of urgency and the projects (visually hidden). Focusing one turns the globe to bring it to the front and shows its tooltip; Enter or Space opens a finding or focuses on a project.
+  - With Reduce Motion on, nothing spins, drifts, flows or pulses, and morphs and camera moves jump to their end.
+- **Rendering.** The whole globe is one canvas, drawn in a single loop that runs only while something moves and stops while the globe is off screen or the window hidden. Orthographic projection; parts on the back are left out, apart from package dots, which show faintly through. Dots are filled in a few batches by opacity. The camera lives outside React: turning or zooming the globe renders no component. The tooltip, callouts, buttons and the list for the keyboard are HTML on top. The card has no height of its own; it fills the overview's row and is at least 520 px tall stacked on a narrow window. The globe's radius is 42 % of the shorter side of the card.
+- **Accessibility.** The canvas is named with a summary ("Exposure globe: 2,850 installed packages in 4 projects; 9 vulnerable packages") and how to use it from the keyboard. Every lit dot and project is also a button in the list, with a full name ("next 14.1.0, critical, acme-web and docs-site"; "shop: 120 packages, 1 crit"); This computer is an image with the same kind of name. Every lit dot is also in the Act now table and on the Board.
 
 ### 16.6 Board (v2)
 
@@ -479,12 +486,22 @@ The board should feel alive, not busy. Motion has two jobs: quiet ambient moveme
 **Rules**
 
 - Motion means something changed or needs you. Nothing moves just to decorate.
-- No more than 3 loops are visible at once: the sweep, one group of pulses, and either flow or breathe.
+- No more than 3 loops are visible at once: the globe's sweep and idle spin (counted as one), one group of pulses, and either flow or breathe.
 - Pause everything when the window is hidden or minimised, and on battery saver. Tauri: listen for the window's focus and visibility events.
 - With Reduce motion on (`prefers-reduced-motion`), every loop stops, entrances become 120 ms fades, and numbers change without counting.
-- Animate only `transform` and `opacity` where you can. The map's twinkle, pulse, flow and sweep are CSS animations on its SVG, so the reduced-motion rule stops them all.
+- Animate only `transform` and `opacity` where you can. The globe's spin, pulse, flow and sweep are drawn on its canvas in one loop, which pauses when it is off screen or the window is hidden, and stops once nothing moves with Reduce motion on.
 
-### 16.12 Open questions
+### 16.12 Briefings
+
+One briefing a day about what happened in the 24 hours up to a set time (06:00 unless changed under Settings › Checks & alerts). The fourth screen in the rail, `⌘4`.
+
+- **Layout.** A list on the left (300 px, sticky): a search field, then the briefings grouped by month, newest first. Each entry shows the weekday and date, the headline on one line and the counts ("2 new, 1 resolved, 1 needs action"). The chosen briefing fills the rest.
+- **A briefing.** The date and the 24 hours it covers, the headline, then the model's narrative when a model wrote one: violet label and a violet rule on its left, as everywhere text comes from a model. Then the sections, each only when it has something: New or more urgent, Resolved, Still needs action, Dependency changes, Fixes applied, In the news. A row is a severity chip (a check for good news, a dot for notes), the item with its project, a muted detail line, and Open when the finding is still on the board. News titles link to the report. A section shows 12 rows and says how many were left out.
+- **Search** matches every word, in any order, against everything a briefing says, including the projects.
+- **Empty.** Before the first briefing: "No briefing yet", the time it will be written, and the button to write it now.
+- The overview's daily summary is the latest briefing's narrative, with "Open the briefing".
+
+### 16.13 Open questions
 
 - **Glass on Windows and Linux.** The blur relies on the webview supporting `backdrop-filter`. Where it is not supported, use the solid fallback `#0D171B`.
 - **Overview as the start view.** People who live in the table may want the Board as the default; that could be a setting.

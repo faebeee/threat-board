@@ -101,7 +101,7 @@ Attacks on developers go after the machine more than the project: they steal reg
 
 Homebrew, Go binaries and extensions from the marketplaces have no vulnerability data in OSV and are not checked for vulnerabilities.
 
-This computer appears on the exposure map next to the projects, and its findings count under "What changed" like a project's.
+This computer appears on the exposure globe next to the projects, and its findings count under "What changed" like a project's.
 
 ## Triage
 
@@ -125,9 +125,15 @@ The files are written only where you save them.
 
 The details of a finding show the command. "Apply on a new branch" runs it in a temporary git worktree, checks in the lockfile that the vulnerable version is gone, and commits to `situation-board/<name>`. Your files and current branch are not touched, nothing is pushed, and git hooks and package install scripts do not run. Running your tests is optional. They run your project's code as usual.
 
-## Daily summary
+## Daily briefings
 
-Written once a day by Apple Intelligence or a local [Ollama](https://ollama.com) model. The app picks the facts and the model only words them. Sentences with versions or CVE ids that are not in the facts are replaced by the app's own wording. Ollama is only contacted at `127.0.0.1:11434`, and its cloud models are refused. If no local model is available, no summary is written.
+Every day the app writes a briefing about the 24 hours up to a set time (06:00 unless you change it in Settings): findings that appeared, got more urgent or were resolved, what still needs action, lockfile changes in the git history, fixes that were applied, and the news of those hours, the reports about your packages first. Every check logs which findings appeared or were resolved, and the briefing is put together from that log. It is written once your projects were checked after that time, so if the app was closed overnight, it is written soon after you open it. What changed while the app was closed counts at the time it was first noticed. Briefings are kept on this computer in `briefings.json`, next to the app's state, and can be browsed and searched under Briefings. Up to 1,000 are kept, and the event log keeps 90 days.
+
+The app words every briefing itself, so you get one without a model. When a model is available, it also writes a headline and a short summary of the main points.
+
+### The model
+
+The summary is written by Apple Intelligence or a local [Ollama](https://ollama.com) model. The app picks the facts and the model only words them. Sentences with versions or CVE ids that are not in the facts are replaced by the app's own wording. Ollama is only contacted at `127.0.0.1:11434`, and its cloud models are refused. If no local model is available, no summary is written.
 
 Apple Intelligence needs macOS 26 and is reached through a small Swift helper, which `build.rs` compiles with the Xcode command line tools.
 
@@ -187,7 +193,8 @@ X can only be read through its [paid API](https://docs.x.com/x-api/getting-start
 - `src-tauri/src/marketplace.rs`: listings of editor extensions
 - `src-tauri/src/github.rs`: GitHub sign-in and the copies of monitored repositories
 - `src-tauri/src/group.rs`: groups reports about the same event
-- `src-tauri/src/summary.rs`, `src-tauri/apple/`: daily summary
+- `src-tauri/src/briefing.rs`: daily briefings: the event log, the 24-hour period, sections, storage and search
+- `src-tauri/src/summary.rs`, `src-tauri/apple/`: the model that words a briefing's summary
 - `src-tauri/src/engine.rs`: state, schedule, file watching, notifications
 - `src/`: React UI, cut into feature slices. [docs/frontend.md](docs/frontend.md) describes it; [AGENTS.md](AGENTS.md) lists the coding rules for people and agents
 

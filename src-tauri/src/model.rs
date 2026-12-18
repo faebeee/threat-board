@@ -48,7 +48,12 @@ pub struct State {
     /// What was open when the user last marked the board as seen.
     pub seen: Option<Seen>,
     pub fixes: Vec<FixRun>,
+    /// The narrative of the latest briefing, for the overview. The briefings themselves are kept in their own file.
     pub summary: Option<Summary>,
+    /// Changes to findings, logged by every check, that briefings are written from.
+    pub events: Vec<crate::briefing::Event>,
+    /// What was open after the last check, to compare the next one with. None before the first.
+    pub open: Option<BTreeMap<String, SeenItem>>,
     /// Tools, editor extensions, MCP servers and stored credentials of this computer.
     pub machine: Machine,
     /// Folder id -> versions its lockfiles held over the git history.
@@ -308,8 +313,8 @@ pub struct Settings {
     pub summary_provider: String,
     /// Ollama model; empty picks the first local one.
     pub summary_model: String,
-    /// Local hour from which the daily summary is written.
-    pub summary_hour: u32,
+    /// Local time of day, in minutes after midnight, at which a briefing's 24 hours end. 360 is 06:00.
+    pub briefing_minute: u32,
     /// Check the tools, extensions and stored credentials of this computer.
     pub machine: bool,
     /// Ask the extension marketplaces whether installed extensions are listed, and by whom.
@@ -325,7 +330,7 @@ impl Default for Settings {
             release_dates: true,
             summary_provider: "auto".into(),
             summary_model: String::new(),
-            summary_hour: 8,
+            briefing_minute: 6 * 60,
             machine: true,
             extension_lookup: false,
         }
@@ -506,9 +511,11 @@ pub struct Summary {
     pub points: Vec<SummaryPoint>,
     /// For example `Apple Intelligence` or the name of an Ollama model.
     pub model: String,
+    /// Id of the briefing it belongs to, which is the date its period ends on.
+    pub briefing: String,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct SummaryPoint {
     pub text: String,

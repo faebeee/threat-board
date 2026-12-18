@@ -41,6 +41,10 @@ document.addEventListener("submit", (e) => {
   form.closest("dialog")?.close(value);
 });
 
+// jsdom has no canvas and logs an error when asked for one. Like a browser without canvas, it gives no context;
+// tests that draw replace this with a recording context.
+HTMLCanvasElement.prototype.getContext = (() => null) as typeof HTMLCanvasElement.prototype.getContext;
+
 afterEach(() => {
   cleanup();
   tauri.resetTauri();

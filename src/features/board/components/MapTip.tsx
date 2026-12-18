@@ -1,41 +1,27 @@
-import type { PackageRow } from "@/shared/api";
+import type { ReactNode } from "react";
+import type { Severity } from "@/shared/api";
 import { SEVERITY_SHORT } from "@/shared/lib/severity";
 import { SeverityChip } from "@/shared/ui";
 
 export interface MapTipProps {
-  row: PackageRow;
-  /** The names of the projects the package is vulnerable in. */
-  projects: string[];
-  /** Where the dot is, in percent of the map's width and height. */
-  left: number;
-  top: number;
-  /** Where the tip opens next to the dot; the side away from the projects keeps their links in view, "below" is for dots near an edge. */
+  /** The severity chip in front of the title, for findings. */
+  level?: Severity;
+  title: string;
+  /** The line under the title. */
+  children: ReactNode;
+  /** Where the tip opens next to its point; "below" is for points near the top or a side. */
   side?: "left" | "right" | "below";
 }
 
-/** The tooltip next to a lit dot of the exposure map: severity, package, projects, path and fix. */
-export function MapTip({ row, projects, left, top, side = "right" }: MapTipProps) {
-  const place = (node: HTMLDivElement | null) => {
-    node?.style.setProperty("left", `${left.toFixed(2)}%`);
-    node?.style.setProperty("top", `${top.toFixed(2)}%`);
-  };
+/** The tooltip of the exposure globe, next to the finding, project or package you point at. Its anchor places it. */
+export function MapTip({ level, title, children, side = "right" }: MapTipProps) {
   return (
-    <div className="map-tip" role="tooltip" data-side={side} ref={place}>
+    <div className="map-tip" role="tooltip" data-side={side}>
       <span className="row">
-        <SeverityChip level={row.severity}>{SEVERITY_SHORT[row.severity]}</SeverityChip>
-        <strong className="mono">
-          {row.name} {row.installs[0]?.version}
-        </strong>
+        {level && <SeverityChip level={level}>{SEVERITY_SHORT[level]}</SeverityChip>}
+        <strong className="mono">{title}</strong>
       </span>
-      <span className="meta">
-        {projects.join(", ")} · {row.direct ? "direct" : "indirect"}
-        {row.fix && (
-          <>
-            {" · fix "}
-            <span className="mono ver-new">{row.fix}</span>
-          </>
-        )}
-      </span>
+      <span className="meta">{children}</span>
     </div>
   );
 }

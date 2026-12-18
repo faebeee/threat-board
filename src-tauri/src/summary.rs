@@ -3,11 +3,7 @@
 //! The app picks the facts itself, and the model only words them. Every sentence has to refer to a
 //! fact, so the UI can link it. Sentences with details the fact doesn't contain are refused, and facts
 //! the model left out are shown in the app's own words, so nothing important goes missing.
-use crate::board::{PackageRow, Tier};
-use crate::changes::Changes;
 use crate::model::*;
-use crate::threats::Risk;
-use crate::group;
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
@@ -48,69 +44,9 @@ pub struct Models {
 
 // ---------------------------------------------------------------- facts
 
-pub fn facts(s: &State, rows: &[PackageRow], risks: &[Risk], changes: &Changes, mentions: &HashMap<String, Vec<String>>) -> Vec<Fact> {
-    let mut out: Vec<Fact> = vec![];
-    let folder = |id: &str| s.folders.iter().find(|f| f.id == id).map_or("", |f| &f.name).to_string();
-    let new: HashSet<&str> = changes.new.iter().chain(&changes.worse).map(|c| c.key.as_str()).collect();
-    let mut add = |text: String, link: String, must: Vec<String>| out.push(Fact { text: clip(&text, 260), link, must });
-    // Short facts are shown as they are: there is nothing to reword, and models get counts wrong.
-    let exact = |text: &str| vec![unlabelled(text)];
-
-    let mut urgent: Vec<&PackageRow> = rows.iter().filter(|r| r.tier == Tier::Act || (r.tier == Tier::Used && new.contains(r.key.as_str()))).collect();
-    urgent.sort_by_key(|r| (r.tier, !r.malware, !r.exploited, !new.contains(r.key.as_str())));
-    let more = urgent.iter().skip(3).filter(|r| r.tier == Tier::Act).count();
-    for r in urgent.iter().take(3) {
-        let a = r.advisories.iter().find(|a| a.dismissed.is_none());
-        let what = a.map(|a| format!("{}{}", a.summary, a.cve.as_ref().map(|c| format!(" ({c})")).unwrap_or_default())).unwrap_or_default();
-        let (name, place) = (format!("{} {}", r.name, r.installs.first().map_or("", |i| &i.version)), folder(&r.folder_id));
-        let todo = match &r.fix {
-            Some(f) if r.malware => format!("{name} in project {place} was compromised by attackers: move to {f} and rotate the secrets it could read"),
-            None if r.malware => format!("{name} in project {place} is malicious: remove it and rotate the secrets it could read"),
-            Some(f) => format!("Update {name} to {f} in project {place}"),
-            None => format!("{name} in project {place} has no fix yet"),
-        };
-        let danger = if r.exploited { " Attackers are already exploiting it." } else { "" };
-        add(
-            format!("{}: {todo}. It has a {} flaw: {what}.{danger}", if r.tier == Tier::Act { "ACT NOW" } else { "NEW" }, r.severity),
-            format!("package:{}", r.key),
-            vec![r.name.clone(), folder(&r.folder_id)],
-        );
-    }
-    if more > 0 {
-        let text = format!("ACT NOW: {more} more {} action.", if more == 1 { "package needs" } else { "packages need" });
-        let must = exact(&text);
-        add(text, "more:".into(), must);
-    }
-    for r in risks.iter().filter(|r| r.dismissed.is_none() && matches!(r.severity, "critical" | "high")).take(2) {
-        let todo = if r.kind == "secret" { " Revoke it at the provider and move it out of the code." } else { "" };
-        add(format!("RISK: {}, in project {}.{todo}", r.title, folder(&r.folder_id)), format!("risk:{}", r.key), vec![folder(&r.folder_id)]);
-    }
-    if !changes.resolved.is_empty() {
-        let names: Vec<&str> = changes.resolved.iter().take(4).map(|c| c.item.title.as_str()).collect();
-        let rest = changes.resolved.len() - names.len();
-        let text = format!("FIXED: Resolved since you last looked: {}{}.", names.join(", "), if rest > 0 { format!(" and {rest} more") } else { String::new() });
-        let must = exact(&text);
-        add(text, "changes:".into(), must);
-    }
-
-    // News of the last day and a half, one entry per event, the ones about the user's code first.
-    let since = now() - 36 * 3600;
-    let mut seen = HashSet::new();
-    let mut news: Vec<(bool, usize, &NewsItem)> = s
-        .news
-        .iter()
-        .filter(|n| n.published >= since && seen.insert(&n.group))
-        .map(|n| (mentions.contains_key(&n.id), s.news.iter().filter(|m| m.group == n.group).count(), n))
-        .filter(|(mine, reports, n)| *mine || *reports > 1 || n.cves.iter().take(group::MAX_CVES).any(|c| s.kev.contains_key(c)))
-        .collect();
-    news.sort_by_key(|(mine, reports, n)| (!mine, usize::MAX - reports, -n.published));
-    for (_, reports, n) in news.into_iter().take(2) {
-        let why = mentions.get(&n.id).map(|m| format!(" It mentions {}, which you use.", m.join(", "))).unwrap_or_default();
-        let count = if reports > 1 { format!(" ({reports} sources)") } else { String::new() };
-        add(format!("NEWS: {}{count}.{why}", clip(n.title.trim_end_matches('.'), 160)), format!("news:{}", n.id), vec![]);
-    }
-    out.truncate(MAX_FACTS);
-    out
+/// A fact for the model to word. `must` are the names its sentence has to keep, such as the package and project.
+pub fn fact(text: String, link: String, must: Vec<String>) -> Fact {
+    Fact { text: clip(&text, 260), link, must }
 }
 
 fn clip(s: &str, max: usize) -> String {
@@ -198,7 +134,7 @@ pub async fn write(settings: &Settings, facts: Vec<Fact>) -> Result<Summary, Str
             ollama_write(&model, &prompt).await
         };
         match answer.and_then(|a| check(&a, &facts)) {
-            Ok((headline, points)) => return Ok(Summary { at: now(), headline, points, model }),
+            Ok((headline, points)) => return Ok(Summary { at: now(), headline, points, model, ..Default::default() }),
             Err(e) => problem = e,
         }
     }

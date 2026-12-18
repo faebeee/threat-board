@@ -100,59 +100,16 @@
 /* The map has no height of its own: it fills whatever height the card gets from the overview's row. */
 .ov-map .panel-body.map-body { flex: 1; position: relative; overflow: hidden; }
 .map { position: absolute; inset: 0; display: flex; flex-direction: column; min-width: 0; }
-/* The stage fills the rest of the card; the map's view box takes its shape (ExposureMap). */
-.map-stage { position: relative; flex: 1; width: 100%; min-height: 0; }
-.map-svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; user-select: none; }
-.map-svg[data-dragging] { cursor: grabbing; }
-.map-glow-in { stop-color: var(--accent); stop-opacity: 0.1; }
-.map-glow-out { stop-color: var(--accent); stop-opacity: 0; }
-.map-sweep-edge { stop-color: var(--accent); stop-opacity: 0.14; }
-.map-sweep { animation: map-spin 10s linear infinite; }
-.map-stage[data-busy] .map-sweep { animation-duration: 2.5s; }
-@keyframes map-spin { to { rotate: 360deg; } }
-.map-ring { fill: none; stroke: var(--accent); stroke-opacity: 0.08; stroke-dasharray: 2 6; }
-.map-ring[data-ring="core"] { stroke-opacity: 0.16; stroke-dasharray: none; }
-.map-ring-label { font-size: calc(10px * var(--u, 1)); letter-spacing: 0.08em; text-transform: uppercase; fill: var(--muted); }
-.map-threads { fill: none; stroke: var(--accent); stroke-opacity: 0.07; }
-.map-dots circle { fill: var(--accent); fill-opacity: 0.45; transition: fill-opacity var(--t-base); }
-.map-dots .tw { animation: twinkle 5s ease-in-out infinite; }
-@keyframes twinkle { 50% { fill-opacity: 0.1; } }
-.map [data-dim] { opacity: 0.25; }
-.map-dots circle[data-dim] { opacity: 0.3; }
-.map-link { fill: none; stroke: var(--level, var(--accent)); stroke-opacity: 0.55; stroke-width: 1.2; }
-.map-link.shared { stroke-opacity: 0.9; stroke-width: 1.4; stroke-dasharray: 4 3; animation: map-flow 1.4s linear infinite; }
-@keyframes map-flow { to { stroke-dashoffset: -14; } }
-.map [data-level="critical"] { --level: var(--crit); }
-.map [data-level="high"] { --level: var(--high); }
-.map [data-level="moderate"] { --level: var(--med); }
-.map [data-level="low"] { --level: var(--low); }
-.map-finding, .map-hub { cursor: pointer; outline: none; }
-/* Pointing at a finding: its lines and the projects that use it stand out, everything else fades back. */
-.map-dots, .map-threads, .map-link, .map-finding, .map-hub { transition: opacity var(--t-base) var(--ease-out); }
-.map-svg[data-focus] :is(.map-dots, .map-threads, .map-link:not([data-on]), .map-finding:not([data-active]), .map-hub:not([data-on])) { opacity: 0.18; }
-.map-link[data-on] { stroke-opacity: 1; stroke-width: 2.2; stroke-dasharray: 5 4; animation: map-flow 1.4s linear infinite; filter: drop-shadow(0 0 4px var(--level)); }
-.map-hub[data-on] .map-hub-ring { stroke: var(--level, var(--accent)); stroke-opacity: 1; stroke-width: 2; }
-.map-hit { fill: transparent; }
-.map-lit { fill: var(--level, var(--muted)); stroke: var(--bg); stroke-width: 1.5; transition: r var(--t-fast); }
-.map-finding[data-active] .map-lit { r: 7px; }
-.map-finding:focus-visible .map-hit, .map-hub:focus-visible .map-hub-ring { stroke: var(--accent); stroke-width: 2; stroke-opacity: 1; }
-.map-finding .pulse { fill: none; stroke: var(--level); stroke-width: 1.4; transform-box: fill-box; transform-origin: center; animation: ring 2.2s ease-out infinite; }
-@keyframes ring { 0% { transform: scale(0.6); opacity: 0.9; } 100% { transform: scale(2.4); opacity: 0; } }
-.map-finding-label { font-family: var(--mono); font-size: calc(11px * var(--u, 1)); fill: var(--text-2); paint-order: stroke; stroke: var(--bg); stroke-width: calc(4px * var(--u, 1)); }
-.map-finding-count { fill: var(--muted); }
-.map-finding[data-level="critical"] .map-finding-label { fill: var(--crit-text); }
-.map-hub-ring { fill: none; stroke: var(--level, var(--accent)); stroke-opacity: 0.35; }
-.map-hub-core { fill: var(--panel-solid); stroke: var(--accent); stroke-opacity: 0.6; stroke-width: 1.2; transition: stroke-opacity var(--t-fast); }
-.map-hub:hover .map-hub-core, .map-hub[aria-pressed="true"] .map-hub-core { stroke-opacity: 1; }
-.map-hub[aria-pressed="true"] .map-hub-ring { stroke: var(--accent); stroke-opacity: 0.8; }
-.map-hub-mark { fill: none; stroke: var(--accent); stroke-width: 1.4; }
-.map-hub-name, .map-hub-meta { paint-order: stroke; stroke: var(--bg); stroke-width: calc(4px * var(--u, 1)); }
-.map-hub-name { font-size: calc(13px * var(--u, 1)); font-weight: 600; fill: var(--text); }
-.map-hub-meta { font-size: calc(10.5px * var(--u, 1)); fill: var(--text-2); }
-/* Crowded (more than four projects): shared lines and project details wait until you point at them. */
-.map-svg[data-crowded] .map-link.shared:not([data-on]) { display: none; }
-.map-svg[data-crowded] .map-hub:not(:hover, :focus-visible, [aria-pressed="true"], [data-on]) .map-hub-meta { display: none; }
-.map-leader { fill: none; stroke: var(--crit); stroke-opacity: 0.5; pointer-events: none; }
+.map-stage { position: relative; flex: 1; width: 100%; min-height: 0; overflow: hidden; }
+/* The globe is one canvas (GlobeCanvas); everything on it is drawn there, and found from the pointer. */
+.globe-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; user-select: none; outline: none; border-radius: 12px; }
+.globe-canvas[data-hover="true"] { cursor: pointer; }
+.globe-canvas[data-dragging] { cursor: grabbing; }
+.globe-canvas:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
+/* The tooltip's anchor: GlobeCanvas moves it to the pointed thing each frame. */
+.globe-tip { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; visibility: hidden; }
+.globe-back { position: absolute; left: 1.5%; top: 2%; }
+.globe-back svg { rotate: 90deg; }
 .map-callout { position: absolute; right: 1.5%; width: clamp(200px, 31%, 260px); }
 .map-callout[data-at="top"] { top: 2%; }
 .map-callout[data-at="bottom"] { bottom: 2%; }
@@ -216,3 +173,26 @@
 
 /* Project settings */
 .export-menu { position: relative; }
+
+/* briefings (DESIGN_SPEC.md §16.12) */
+.briefings-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.briefings-layout { display: grid; grid-template-columns: minmax(240px, 300px) minmax(0, 1fr); gap: 16px; align-items: start; }
+.briefing-list { position: sticky; top: 0; max-height: calc(100vh - 160px); overflow: auto; }
+.briefing-month ul { display: flex; flex-direction: column; gap: 2px; margin: 4px 0 8px; padding: 0; list-style: none; }
+.briefing-pick { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 8px 10px; text-align: left; background: none; border: 1px solid transparent; border-radius: 10px; color: var(--text); }
+.briefing-pick:hover { background: var(--raised); }
+.briefing-pick[aria-current="true"] { background: var(--raised); border-color: var(--line-strong); }
+.briefing-pick .clip { color: var(--text-2); font-size: 12.5px; }
+.briefing-pick .hint { font-size: 11.5px; }
+.briefing-headline { font-size: 16px; font-weight: 600; max-width: 80ch; }
+.briefing-narrative { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-left: 2px solid #c9bbff; max-width: 90ch; } /* --ai: text written by a model */
+.briefing-narrative .section-label { color: #c9bbff; }
+.briefing-narrative ul { display: flex; flex-direction: column; gap: 4px; margin: 0; padding-left: 16px; color: var(--text-2); }
+.briefing-section ul { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 0; padding: 0; list-style: none; }
+.briefing-section .count { color: var(--muted); font-weight: 400; }
+.briefing-item { display: grid; grid-template-columns: 76px minmax(0, 1fr) auto; gap: 10px; align-items: baseline; }
+.briefing-item > svg { justify-self: start; }
+.briefing-item-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.briefing-item-text .hint { overflow-wrap: anywhere; }
+.briefing-dot { width: 6px; height: 6px; margin-left: 4px; border-radius: 50%; background: var(--muted); }
+@media (max-width: 900px) { .briefings-layout { grid-template-columns: 1fr; } .briefing-list { position: static; max-height: none; } }

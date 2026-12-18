@@ -28,7 +28,13 @@ function setup(o: Partial<Snapshot> = {}, folder: typeof shop | null = null) {
     images: [makeImage()],
     advisories: [makeAdvisory()],
     changes: makeChanges({ since: NOW - 3600, new: [{ key: django.key, risk: false, folderId: panel.id, title: "django 3.2.1", detail: "", rank: 2 }] }),
-    summary: { at: NOW, headline: "", points: [{ text: "Update django.", link: `package:${django.key}` }], model: "Apple Intelligence" },
+    summary: {
+      at: NOW,
+      headline: "",
+      points: [{ text: "Update django.", link: `package:${django.key}` }],
+      model: "Apple Intelligence",
+      briefing: "2026-12-18",
+    },
     ...o,
   });
   return renderWithBoard(<Board folder={folder} intelQuery="" onIntelQuery={() => {}} />, { snapshot });

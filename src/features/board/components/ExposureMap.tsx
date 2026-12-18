@@ -1,16 +1,19 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { useSnapshot, type PackageRow } from "@/shared/api";
 import { plural } from "@/shared/lib/format";
 import { MACHINE_ID } from "@/shared/lib/folders";
 import { SEVERITY_LABEL, SEVERITY_SHORT } from "@/shared/lib/severity";
 import { Icon, SeverityChip } from "@/shared/ui";
+import { GlobeCanvas } from "./GlobeCanvas";
 import { MapTip } from "./MapTip";
-import { buildMap, litBy, mapProjects, MAP_SIZE, RINGS, type MapFilter, type MapFinding, type Point } from "../model/exposureMap";
+import { useInventory } from "../hooks/useInventory";
+import { litBy, mapProjects, type MapFilter } from "../model/exposureMap";
+import { buildGlobe, CROWDED, type Depth, type GlobeFinding } from "../model/globe";
 
 export interface ExposureMapProps {
-  /** The project in scope; the others are dimmed. */
+  /** The project in focus: the globe holds only it. Null for all projects. */
   scope: string | null;
-  /** A check is running: the sweep speeds up. */
+  /** A check is running: the scanning line turns faster. */
   busy: boolean;
   /** Up to two findings that get a callout card, when the filter lights them. */
   callouts: PackageRow[];
@@ -19,309 +22,125 @@ export interface ExposureMapProps {
   /** Findings new since the board was last marked as seen, for the "new" filter. */
   newKeys: ReadonlySet<string>;
   onOpen: (key: string) => void;
-  onScope: (folderId: string) => void;
+  /** Focuses on a project, or on all of them again with null. */
+  onScope: (folderId: string | null) => void;
 }
 
-const ZOOM = { min: 0.7, max: 2, step: 1.2 };
-/** Where the leader lines meet the callout cards, in view-box units from the top and bottom. */
-const CALLOUT_Y = [30, MAP_SIZE.height - 30];
-/** The view box's width stays between these, so a very flat or very tall card doesn't stretch the map. */
-const WIDTH = { min: 520, max: 1400 };
-
-/** The width of a callout card and its gap to the edge, in pixels, as `.map-callout` in features.css sets them. */
-const calloutPixels = (stage: number) => Math.min(260, Math.max(200, stage * 0.31)) + stage * 0.015;
-/** Above this many findings only the serious ones get a name on the map. */
-const LABEL_ALL = 14;
+const DEPTH: Record<Depth, string> = { direct: "Direct dependency", indirect: "Indirect dependency", dev: "Only for development" };
 
 /**
- * The exposure map (DESIGN_SPEC.md §16.5): the projects in the middle, every installed package a dot fanned out
- * around its project, and every open finding a lit dot linked to it. Dots and projects are buttons, so the map works
- * from the keyboard; it can be zoomed and dragged.
+ * The exposure globe (DESIGN_SPEC.md §16.5): every project a region of the globe, its packages spread out from it
+ * by depth, and every open finding a lit dot. Zooming in names more; choosing a project morphs the globe into one
+ * of that project alone. Findings and projects are also a list of buttons, for the keyboard and screen readers.
  */
 export function ExposureMap({ scope, busy, callouts, filter, newKeys, onOpen, onScope }: ExposureMapProps) {
   const { folders: projects, packages, machine, settings } = useSnapshot();
   const folders = useMemo(() => mapProjects(projects, machine, settings.machine), [projects, machine, settings.machine]);
-  const stage = useRef<HTMLDivElement>(null);
-  const [size, setSize] = useState<{ w: number; h: number } | null>(null);
-  useEffect(() => {
-    const el = stage.current;
-    if (!el || typeof ResizeObserver !== "function") return;
-    const observer = new ResizeObserver(([entry]) => {
-      const { width: w, height: h } = entry.contentRect;
-      if (w > 0 && h > 0) setSize({ w, h });
-    });
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
-  // The view box takes the stage's shape, so the map fills the card without empty bands.
-  const width = size ? Math.round(Math.min(WIDTH.max, Math.max(WIDTH.min, (MAP_SIZE.height * size.w) / size.h))) : MAP_SIZE.width;
-  const units = size ? MAP_SIZE.height / size.h : 1;
+  const inventory = useInventory();
   const lit = useMemo(() => litBy(filter, newKeys), [filter, newKeys]);
-  const shown = callouts.filter(lit).slice(0, 2);
-  const calloutEdge = size ? width - calloutPixels(size.w) * units : width * 0.675;
-  const free = shown.length ? Math.round(calloutEdge - 10) : width;
-  const map = useMemo(() => buildMap(folders, packages, { width, free, lit }), [folders, packages, width, free, lit]);
-  const [zoom, setZoom] = useState(1);
-  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const globe = useMemo(() => buildGlobe({ projects: folders, packages, inventory, lit, focus: scope }), [folders, packages, inventory, lit, scope]);
   const [pointed, setPointed] = useState<string | null>(null);
-  const drag = useRef<{ x: number; y: number; scale: number } | null>(null);
-  const [dragging, setDragging] = useState(false);
+  const [side, setSide] = useState<"left" | "right">("right");
+  const [focusOn, setFocusOn] = useState<string | null>(null);
+  const tip = useRef<HTMLDivElement>(null);
+  const top = useRef<HTMLButtonElement>(null);
+  const bottom = useRef<HTMLButtonElement>(null);
 
-  const { centre, crowded } = map;
-  // View-box units per screen pixel, zoom included: text and gaps are sized with it, so they keep their size on screen.
-  const u = units / zoom;
-  const svg = useRef<SVGSVGElement>(null);
-  useEffect(() => {
-    svg.current?.style.setProperty("--u", String(u));
-  }, [u]);
-  const toView = (p: Point) => ({ x: (p.x - centre.x) * zoom + centre.x + pan.x, y: (p.y - centre.y) * zoom + centre.y + pan.y });
-  const transform = `translate(${centre.x + pan.x} ${centre.y + pan.y}) scale(${zoom}) translate(${-centre.x} ${-centre.y})`;
-
-  const rows = new Map(packages.map((p) => [p.key, p]));
-  const folderName = (id: string) => folders.find((f) => f.id === id)?.name ?? "";
-  const hubOf = new Map(map.hubs.map((h) => [h.folderId, h]));
-  const labelAll = map.findings.length <= LABEL_ALL;
-  // Crowded, only what needs action now gets a name; the rest show theirs on hover.
-  const named = (f: MapFinding) => labelAll || f.act || f.severity === "critical" || (!crowded && f.severity === "high");
-  const describe = (f: MapFinding) => {
+  const rows = useMemo(() => new Map(packages.map((p) => [p.key, p])), [packages]);
+  const folderName = useCallback((id: string) => folders.find((f) => f.id === id)?.name ?? "", [folders]);
+  const describe = (f: GlobeFinding) => {
     const row = rows.get(f.keys[0]);
     return `${f.name} ${row?.installs[0]?.version ?? ""}, ${SEVERITY_LABEL[f.severity].toLowerCase()}, ${f.folderIds.map(folderName).join(" and ")}`;
   };
-  const tipFinding = map.findings.find((f) => f.name === pointed);
-  const tipRow = tipFinding && rows.get(tipFinding.keys[0]);
-  // Labels point away from the centre, unless that would run off the map or under the callout cards.
-  const labelLeft = (p: Point) => {
-    const right = shown.length ? calloutEdge : width;
-    if (p.x < 90) return false;
-    if (p.x > right - 100) return true;
-    return p.x < centre.x;
-  };
-  // The tip opens away from the projects, or below the dot where that side has no room for it (about 280 px).
-  const tipSide = (x: number): "left" | "right" | "below" => {
-    const px = size ? (x / width) * size.w : x;
-    if (x < centre.x) return px > 280 ? "left" : "below";
-    return !size || size.w - px > 280 ? "right" : "below";
-  };
-  // This computer serves every project, so it stays lit whichever project is in scope.
-  const dimmed = (folderIds: string[]) => (scope && !folderIds.includes(scope) && !folderIds.includes(MACHINE_ID) ? true : undefined);
+  const shown = callouts
+    .filter(lit)
+    .filter((r) => globe.findings.some((f) => f.keys.includes(r.key)))
+    .slice(0, 2);
+  const cards = [top, bottom];
+  const names = shown.map((r) => r.name).join("|");
+  // The cards' refs never change, so the list only changes with the names.
+  const leaders = useMemo(() => (names ? names.split("|").map((name, i) => ({ name, card: i === 0 ? top : bottom })) : []), [names]);
 
-  const press = (action: () => void) => (e: KeyboardEvent) => {
-    if (e.key !== "Enter" && e.key !== " ") return;
-    e.preventDefault();
-    action();
-  };
-  const onPointerDown = (e: PointerEvent<SVGSVGElement>) => {
-    // Dots and projects handle their own clicks; anywhere else starts a drag.
-    if ((e.target as Element).closest("[role=button]")) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    drag.current = { x: e.clientX, y: e.clientY, scale: rect.width ? width / rect.width : 1 };
-    // Keep the drag when the pointer leaves the map. It throws for a pointer that is already gone; the drag works without it.
-    try {
-      e.currentTarget.setPointerCapture(e.pointerId);
-    } catch {
-      /* no capture */
+  const point = useCallback((id: string | null, x?: number) => {
+    setPointed(id);
+    if (x !== undefined) setSide(x > 0.62 ? "left" : "right");
+  }, []);
+  const choose = (id: string) => {
+    const [kind, rest] = [id.slice(0, id.indexOf(":")), id.slice(id.indexOf(":") + 1)];
+    if (kind === "finding") {
+      const f = globe.findings.find((x) => x.name === rest);
+      if (f) onOpen(f.keys[0]);
+    } else if (kind === "project") {
+      if (rest !== MACHINE_ID) onScope(rest === globe.focus ? null : rest);
+    } else {
+      // A package that has a finding opens it; the others only show their tip.
+      const dot = globe.dots.find((d) => d.key === rest);
+      const row = dot && packages.find((p) => p.folderId === dot.folderId && p.name === dot.name && p.tier !== "dismissed");
+      if (row) onOpen(row.key);
     }
-    setDragging(true);
   };
-  const onPointerMove = (e: PointerEvent<SVGSVGElement>) => {
-    const d = drag.current;
-    if (!d) return;
-    setPan((p) => ({ x: p.x + (e.clientX - d.x) * d.scale, y: p.y + (e.clientY - d.y) * d.scale }));
-    drag.current = { ...d, x: e.clientX, y: e.clientY };
-  };
-  const endDrag = () => {
-    drag.current = null;
-    setDragging(false);
-  };
-  const zoomBy = (by: number) => setZoom((z) => Math.min(ZOOM.max, Math.max(ZOOM.min, z * by)));
-  const moved = zoom !== 1 || pan.x !== 0 || pan.y !== 0;
+
+  const pointedFinding = pointed?.startsWith("finding:") ? globe.findings.find((f) => `finding:${f.name}` === pointed) : undefined;
+  const pointedRow = pointedFinding && rows.get(pointedFinding.keys[0]);
+  const pointedProject = pointed?.startsWith("project:") ? globe.projects.find((p) => `project:${p.id}` === pointed) : undefined;
+  const pointedDot = pointed?.startsWith("dot:") ? globe.dots.find((d) => `dot:${d.key}` === pointed) : undefined;
+  const focused = globe.projects.find((p) => p.id === globe.focus);
 
   const total = folders.reduce((s, f) => s + f.packageCount, 0);
-  const where = `${plural(projects.length, "project")}${folders.length > projects.length ? " and this computer" : ""}`;
-  const label = `Exposure map: ${plural(total, "installed package")} in ${where}; ${plural(map.findings.length, "vulnerable package")}`;
+  const where = focused ? focused.name : `${plural(projects.length, "project")}${folders.length > projects.length ? " and this computer" : ""}`;
+  const count = focused ? focused.packages : total;
+  const label = `Exposure globe: ${plural(count, "installed package")} in ${where}; ${plural(globe.findings.length, "vulnerable package")}`;
 
   return (
     <div className="map">
-      <div className="map-stage" ref={stage} data-busy={busy || undefined}>
-        <svg
-          ref={svg}
-          className="map-svg"
-          data-crowded={crowded || undefined}
-          viewBox={`0 0 ${width} ${MAP_SIZE.height}`}
-          role="group"
-          aria-label={label}
-          data-dragging={dragging || undefined}
-          data-focus={tipFinding ? true : undefined}
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={endDrag}
-          onPointerCancel={endDrag}
-        >
-          <defs>
-            <radialGradient id="map-glow">
-              <stop offset="0%" className="map-glow-in" />
-              <stop offset="100%" className="map-glow-out" />
-            </radialGradient>
-            <linearGradient id="map-sweep" x1="0" y1="0" x2="1" y2="0">
-              <stop offset="0%" className="map-glow-out" />
-              <stop offset="100%" className="map-sweep-edge" />
-            </linearGradient>
-          </defs>
-          <g transform={transform}>
-            <ellipse cx={centre.x} cy={centre.y} rx={RINGS.deep * map.stretch} ry={RINGS.deep} fill="url(#map-glow)" />
-            <g transform={`translate(${centre.x} ${centre.y}) scale(${map.stretch} 1)`}>
-              <path className="map-sweep" d={SWEEP} fill="url(#map-sweep)" />
-            </g>
-            {(["core", "direct", "indirect", "deep"] as const).map((ring) => (
-              <g key={ring}>
-                <ellipse className="map-ring" data-ring={ring} cx={centre.x} cy={centre.y} rx={RINGS[ring] * map.stretch} ry={RINGS[ring]} />
-                {ring !== "core" && (
-                  <text className="map-ring-label" x={centre.x + 4} y={centre.y - RINGS[ring] + 12}>
-                    {ring}
-                  </text>
-                )}
-              </g>
-            ))}
-            <path
-              className="map-threads"
-              d={map.dots
-                .filter((d) => d.linked)
-                .map((d) => {
-                  const h = hubOf.get(d.folderId);
-                  return h ? `M${h.x.toFixed(1)} ${h.y.toFixed(1)}L${d.x.toFixed(1)} ${d.y.toFixed(1)}` : "";
-                })
-                .join("")}
-            />
-            <g className="map-dots">
-              {map.dots.map((d, i) => (
-                <circle
-                  key={i}
-                  className={d.twinkle === null ? undefined : "tw"}
-                  ref={(node) => {
-                    if (node && d.twinkle !== null) node.style.setProperty("animation-delay", `${d.twinkle}s`);
-                  }}
-                  data-dim={dimmed([d.folderId])}
-                  cx={d.x.toFixed(1)}
-                  cy={d.y.toFixed(1)}
-                  r={i % 3 ? 1.6 : 2.2}
-                />
-              ))}
-            </g>
-            {map.findings.map((f) =>
-              f.folderIds.map((id) => {
-                const h = hubOf.get(id);
-                if (!h) return null;
-                const shared = f.folderIds.length > 1;
-                const d = shared
-                  ? `M${h.x.toFixed(1)} ${h.y.toFixed(1)}Q${((h.x + f.x) / 2 + (f.y - h.y) * 0.15).toFixed(1)} ${((h.y + f.y) / 2 - (f.x - h.x) * 0.15).toFixed(1)} ${f.x.toFixed(1)} ${f.y.toFixed(1)}`
-                  : `M${h.x.toFixed(1)} ${h.y.toFixed(1)}L${f.x.toFixed(1)} ${f.y.toFixed(1)}`;
-                return (
-                  <path
-                    key={`${f.name}|${id}`}
-                    className={shared ? "map-link shared" : "map-link"}
-                    data-level={f.severity}
-                    data-dim={dimmed(f.folderIds)}
-                    data-on={pointed === f.name || undefined}
-                    d={d}
-                  />
-                );
-              }),
-            )}
-            {map.findings.map((f) => (
-              <g
-                key={f.name}
-                className="map-finding"
-                role="button"
-                tabIndex={0}
-                aria-label={describe(f)}
-                data-level={f.severity}
-                data-active={pointed === f.name || undefined}
-                data-dim={dimmed(f.folderIds)}
-                onClick={() => onOpen(f.keys[0])}
-                onKeyDown={press(() => onOpen(f.keys[0]))}
-                onPointerEnter={() => setPointed(f.name)}
-                onPointerLeave={() => setPointed(null)}
-                onFocus={() => setPointed(f.name)}
-                onBlur={() => setPointed(null)}
-              >
-                {f.act && <circle className="pulse" cx={f.x} cy={f.y} r={8} />}
-                <circle className="map-hit" cx={f.x} cy={f.y} r={11} />
-                <circle className="map-lit" cx={f.x} cy={f.y} r={f.severity === "critical" ? 5.5 : 4.5} />
-                {(named(f) || (crowded && f.folderIds.length > 1)) && (
-                  <text
-                    className="map-finding-label"
-                    x={f.x + (labelLeft(f) ? -1 : 1) * (6 + 6 * u)}
-                    y={f.y + 4 * u}
-                    textAnchor={labelLeft(f) ? "end" : "start"}
-                  >
-                    {named(f) && f.name}
-                    {/* Crowded, shared lines wait for the pointer; the count says how many projects use the package. */}
-                    {crowded && f.folderIds.length > 1 && <tspan className="map-finding-count">{`${named(f) ? " " : ""}×${f.folderIds.length}`}</tspan>}
-                  </text>
-                )}
-              </g>
-            ))}
-            {map.hubs.map((h) => {
-              const right = Math.cos((h.angle * Math.PI) / 180) >= 0;
-              const up = Math.sin((h.angle * Math.PI) / 180) < 0;
-              const tx = h.x + (right ? 1 : -1) * (h.r + 8 * u);
-              const ty = h.y + (up ? -h.r - 18 * u : h.r + 14 * u);
-              return (
-                <g
-                  key={h.folderId}
-                  className="map-hub"
-                  // This computer is not a project, so it cannot be put in scope.
-                  {...(h.folderId === MACHINE_ID
-                    ? { role: "img" }
-                    : {
-                        role: "button",
-                        tabIndex: 0,
-                        "aria-pressed": scope === h.folderId,
-                        onClick: () => onScope(h.folderId),
-                        onKeyDown: press(() => onScope(h.folderId)),
-                      })}
-                  aria-label={`${h.name}: ${plural(h.packages, h.folderId === MACHINE_ID ? "tool" : "package")}, ${h.findings}`}
-                  data-level={h.worst ?? undefined}
-                  data-dim={dimmed([h.folderId])}
-                  data-on={tipFinding?.folderIds.includes(h.folderId) || undefined}
-                >
-                  <circle className="map-hub-ring" cx={h.x} cy={h.y} r={h.r + 6} />
-                  <circle className="map-hub-core" cx={h.x} cy={h.y} r={h.r} />
-                  <path className="map-hub-mark" d={`M${h.x} ${h.y - 6}l5.2 3v6l-5.2 3-5.2-3v-6z`} />
-                  <text className="map-hub-name" x={tx} y={ty} textAnchor={right ? "start" : "end"}>
-                    {h.name}
-                  </text>
-                  <text className="map-hub-meta" x={tx} y={ty + 14 * u} textAnchor={right ? "start" : "end"}>
-                    {h.packages.toLocaleString("en")} · {h.findings}
-                  </text>
-                </g>
-              );
-            })}
-          </g>
-          {shown.map((row, i) => {
-            const f = map.findings.find((x) => x.keys.includes(row.key));
-            if (!f) return null;
-            const p = toView(f);
-            const y = CALLOUT_Y[i];
-            return (
-              <path key={row.key} className="map-leader" d={`M${p.x.toFixed(1)} ${p.y.toFixed(1)}L${p.x.toFixed(1)} ${y}L${calloutEdge.toFixed(1)} ${y}`} />
-            );
-          })}
-        </svg>
-        {tipFinding && tipRow && (
-          <MapTip
-            row={tipRow}
-            projects={tipFinding.folderIds.map(folderName)}
-            left={(toView(tipFinding).x / width) * 100}
-            top={(toView(tipFinding).y / MAP_SIZE.height) * 100}
-            side={tipSide(toView(tipFinding).x)}
-          />
+      <div className="map-stage" data-busy={busy || undefined}>
+        <GlobeCanvas
+          globe={globe}
+          label={label}
+          pointed={pointed}
+          focusOn={focusOn}
+          busy={busy}
+          crowded={folders.length > CROWDED}
+          callouts={leaders}
+          tip={tip}
+          onPoint={point}
+          onPick={choose}
+        />
+        <div className="globe-tip" ref={tip}>
+          {pointedFinding && pointedRow && (
+            <MapTip level={pointedRow.severity} title={`${pointedRow.name} ${pointedRow.installs[0]?.version ?? ""}`} side={side}>
+              {pointedFinding.folderIds.map(folderName).join(", ")} · {pointedRow.direct ? "direct" : "indirect"}
+              {pointedRow.fix && (
+                <>
+                  {" · fix "}
+                  <span className="mono ver-new">{pointedRow.fix}</span>
+                </>
+              )}
+            </MapTip>
+          )}
+          {pointedProject && (
+            <MapTip title={pointedProject.name} side={side}>
+              {plural(pointedProject.packages, "package")} · {pointedProject.findings}
+              {pointedProject.machine ? "" : pointedProject.id === globe.focus ? " · click for all projects" : " · click to focus on it"}
+            </MapTip>
+          )}
+          {pointedDot && (
+            <MapTip title={`${pointedDot.name} ${pointedDot.version}`} side={side}>
+              {DEPTH[pointedDot.depth]} · {folderName(pointedDot.folderId)}
+            </MapTip>
+          )}
+        </div>
+        {focused && (
+          <button className="btn small globe-back" onClick={() => onScope(null)}>
+            <Icon name="chevron" size={12} /> All projects
+          </button>
         )}
         {shown.map((row, i) => {
-          const f = map.findings.find((x) => x.keys.includes(row.key));
+          const f = globe.findings.find((x) => x.keys.includes(row.key));
           return (
             <button
               key={row.key}
+              ref={cards[i]}
               className="callout map-callout"
               data-at={i === 0 ? "top" : "bottom"}
               data-level={row.severity}
@@ -347,25 +166,44 @@ export function ExposureMap({ scope, busy, callouts, filter, newKeys, onOpen, on
             </button>
           );
         })}
-        <div className="map-zoom" role="group" aria-label="Zoom">
-          <button className="icon-btn" aria-label="Zoom in" disabled={zoom >= ZOOM.max} onClick={() => zoomBy(ZOOM.step)}>
-            <Icon name="plus" size={14} />
-          </button>
-          <button className="icon-btn" aria-label="Zoom out" disabled={zoom <= ZOOM.min} onClick={() => zoomBy(1 / ZOOM.step)}>
-            <Icon name="minus" size={14} />
-          </button>
-          <button
-            className="icon-btn"
-            aria-label="Reset the view"
-            disabled={!moved}
-            onClick={() => {
-              setZoom(1);
-              setPan({ x: 0, y: 0 });
-            }}
-          >
-            <Icon name="refresh" size={14} />
-          </button>
-        </div>
+        <ul className="sr" aria-label="On the globe">
+          {globe.findings.map((f) => (
+            <li key={f.name}>
+              <button
+                onFocus={() => {
+                  setPointed(`finding:${f.name}`);
+                  setFocusOn(`finding:${f.name}`);
+                }}
+                onBlur={() => setPointed(null)}
+                onClick={() => onOpen(f.keys[0])}
+              >
+                {describe(f)}
+              </button>
+            </li>
+          ))}
+          {globe.projects.map((p) => {
+            const name = `${p.name}: ${plural(p.packages, "package")}, ${p.findings}`;
+            return (
+              <li key={p.id}>
+                {p.machine ? (
+                  <span role="img" aria-label={name} />
+                ) : (
+                  <button
+                    aria-pressed={p.id === globe.focus}
+                    onFocus={() => {
+                      setPointed(`project:${p.id}`);
+                      setFocusOn(`project:${p.id}`);
+                    }}
+                    onBlur={() => setPointed(null)}
+                    onClick={() => onScope(p.id === globe.focus ? null : p.id)}
+                  >
+                    {name}
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
       </div>
       <div className="map-foot">
         <span className="legend">
@@ -374,15 +212,17 @@ export function ExposureMap({ scope, busy, callouts, filter, newKeys, onOpen, on
         <span className="legend">
           <span className="key-dot" data-level="critical" /> Vulnerable
         </span>
-        {map.findings.some((f) => f.folderIds.length > 1) && (
+        {!focused && globe.findings.some((f) => f.folderIds.length > 1) && (
           <span className="legend">
             <span className="key-arc" /> Shared vulnerable package
           </span>
         )}
         <span className="spacer" />
-        <span className="hint">Drag to pan · click a dot to open it · click a project to show only it</span>
+        <span className="hint">
+          Drag to turn · scroll to zoom in for detail · {focused ? "click the project for all of them" : "click a project to focus on it"}
+        </span>
       </div>
-      {map.findings.length === 0 && (
+      {globe.findings.length === 0 && (
         <p className="map-calm">
           <Icon name="check" size={14} /> {calm(filter, packages)}
         </p>
@@ -397,10 +237,3 @@ function calm(filter: MapFilter, packages: PackageRow[]): string {
   if (filter === "new") return "No new findings since you last looked";
   return `Nothing needs action · ${packages.length === 0 ? "no findings" : "all findings dismissed"}`;
 }
-
-/** A 50° wedge from the centre out to the deep ring; CSS turns it round the centre (its origin). */
-const SWEEP = (() => {
-  const r = RINGS.deep;
-  const t = (-50 * Math.PI) / 180;
-  return `M0 0L${(r * Math.cos(t)).toFixed(1)} ${(r * Math.sin(t)).toFixed(1)}A${r} ${r} 0 0 1 ${r} 0Z`;
-})();

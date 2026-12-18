@@ -491,14 +491,64 @@ fn mentions(n: &NewsItem, (by_name, by_cve): &(Names, Cves)) -> Vec<Mention> {
     mentions
 }
 
-/// Facts for the daily summary.
-pub fn facts(s: &State) -> Vec<crate::summary::Fact> {
-    let (rows, risks) = (packages(s), threats::risks(s));
+/// One installed package, for the exposure map's detail.
+#[derive(Debug, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct InstalledPackage {
+    pub ecosystem: String,
+    pub name: String,
+    pub version: String,
+    /// Declared by the project itself.
+    pub direct: bool,
+    /// Only needed to develop or build the project.
+    pub dev: bool,
+    /// The project's code imports it.
+    pub imported: bool,
+}
+
+/// What one project, or this computer, has installed.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Inventory {
+    pub folder_id: String,
+    pub packages: Vec<InstalledPackage>,
+}
+
+/// Every installed package of every project and of this computer, once per version: direct ones first, then by name.
+pub fn inventory(s: &State) -> Vec<Inventory> {
+    let machine = s.machine_folder();
+    s.folders
+        .iter()
+        .chain(machine.as_ref())
+        .map(|f| {
+            let mut seen: HashMap<(&str, &str, &str), usize> = HashMap::new();
+            let mut packages: Vec<InstalledPackage> = vec![];
+            for p in &f.scan.packages {
+                let id = (p.ecosystem.as_str(), p.name.as_str(), p.version.as_str());
+                if let Some(&i) = seen.get(&id) {
+                    packages[i].direct |= p.direct;
+                    packages[i].dev &= p.dev;
+                    continue;
+                }
+                seen.insert(id, packages.len());
+                let imported = f.scan.imports.contains_key(&format!("{}|{}", p.ecosystem, p.name))
+                    || f.scan.imports.contains_key(&format!("{}|{}", p.ecosystem, normal_name(&p.ecosystem, &p.name)));
+                packages.push(InstalledPackage { ecosystem: p.ecosystem.clone(), name: p.name.clone(), version: p.version.clone(), direct: p.direct, dev: p.dev, imported });
+            }
+            packages.sort_by(|a, b| (!a.direct, a.dev, &a.name, &a.version).cmp(&(!b.direct, b.dev, &b.name, &b.version)));
+            Inventory { folder_id: f.id.clone(), packages }
+        })
+        .collect()
+}
+
+/// The briefing for the 24 hours from `from` to `to`, as the app words it.
+pub fn briefing(s: &State, from: i64, to: i64) -> crate::briefing::Briefing {
+    let rows = packages(s);
     let index = index(s, &rows);
-    let recent = s.news.iter().filter(|n| n.published > now() - 2 * 86_400);
-    let named = recent.map(|n| (n.id.clone(), mentions(n, &index).into_iter().map(|m| m.label).collect::<Vec<_>>()));
+    let period = s.news.iter().filter(|n| n.published >= from && n.published < to);
+    let named = period.map(|n| (n.id.clone(), mentions(n, &index).into_iter().map(|m| m.label).collect::<Vec<_>>()));
     let named = named.filter(|(_, m)| !m.is_empty()).collect();
-    crate::summary::facts(s, &rows, &risks, &changes::diff(s, &rows, &risks), &named)
+    crate::briefing::build(s, &rows, from, to, &named)
 }
 
 pub fn snapshot(s: &State, status: Status) -> Snapshot {
@@ -809,5 +859,24 @@ mod tests {
             .into();
         assert_eq!(package_mentions("Next.js and Lodash hit; debug the event-stream.", &names), ["next", "lodash", "event-stream"]);
         assert!(package_mentions("What comes next? Debug builds", &names).is_empty());
+    }
+
+    #[test]
+    fn lists_installed_packages_once_per_version() {
+        let p = |name: &str, version: &str, direct: bool, dev: bool| crate::model::Installed {
+            ecosystem: "npm".into(),
+            name: name.into(),
+            version: version.into(),
+            direct,
+            dev,
+            lockfile: "package-lock.json".into(),
+        };
+        let mut f = Folder { id: "f".into(), ..Default::default() };
+        f.scan.packages = vec![p("qs", "6.0.0", false, true), p("lodash", "4.17.15", false, false), p("qs", "6.0.0", true, false), p("ajv", "8.0.0", false, true)];
+        f.scan.imports.insert("npm|lodash".into(), vec![]);
+        let s = State { folders: vec![f], ..Default::default() };
+        let inv = inventory(&s);
+        let got: Vec<(&str, bool, bool, bool)> = inv[0].packages.iter().map(|p| (p.name.as_str(), p.direct, p.dev, p.imported)).collect();
+        assert_eq!(got, [("qs", true, false, false), ("lodash", false, false, true), ("ajv", false, true, false)]);
     }
 }

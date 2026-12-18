@@ -36,6 +36,16 @@ describe("Overview", () => {
     expect(await screen.findByRole("dialog")).toHaveTextContent("lodash");
   });
 
+  it("stays when the project changes, so the globe can morph, but closes the open sheet", async () => {
+    const { user, rerender } = setup();
+    await user.click(within(screen.getByRole("table")).getByRole("row", { name: /^lodash/ }));
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    const globe = screen.getByLabelText(/^Exposure globe/);
+    rerender(<Overview folder={shop} busy={false} onScope={vi.fn()} onOpenBoard={vi.fn()} />);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByLabelText(/^Exposure globe/)).toBe(globe);
+  });
+
   it("shows the intel that concerns the code, and opens the stream", async () => {
     const { user, onOpenBoard } = setup();
     expect(screen.getByText("lodash prototype pollution exploited")).toBeInTheDocument();

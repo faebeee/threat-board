@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, type Settings, type SummaryModels } from "@/shared/api";
 import { useUpdateSettings } from "../hooks/useUpdateSettings";
+import { minuteOf, timeOfDay } from "@/shared/lib/time";
 
 /** Where the summary is written, when, and with which Ollama model. Shows whether each model is available. */
 export function SummarySettings({ settings }: { settings: Settings }) {
@@ -19,10 +20,11 @@ export function SummarySettings({ settings }: { settings: Settings }) {
   const ollama = settings.summaryProvider === "ollama" || (settings.summaryProvider === "auto" && !!models?.appleProblem);
   return (
     <div className="stack tight">
-      <h2>Daily summary</h2>
+      <h2>Daily briefing</h2>
       <p className="hint">
-        A short briefing about what affects your projects. The model runs on this computer, and nothing is sent anywhere. Ollama's cloud models are left out for
-        that reason.
+        Once a day the app writes down what happened in the 24 hours up to the time below: findings that appeared or were resolved, dependency changes, fixes
+        and news. Every briefing is kept under Briefings. A model on this computer can add a short summary; nothing is sent anywhere, so Ollama's cloud models
+        are left out.
       </p>
       <div className="two-col">
         <label className="field">
@@ -34,18 +36,17 @@ export function SummarySettings({ settings }: { settings: Settings }) {
             <option value="off">Off</option>
           </select>
         </label>
-        {settings.summaryProvider !== "off" && (
-          <label className="field">
-            <span>Not before</span>
-            <select value={settings.summaryHour} onChange={(e) => set({ summaryHour: Number(e.target.value) })}>
-              {Array.from({ length: 24 }, (_, h) => (
-                <option key={h} value={h}>
-                  {h}:00
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
+        <label className="field">
+          <span>Briefings end at</span>
+          <input
+            type="time"
+            value={timeOfDay(settings.briefingMinute)}
+            onChange={(e) => {
+              const minute = minuteOf(e.target.value);
+              if (minute !== null && minute !== settings.briefingMinute) set({ briefingMinute: minute });
+            }}
+          />
+        </label>
         {ollama && models && models.ollama.length > 0 && (
           <label className="field">
             <span>Ollama model</span>
