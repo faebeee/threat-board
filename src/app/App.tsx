@@ -1,10 +1,12 @@
 import { useState } from "react";
 import { api, SnapshotProvider, useLiveSnapshot, useSnapshot } from "@/shared/api";
 import { ToastProvider, useAction } from "@/shared/ui";
-import { Board } from "@/features/board";
+import type { Severity } from "@/shared/api";
+import { Board, Overview } from "@/features/board";
 import { FirstRun } from "@/features/onboarding";
 import { SettingsDialog, type SettingsTab } from "@/features/settings";
 import { ProblemBanner } from "./components/ProblemBanner";
+import { Rail, type View } from "./components/Rail";
 import { StatusBar } from "./components/StatusBar";
 import { TopBar } from "./components/TopBar";
 import { useAddFolders } from "./hooks/useAddFolders";
@@ -32,17 +34,23 @@ function AppShell() {
   );
 }
 
-/** Title bar, problems, the board or the first-run screen, status bar and settings. */
+/** Rail, title bar, problems, the overview, the board or the first-run screen, status bar and settings. */
 export function Workspace({ progress }: { /** What the backend is doing, or empty. */ progress: string }) {
   const snapshot = useSnapshot();
   const [scope, setScope] = useState<string | null>(null);
   const [settings, setSettings] = useState<SettingsTab | null>(null);
   const [intelQuery, setIntelQuery] = useState("");
+  const [view, setView] = useState<View>("overview");
+  const [boardSeverity, setBoardSeverity] = useState<Severity | null>(null);
   const folders = useAddFolders(setScope);
   const dragging = useFolderDrop((paths) => void folders.add(paths));
   const run = useAction();
   useTicker();
-  useShortcuts({ r: () => run(api.refresh()), ",": () => setSettings("projects") });
+  const show = (next: View, severity: Severity | null = null) => {
+    setBoardSeverity(severity);
+    setView(next);
+  };
+  useShortcuts({ r: () => run(api.refresh()), ",": () => setSettings("projects"), "1": () => show("overview"), "2": () => show("board") });
 
   const choose = () => void folders.choose();
   // With one project there is nothing to choose between.
@@ -50,15 +58,18 @@ export function Workspace({ progress }: { /** What the backend is doing, or empt
 
   return (
     <div className="app" data-dragging={dragging || undefined}>
-      <TopBar folder={folder} progress={progress} onPick={setScope} onAdd={choose} onSettings={() => setSettings("projects")} />
+      <Rail view={view} onView={(v) => show(v)} onSettings={() => setSettings("projects")} showViews={snapshot.folders.length > 0} />
+      <TopBar title={snapshot.folders.length === 0 ? "Welcome" : view === "overview" ? "Situation" : "Board"} folder={folder} progress={progress} onPick={setScope} onAdd={choose} onSettings={() => setSettings("projects")} />
       {progress && <div className="progress-bar" role="status" aria-label={progress} />}
       <ProblemBanner addError={folders.error} errors={snapshot.errors} onDismiss={folders.clearError} />
 
       <div className="workspace">
         {snapshot.folders.length === 0 ? (
           <FirstRun onChoose={choose} />
+        ) : view === "overview" ? (
+          <Overview key={folder?.id ?? "all"} folder={folder} busy={!!progress} onScope={setScope} onOpenBoard={(severity) => show("board", severity ?? null)} />
         ) : (
-          <Board key={folder?.id ?? "all"} folder={folder} intelQuery={intelQuery} onIntelQuery={setIntelQuery} />
+          <Board key={folder?.id ?? "all"} folder={folder} intelQuery={intelQuery} onIntelQuery={setIntelQuery} initialSeverity={boardSeverity} />
         )}
       </div>
 

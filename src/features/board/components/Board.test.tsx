@@ -45,6 +45,13 @@ describe("Board", () => {
     expect(screen.getByText("New")).toBeInTheDocument();
   });
 
+  it("opens filtered to a severity chosen on the overview", () => {
+    const snapshot = makeSnapshot({ folders: [makeFolder()], packages: [makePackage({ severity: "high" }), makePackage({ name: "ws", severity: "low" })] });
+    renderWithBoard(<Board folder={null} intelQuery="" onIntelQuery={() => {}} initialSeverity="high" />, { snapshot });
+    expect(screen.getByRole("button", { name: "High 1" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByRole("rowheader", { name: /ws/ })).toBeNull();
+  });
+
   it("filters the table with a severity counter", async () => {
     const { user } = setup();
     await user.click(screen.getByRole("button", { name: "High 1" }));

@@ -1,12 +1,32 @@
 import type { ReactNode } from "react";
 
-export type IconName = "logo" | "refresh" | "gear" | "close" | "external" | "chevron" | "check" | "alert" | "x" | "folder" | "plus";
+export type IconName = "logo" | "refresh" | "gear" | "close" | "external" | "chevron" | "check" | "alert" | "x" | "folder" | "plus" | "globe" | "board" | "minus" | "branch";
 const PATHS: Record<IconName, ReactNode> = {
   logo: (
     <>
+      <path d="M12 2.5 20.5 7.3v9.4L12 21.5 3.5 16.7V7.3z" />
+      <circle cx="12" cy="12" r="3.2" />
+    </>
+  ),
+  globe: (
+    <>
       <circle cx="12" cy="12" r="9" />
-      <circle cx="12" cy="12" r="4" />
-      <path d="M12 3v4M21 12h-4" />
+      <path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" />
+    </>
+  ),
+  board: (
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="2.5" />
+      <path d="M3 9h18M10 9v11" />
+    </>
+  ),
+  minus: <path d="M5 12h14" />,
+  branch: (
+    <>
+      <circle cx="6" cy="5" r="2" />
+      <circle cx="6" cy="19" r="2" />
+      <circle cx="18" cy="7" r="2" />
+      <path d="M6 7v10M18 9a6 6 0 0 1-6 6H8" />
     </>
   ),
   refresh: (

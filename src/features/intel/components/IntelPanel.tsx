@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { BAND_LABEL, BANDS, type Band } from "@/shared/lib/urgency";
-import { EmptyState, Panel, ToggleGroup } from "@/shared/ui";
+import { EmptyState, Panel, ToggleGroup, useArrivals } from "@/shared/ui";
 import { filterIntel, type IntelItem } from "../model/intel";
 import { IntelCard } from "./IntelCard";
 
@@ -18,6 +18,7 @@ export interface IntelPanelProps {
 export function IntelPanel({ items, query, onQuery, onOpen }: IntelPanelProps) {
   const [show, setShow] = useState<"relevant" | "all">("relevant");
   const stream = filterIntel(items, show === "relevant", query);
+  const arrived = useArrivals(stream.map((i) => i.id));
   return (
     <Panel className="intel">
       <Panel.Header>
@@ -61,7 +62,7 @@ export function IntelPanel({ items, query, onQuery, onOpen }: IntelPanelProps) {
                     {BAND_LABEL[band]} · {inBand.length}
                   </div>
                   {inBand.slice(0, BAND_LIMIT[band]).map((i) => (
-                    <IntelCard key={i.id} item={i} onOpen={() => onOpen(i.id)} />
+                    <IntelCard key={i.id} item={i} fresh={arrived.has(i.id)} onOpen={() => onOpen(i.id)} />
                   ))}
                 </div>
               );

@@ -6,6 +6,7 @@
 export { Badge, NewBadge } from "./Badge";
 export { CommandBox } from "./CommandBox";
 export { Confirm } from "./Confirm";
+export { CountUp } from "./CountUp";
 export { Dialog } from "./Dialog";
 export { DismissSelect } from "./DismissSelect";
 export { EmptyState } from "./EmptyState";
@@ -22,3 +23,5 @@ export { Tabs } from "./Tabs";
 export { ToggleGroup } from "./ToggleGroup";
 export { useAction, useCopy, useToast } from "./toastContext";
 export { ToastProvider } from "./ToastProvider";
+export { useArrivals } from "./useArrivals";
+export { useReducedMotion } from "./useReducedMotion";

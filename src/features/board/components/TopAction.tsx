@@ -32,7 +32,7 @@ export function TopAction({ row, checked, waiting, onOpen }: TopActionProps) {
       </div>
       {row &&
         (command ? (
-          <button className="btn primary" onClick={() => void copy(command)} title={command}>
+          <button className="btn primary breathe" onClick={() => void copy(command)} title={command}>
             Copy fix
           </button>
         ) : (

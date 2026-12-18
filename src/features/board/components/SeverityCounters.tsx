@@ -1,5 +1,6 @@
 import type { Severity } from "@/shared/api";
 import { RATED_SEVERITIES, SEVERITY_LABEL } from "@/shared/lib/severity";
+import { CountUp } from "@/shared/ui";
 
 export interface SeverityCountersProps {
   counts: Record<Severity, number>;
@@ -22,7 +23,9 @@ export function SeverityCounters({ counts, selected, onSelect }: SeverityCounter
           title={`Show only ${SEVERITY_LABEL[s].toLowerCase()} findings`}
         >
           <div className="k">{SEVERITY_LABEL[s]}</div>
-          <div className="v">{counts[s]}</div>
+          <div className="v">
+            <CountUp value={counts[s]} />
+          </div>
         </button>
       ))}
     </div>

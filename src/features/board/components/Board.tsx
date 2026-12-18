@@ -8,7 +8,7 @@ import { BoardSheet } from "./BoardSheet";
 import { CoverageBanner } from "./CoverageBanner";
 import { ExposurePanel } from "./ExposurePanel";
 import { SeverityCounters } from "./SeverityCounters";
-import { ThreatCard } from "./ThreatCard";
+import { ThreatGauge } from "./ThreatGauge";
 import { TopAction } from "./TopAction";
 import { useBoardView } from "../hooks/useBoardView";
 
@@ -18,13 +18,15 @@ export interface BoardProps {
   /** The intel search is kept by the app, so it survives switching projects. */
   intelQuery: string;
   onIntelQuery: (query: string) => void;
+  /** A severity to filter the table to when the board opens, as from the overview's counters. */
+  initialSeverity?: Severity | null;
 }
 
 /** The main screen (DESIGN_SPEC.md "Board"): threat level, counters, top action, summary, exposure and live intel. */
-export function Board({ folder, intelQuery, onIntelQuery }: BoardProps) {
+export function Board({ folder, intelQuery, onIntelQuery, initialSeverity = null }: BoardProps) {
   const snapshot = useSnapshot();
   const view = useBoardView(snapshot, folder);
-  const [severity, setSeverity] = useState<Severity | null>(null);
+  const [severity, setSeverity] = useState<Severity | null>(initialSeverity);
   const [sheet, setSheet] = useState<SheetTarget | null>(null);
   const openPackage = (key: string) => setSheet({ kind: "package", key });
 
@@ -32,7 +34,7 @@ export function Board({ folder, intelQuery, onIntelQuery }: BoardProps) {
     <div className="board">
       {folder && <CoverageBanner folder={folder} />}
       <section className="summary" aria-label="Summary">
-        <ThreatCard threat={view.threat} />
+        <ThreatGauge threat={view.threat} compact />
         <SeverityCounters counts={view.counts} selected={severity} onSelect={setSeverity} />
         <TopAction row={view.top} checked={view.checked} waiting={view.waiting} onOpen={openPackage} />
       </section>

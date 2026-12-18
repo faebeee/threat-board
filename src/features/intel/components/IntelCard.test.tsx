@@ -34,4 +34,8 @@ describe("IntelCard", () => {
     renderWithBoard(<IntelCard item={makeIntelItem({ related })} onOpen={() => {}} />);
     expect(screen.getByRole("button")).toHaveTextContent("Security News +1 source");
   });
+  it("drops in when it just arrived", () => {
+    renderWithBoard(<IntelCard item={makeIntelItem()} fresh onOpen={() => {}} />);
+    expect(screen.getByRole("button")).toHaveClass("arrive");
+  });
 });

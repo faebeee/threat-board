@@ -8,6 +8,8 @@ import { LiveIndicator } from "./LiveIndicator";
 import { ScanMeta } from "./ScanMeta";
 
 export interface TopBarProps {
+  /** The name of the screen in view. */
+  title: string;
   folder: Folder | null;
   /** What the backend is doing, or empty. */
   progress: string;
@@ -21,18 +23,17 @@ function onTitleBarMouseDown(e: MouseEvent) {
   if (e.button === 0 && (e.target as HTMLElement).hasAttribute("data-tauri-drag-region")) void dragWindow(e.detail === 2);
 }
 
-/** The title bar: brand, project menu, scan status, LIVE mark, Check now and Settings. */
-export function TopBar({ folder, progress, onPick, onAdd, onSettings }: TopBarProps) {
+/** The title bar: screen name, project menu, scan status, LIVE mark and Check now. */
+export function TopBar({ title, folder, progress, onPick, onAdd, onSettings }: TopBarProps) {
   const snapshot = useSnapshot();
   const run = useAction();
   return (
     // The title bar is a drag handle for the mouse; every control in it is a real button.
     // eslint-disable-next-line jsx-a11y/no-static-element-interactions
     <header className={`topbar${isMac ? " mac" : ""}`} data-tauri-drag-region onMouseDown={onTitleBarMouseDown}>
-      <span className="brand">
-        <Icon name="logo" size={18} color="var(--accent)" />
-        Situation Board
-      </span>
+      <h1 className="view-title" data-tauri-drag-region>
+        {title}
+      </h1>
       {snapshot.folders.length > 0 && (
         <>
           <ProjectSwitch
@@ -51,9 +52,6 @@ export function TopBar({ folder, progress, onPick, onAdd, onSettings }: TopBarPr
       <button className="btn" onClick={() => run(api.refresh())} disabled={!!progress} title="Check everything now (⌘R)">
         <Icon name="refresh" size={14} />
         {progress ? "Checking…" : "Check now"}
-      </button>
-      <button className="icon-btn" aria-label="Settings" title="Settings (⌘,)" onClick={onSettings}>
-        <Icon name="gear" />
       </button>
     </header>
   );

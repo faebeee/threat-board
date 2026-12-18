@@ -8,15 +8,15 @@ import { TopBar, type TopBarProps } from "./TopBar";
 
 function setup(snapshot: Snapshot = makeSnapshot(), props: Partial<TopBarProps> = {}) {
   const handlers = { onPick: vi.fn(), onAdd: vi.fn(), onSettings: vi.fn() };
-  const view = renderWithBoard(<TopBar folder={null} progress="" {...handlers} {...props} />, { snapshot });
+  const view = renderWithBoard(<TopBar title="Overview" folder={null} progress="" {...handlers} {...props} />, { snapshot });
   return { ...view, ...handlers };
 }
 
 describe("TopBar", () => {
-  it("shows the brand, project menu, scan and LIVE mark", () => {
+  it("shows the screen name, project menu, scan and LIVE mark", () => {
     setup();
     const bar = screen.getByRole("banner");
-    expect(bar).toHaveTextContent("Situation Board");
+    expect(screen.getByRole("heading", { level: 1, name: "Overview" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /All projects/ })).toBeInTheDocument();
     expect(bar).toHaveTextContent("Scanned 5 minutes ago");
     expect(screen.getByText("LIVE")).toBeInTheDocument();
@@ -38,9 +38,10 @@ describe("TopBar", () => {
     expect(screen.getByText("CHECKING")).toBeInTheDocument();
   });
 
-  it("opens settings", async () => {
+  it("opens the project settings from the project menu", async () => {
     const { user, onSettings } = setup(makeSnapshot({ folders: [makeFolder()] }));
-    await user.click(screen.getByRole("button", { name: "Settings" }));
+    await user.click(screen.getByRole("button", { name: /shop/ }));
+    await user.click(screen.getByRole("menuitem", { name: "Project settings…" }));
     expect(onSettings).toHaveBeenCalled();
   });
 
@@ -48,7 +49,7 @@ describe("TopBar", () => {
     const { user } = setup();
     await user.pointer({ keys: "[MouseLeft]", target: screen.getByRole("banner") });
     expect(windowMock.startDragging).toHaveBeenCalledTimes(1);
-    await user.click(screen.getByRole("button", { name: "Settings" }));
+    await user.click(screen.getByRole("button", { name: "Check now" }));
     expect(windowMock.startDragging).toHaveBeenCalledTimes(1);
     await user.dblClick(screen.getByRole("banner"));
     expect(windowMock.toggleMaximize).toHaveBeenCalled();

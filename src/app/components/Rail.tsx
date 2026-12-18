@@ -1,0 +1,46 @@
+import { Icon, type IconName } from "@/shared/ui";
+
+/** The two screens of the window. */
+export type View = "overview" | "board";
+
+const VIEWS: { id: View; label: string; icon: IconName; key: string }[] = [
+  { id: "overview", label: "Overview", icon: "globe", key: "1" },
+  { id: "board", label: "Board", icon: "board", key: "2" },
+];
+
+export interface RailProps {
+  view: View;
+  onView: (view: View) => void;
+  onSettings: () => void;
+  /** Before the first project there is nothing to switch between. */
+  showViews: boolean;
+}
+
+/** The narrow bar on the left (DESIGN_SPEC.md §16.3): the mark, the two screens and settings. */
+export function Rail({ view, onView, onSettings, showViews }: RailProps) {
+  return (
+    <nav className="rail" aria-label="Screens">
+      <span className="rail-logo" title="Situation Board">
+        <Icon name="logo" size={20} color="var(--accent)" width={1.6} />
+        <span className="sr">Situation Board</span>
+      </span>
+      {showViews &&
+        VIEWS.map((v) => (
+          <button
+            key={v.id}
+            className="rail-btn"
+            aria-label={v.label}
+            aria-current={view === v.id ? "page" : undefined}
+            title={`${v.label} (⌘${v.key})`}
+            onClick={() => onView(v.id)}
+          >
+            <Icon name={v.icon} size={18} width={1.6} />
+          </button>
+        ))}
+      <span className="spacer" />
+      <button className="rail-btn" aria-label="Settings" title="Settings (⌘,)" onClick={onSettings}>
+        <Icon name="gear" size={18} width={1.6} />
+      </button>
+    </nav>
+  );
+}
