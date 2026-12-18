@@ -4,15 +4,16 @@ import { parseSummaryLink, type SheetTarget } from "@/shared/lib/links";
 import { ChangesBar } from "@/features/changes";
 import { IntelCard } from "@/features/intel";
 import { DailySummary } from "@/features/summary";
-import { EmptyState, Panel, useArrivals } from "@/shared/ui";
+import { EmptyState, Panel, ToggleGroup, useArrivals } from "@/shared/ui";
 import { ActNowPanel } from "./ActNowPanel";
 import { BoardSheet } from "./BoardSheet";
-import { ExposureSphere } from "./ExposureSphere";
+import { ExposureMap } from "./ExposureMap";
 import { IntelVolume } from "./IntelVolume";
 import { SeverityCounters } from "./SeverityCounters";
 import { ThreatGauge } from "./ThreatGauge";
 import { useBoardView } from "../hooks/useBoardView";
 import { actNow } from "../model/actNow";
+import type { MapFilter } from "../model/exposureMap";
 
 export interface OverviewProps {
   /** The project in view, or null for all projects. */
@@ -25,16 +26,21 @@ export interface OverviewProps {
 }
 
 /**
- * The start screen of v2 (DESIGN_SPEC.md §16.4): threat level and open findings on the left, the exposure sphere in
+ * The start screen of v2 (DESIGN_SPEC.md §16.4): threat level and open findings on the left, the exposure map in
  * the middle, the daily summary and top intel on the right, and what to act on below.
  */
 export function Overview({ folder, busy, onScope, onOpenBoard }: OverviewProps) {
   const snapshot = useSnapshot();
   const view = useBoardView(snapshot, folder);
   const [sheet, setSheet] = useState<SheetTarget | null>(null);
+  const [mapFilter, setMapFilter] = useState<MapFilter>("vulnerable");
   const open = view.packages.filter((p) => p.tier !== "dismissed");
   const urgent = actNow(view.packages);
-  const callouts = urgent.filter((r) => r.tier === "act" || r.severity === "critical").slice(0, 2);
+  // Two different packages: the same one in two projects is shown once, and its arc links them.
+  const callouts = actNow(view.packages, 20)
+    .filter((r) => r.tier === "act" || r.severity === "critical")
+    .filter((r, i, all) => all.findIndex((x) => x.name === r.name) === i)
+    .slice(0, 2);
   const top = view.intel.filter((i) => i.relevant && i.band !== "fyi").slice(0, 3);
   const arrived = useArrivals(top.map((i) => i.id));
 
@@ -66,20 +72,38 @@ export function Overview({ folder, busy, onScope, onOpenBoard }: OverviewProps) 
             <Panel.Title>Since you last looked</Panel.Title>
           </Panel.Header>
           <Panel.Body className="padded">
-            {view.changes.since ? <ChangesBar changes={view.changes} onOpen={() => setSheet({ kind: "changes" })} /> : <p className="hint">Changes are compared from the first time you mark the board as seen.</p>}
+            {view.changes.since ? (
+              <ChangesBar changes={view.changes} onOpen={() => setSheet({ kind: "changes" })} />
+            ) : (
+              <p className="hint">Changes are compared from the first time you mark the board as seen.</p>
+            )}
           </Panel.Body>
         </Panel>
       </div>
 
-      <Panel className="ov-sphere">
+      <Panel className="ov-map">
         <Panel.Header>
           <div className="stack tight">
-            <Panel.Title>Exposure sphere</Panel.Title>
-            <span className="meta">Every dot is an installed package. Each project is a continent.</span>
+            <Panel.Title>Exposure map</Panel.Title>
+            <span className="meta">Your projects in the middle. Every dot is an installed package; the farther out, the deeper the dependency.</span>
           </div>
+          <span className="spacer" />
+          <ToggleGroup label="Light up" value={mapFilter} onChange={setMapFilter}>
+            <ToggleGroup.Item value="vulnerable">Vulnerable</ToggleGroup.Item>
+            <ToggleGroup.Item value="act">Act now</ToggleGroup.Item>
+            <ToggleGroup.Item value="new">New since seen</ToggleGroup.Item>
+          </ToggleGroup>
         </Panel.Header>
-        <Panel.Body className="sphere-body">
-          <ExposureSphere scope={folder?.id ?? null} busy={busy} callouts={callouts} onOpen={(key) => setSheet({ kind: "package", key })} onScope={onScope} />
+        <Panel.Body className="map-body">
+          <ExposureMap
+            scope={folder?.id ?? null}
+            busy={busy}
+            callouts={callouts}
+            filter={mapFilter}
+            newKeys={view.newKeys}
+            onOpen={(key) => setSheet({ kind: "package", key })}
+            onScope={onScope}
+          />
         </Panel.Body>
       </Panel>
 
@@ -110,11 +134,23 @@ export function Overview({ folder, busy, onScope, onOpenBoard }: OverviewProps) 
       </div>
 
       <div className="ov-bottom">
-        <ActNowPanel rows={urgent} total={open.length} newKeys={view.newKeys} onOpen={(key) => setSheet({ kind: "package", key })} onShowAll={() => onOpenBoard()} />
+        <ActNowPanel
+          rows={urgent}
+          total={open.length}
+          newKeys={view.newKeys}
+          onOpen={(key) => setSheet({ kind: "package", key })}
+          onShowAll={() => onOpenBoard()}
+        />
         <IntelVolume items={view.intel} />
       </div>
 
-      <BoardSheet target={sheet} intel={view.intel} changes={view.changes} onOpen={setSheet} onClose={(closed) => setSheet((current) => (current === closed ? null : current))} />
+      <BoardSheet
+        target={sheet}
+        intel={view.intel}
+        changes={view.changes}
+        onOpen={setSheet}
+        onClose={(closed) => setSheet((current) => (current === closed ? null : current))}
+      />
     </div>
   );
 }

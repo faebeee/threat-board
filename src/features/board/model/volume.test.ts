@@ -13,7 +13,8 @@ describe("hourly", () => {
     const hours = hourly(items, NOW);
     expect(hours).toHaveLength(24);
     expect(hours[23]).toMatchObject({ act: 1, relevant: 1, other: 0 });
-    expect(hours[20].other).toBe(1);
+    expect(hours[21].other).toBe(1);
+    expect(hourly([makeIntelItem({ published: NOW + 60 })], NOW).every((h) => h.other === 0)).toBe(true);
     expect(hours.reduce((n, h) => n + h.act + h.relevant + h.other, 0)).toBe(3);
     expect(hours[0].start).toBeLessThan(hours[23].start);
   });

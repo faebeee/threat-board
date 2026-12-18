@@ -46,7 +46,14 @@ export function ActNowPanel({ rows, total, newKeys, onOpen, onShowAll }: ActNowP
             </Table.Head>
             <Table.Body>
               {rows.map((row) => (
-                <PackageTableRow key={row.key} row={row} folderName={name(row.folderId)} isNew={newKeys.has(row.key)} selected={false} onOpen={() => onOpen(row.key)} />
+                <PackageTableRow
+                  key={row.key}
+                  row={row}
+                  folderName={name(row.folderId)}
+                  isNew={newKeys.has(row.key)}
+                  selected={false}
+                  onOpen={() => onOpen(row.key)}
+                />
               ))}
             </Table.Body>
           </Table>

@@ -11,12 +11,13 @@ export interface Hour {
   other: number;
 }
 
-/** The last 24 hours of intel, one bucket per hour, oldest first (DESIGN_SPEC.md §16.4 "Intel, last 24 hours"). */
+/** The last 24 hours of intel, one bucket per hour ending now, oldest first (DESIGN_SPEC.md §16.4 "Intel, last 24 hours"). */
 export function hourly(items: IntelItem[], now = Date.now() / 1000, hours = 24): Hour[] {
-  const end = Math.floor(now / 3600) * 3600 + 3600;
-  const buckets: Hour[] = Array.from({ length: hours }, (_, i) => ({ start: end - (hours - i) * 3600, relevant: 0, act: 0, other: 0 }));
+  // Rolling hours that end now, so the last bar is always the most recent hour.
+  const from = now - hours * 3600;
+  const buckets: Hour[] = Array.from({ length: hours }, (_, i) => ({ start: from + i * 3600, relevant: 0, act: 0, other: 0 }));
   for (const item of items) {
-    const i = Math.floor((item.published - (end - hours * 3600)) / 3600);
+    const i = Math.floor((item.published - from) / 3600);
     if (i < 0 || i >= hours) continue;
     const b = buckets[i];
     if (item.band === "act") b.act++;

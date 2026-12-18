@@ -11,5 +11,9 @@ function subscribe(onChange: () => void) {
 
 /** True while the system asks for less motion (DESIGN_SPEC.md §16.11): loops stop and changes happen at once. */
 export function useReducedMotion(): boolean {
-  return useSyncExternalStore(subscribe, () => media()?.matches ?? false, () => false);
+  return useSyncExternalStore(
+    subscribe,
+    () => media()?.matches ?? false,
+    () => false,
+  );
 }

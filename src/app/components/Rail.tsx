@@ -1,3 +1,4 @@
+import { isMac } from "@/shared/lib/platform";
 import { Icon, type IconName } from "@/shared/ui";
 
 /** The two screens of the window. */
@@ -19,7 +20,7 @@ export interface RailProps {
 /** The narrow bar on the left (DESIGN_SPEC.md §16.3): the mark, the two screens and settings. */
 export function Rail({ view, onView, onSettings, showViews }: RailProps) {
   return (
-    <nav className="rail" aria-label="Screens">
+    <nav className={isMac ? "rail mac" : "rail"} aria-label="Screens" data-tauri-drag-region>
       <span className="rail-logo" title="Situation Board">
         <Icon name="logo" size={20} color="var(--accent)" width={1.6} />
         <span className="sr">Situation Board</span>

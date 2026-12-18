@@ -1,7 +1,6 @@
 /* Variants that used to be inline styles. Selectors are specific enough to win over the base rules in global.css. */
 
 /* board */
-.threat .section-label { color: inherit; }
 .banner.inline { margin: 0; }
 .panel-head.sub-head { padding-top: 8px; padding-bottom: 8px; }
 input.panel-search { height: 32px; width: 220px; }

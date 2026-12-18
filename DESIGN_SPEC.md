@@ -306,19 +306,19 @@ Canvas page **v2 · Glass ops**. It is a new look for the same app: the data, sc
 
 | Artboard | What it defines |
 |---|---|
-| Overview — exposure sphere (`V2Overview`) | New start view: the situation across all projects at a glance |
+| Overview — exposure map (`V2Overview`) | New start view: the situation across all projects at a glance |
 | Board — exposure and live intel (`V2Board`) | The split view from §4 in the new look |
 | Report detail — sheet (`V2Report`) | §5 in the new look, with the urgency ring and "Apply on a new branch" |
 | Settings — sources (`V2Settings`) | Settings window, Sources tab |
 | First run (`V2FirstRun`) | §8 in the new look |
 | Project setup — sheet (`V2ProjectSetup`) | Per-project sheet: coverage, lockfiles, images, how fixes are made |
-| Components and states (`V2States`) | The gauge at all four levels, sphere hover, focus and calm states, controls, busy and error states |
+| Components and states (`V2States`) | The gauge at all four levels, map hover, focus and calm states, controls, busy and error states |
 | Motion (`V2Motion`) | Every animation playing, with timing tokens and rules |
 
 ### 16.1 Direction
 
 - **A control room, not a spreadsheet.** Deep teal-black, frosted panels and light-weight large numbers, so the window reads at a distance on a second monitor.
-- **One hero per screen.** On Overview it is the exposure sphere. Everything else is a supporting panel.
+- **One hero per screen.** On Overview it is the exposure map. Everything else is a supporting panel.
 - **Glow means "look here".** Only the accent and the severity colours glow, and only on things that need attention (act-now dots, the gauge needle, the primary button). Nothing else glows.
 - **Kept from v1:** relevance beats volume, every alert carries its fix, the score is always explained, no emoji, and colour is never the only signal (labels stay).
 
@@ -356,7 +356,7 @@ The window opens here. Layout: three columns over a bottom row.
   - **Threat level gauge.** A half-circle of 41 ticks split into four bands: Clear (accent), Guarded, Elevated, Severe. Ticks are lit up to the current level and the rest stay at 22 %. A glowing needle dot marks the level, with "3 of 4" in the centre. Under it come the level word (Space Grotesk 26, in the level colour) and the one-line reason from `threatLevel()`.
   - **Open findings.** A 2×2 grid of KPI tiles (critical, high, medium, low): the count, a 7-day sparkline in the severity colour, and the change since the board was last marked as seen. Clicking a tile opens the Board filtered to that severity.
   - **Since you last looked.** New, more urgent and resolved counts, plus Show changes and Mark as seen.
-- **Centre: the exposure sphere** (§16.5). It is the only panel that grows with the window.
+- **Centre: the exposure map** (§16.5). It is the only panel that grows with the window.
 - **Right column (280–360 px)**
   - **Daily summary.** An "On this computer" pill, the headline, and up to 3 points, each with its band pill and an Open link. The footer says which model wrote it and when.
   - **Live intel.** The 3 most urgent items that concern you, and "Open stream" (which goes to the Board).
@@ -364,33 +364,31 @@ The window opens here. Layout: three columns over a bottom row.
   - **Act now.** A table of the top findings that need action, across projects: severity chip, package, the projects it is in, installed → fix, why now, and the fix action. The first row's action is the primary button. "Apply on branch" when a fix plan exists, "Copy fix" or "Copy removal" otherwise.
   - **Intel, last 24 hours.** One bar per hour, stacked: act-now (critical colour), relevant (accent), other (muted). The big number is how many reports concern your code.
 
-With one project, the scope pill shows it and the sphere has a single continent. With no findings, the gauge shows Clear, the sphere has no lit dots, and Act now reads "Nothing needs action. 2,850 packages checked."
+With one project, the scope pill shows it and the map has a single hub in the middle. With no findings, the gauge shows Clear, the map has no lit dots, and Act now reads "Nothing needs action. 2,850 packages checked."
 
-### 16.5 Exposure sphere
+### 16.5 Exposure map
 
-A dotted globe whose geography is your code.
+A flat map with your projects in the middle and their packages around them. It replaced the 3D sphere: the distance from the centre now means something.
 
 - **Mapping**
-  - **Dot:** one installed package. Healthy dots are accent, with size and opacity rising toward the viewer (1.0–1.9 px, 30–90 %).
-  - **Continent:** one project. Continents are laid out on a Fibonacci sphere: each project gets a cap whose area is proportional to its package count, with a slightly wobbly edge so it reads as land. Placement is stable, a hash of the project id, so a project never moves between sessions.
-  - **Ocean dots:** faint dots between continents that carry no data. They give the sphere its shape.
-  - **Lit dot:** a vulnerable package, in its severity colour, with an 11 px glow. Critical dots also pulse with a ring every 2.2 s.
-  - **Dashed arc:** the same vulnerable package in two projects (next in acme-web and docs-site), in the colour of the worse severity.
-- **Callouts.** Up to 2 frosted cards for the act-now findings, pinned to the panel's top-right and bottom-right corners. Each is joined to its dot by a 1.2 px leader line in the critical colour, with an elbow. A card shows the severity, score, flags, package, installed → fix and the projects.
-- **Project labels** sit **outside the sphere's rim**, never on top of the dots. A thin grey leader line runs to a small ring at the continent's centre. Labels go on the side the continent faces (left, right or below), and they move as the sphere turns. A label shows the name, the package count and the findings, on one line.
-- **Filter.** Vulnerable (default) / Act now / New since seen. The filter decides which dots are lit; the rest fall back to healthy.
+  - **Hub:** one project, a hexagon mark in a circle 80 units from the centre. Its radius grows with the square root of its package count (10–26 units), and its outer ring takes the colour of its worst open finding. Projects face out diagonally (four fill the four corners); one project sits in the middle.
+  - **Dot:** one installed package, accent at 45 %, fanned out in its project's sector. Faint threads link some of them to their hub. Placement is seeded by the project id, so the map is the same every time.
+  - **Rings:** core (118), direct (165), indirect (215) and deep (250) units from the centre, labelled in small caps. The farther out a dot sits, the deeper the dependency. In a wide card the whole map spreads sideways, up to 1.6 times as wide as tall, so the rings become ellipses.
+  - **Spacing:** lit dots stay at least 30 units apart, and dots on about the same line keep 110 units between them for their names. A dot that would crowd another steps round its ring until it is clear.
+  - **Lit dot:** a vulnerable package, in its severity colour, on the direct or indirect ring, with a line back to its project. Act-now dots pulse with a ring every 2.2 s.
+  - **Shared dot:** the same vulnerable package in several projects (next in acme-web and docs-site) is one dot between them, with a dashed, flowing curve to each project, in the colour of the worse severity.
+- **Callouts.** Up to 2 frosted cards for the act-now findings, pinned to the top-right and bottom-right corners. The map's centre moves left to make room. Each card is joined to its dot by a leader line in the critical colour, with an elbow. A card shows the severity, flags, package, installed → fix (or → remove) and the projects.
+- **Labels.** Each hub has its name and "packages · findings" beside it, on the side away from the centre. Lit dots carry their package name; past 14 findings only act-now, critical and high ones do. Labels turn inward at the edges and before the callout cards.
+- **Filter.** Vulnerable (default) / Act now / New since seen. The filter decides which dots are lit; the rest fall back to healthy. A callout whose finding the filter leaves out is hidden, and with nothing lit the pill says so: "Nothing to act on now" or "No new findings since you last looked".
 - **Interaction**
-  - Drag to turn the sphere.
-  - Scroll or + / − to zoom (0.8–2×).
-  - The third button turns the sphere so the most urgent finding faces the viewer.
-  - Hovering or focusing a lit dot gives it a light ring and shows a tooltip: severity, score, package and version, project, path, and fix. Clicking it, or pressing Enter, opens its detail sheet.
-  - Clicking a project label sets the scope to that project. The other continents drop to 12 % opacity, and the sphere turns to face the project.
-  - All clear: no lit dots and no arcs. A single pill reads "Nothing needs action · 2,850 packages checked".
-  - A project that can't be read stays on the sphere at 40 % opacity with a dashed outline, and the banner says why.
-  - Keyboard: when the sphere has focus, the arrow keys turn it; Tab moves through the callouts, project labels and lit dots in order of urgency.
-  - With Reduce Motion on, nothing spins or pulses, and a turn jumps straight to its end.
-- **Rendering.** Use Canvas 2D: an orthographic projection with a fixed tilt of −18°, with up to ~10 k dots redrawn on turn. Project labels and callouts are HTML on top, so they stay readable and focusable. Keep the sphere at 60 fps while dragging, and stop drawing when the window is hidden.
-- **Accessibility.** The sphere has `role="img"` and a summary label ("2,850 installed packages in 4 projects; 10 are vulnerable, 3 of them critical"). Every lit dot is also in the Act now table and on the Board, so nothing is only on the sphere.
+  - Drag to pan; + / − to zoom (0.7–2×); the third button resets the view and is disabled while nothing has moved.
+  - Hovering or focusing a lit dot grows it and shows where it is used: its lines turn solid, glow and flow, the projects that use it get a ring in its colour, and everything else fades to 18 %. A tooltip opens on the side away from the projects (below the dot near an edge): severity, package and version, projects, path and fix. Clicking the dot, or pressing Enter or Space, opens its detail sheet.
+  - Clicking a hub sets the scope to that project. The other projects, their dots and their links drop to 25 % opacity.
+  - All clear: no lit dots and no links. A single pill reads "Nothing needs action".
+  - Keyboard: Tab moves through the lit dots in order of urgency, then the hubs, then the callouts and zoom buttons.
+  - With Reduce Motion on, nothing turns, flows or pulses.
+- **Rendering.** SVG. The map has no height of its own: it fills the card, which takes its height from the overview's row (the left and right columns). Stacked on a narrow window, the card is at least 520 px tall. The view box is 520 units tall and as wide as the card's shape asks (520–1400 units), so the map never letterboxes; the centre sits in the middle, or left of the callout cards when they show. Up to about 420 package dots. Callouts (200–260 px wide), the tooltip and the zoom buttons are HTML on top.
+- **Accessibility.** The map is a group named with a summary ("2,850 installed packages in 4 projects; 9 vulnerable packages"). Lit dots and hubs are buttons with full names ("next 14.1.0, critical, acme-web and docs-site"). Every lit dot is also in the Act now table and on the Board.
 
 ### 16.6 Board (v2)
 
@@ -415,7 +413,7 @@ The sheet keeps the §5 order. These parts change:
 ### 16.8 Settings and first run (v2)
 
 - **Settings** is a dialog with a left tab list: Projects / Sources / Checks. Each source row shows its name, what it is, how often it is read, its status (OK with age, a warning reason, or "Needs an API token") and an on/off switch. Under the list come "Add a source" (an RSS or Atom address, or an X search) and the X API token, which is stored in the Keychain.
-- **First run.** A faint, unlit sphere fills the main panel. In front of it is a dashed drop card: "Link your first project", the body text, Choose folder…, and the privacy line. Three step tiles run along the bottom: Pick the folder · Watch the board · Fix on a branch. Live intel runs unranked on the right.
+- **First run.** A faint, unlit map fills the main panel. In front of it is a dashed drop card: "Link your first project", the body text, Choose folder…, and the privacy line. Three step tiles run along the bottom: Pick the folder · Watch the board · Fix on a branch. Live intel runs unranked on the right.
 
 ### 16.9 Project setup (v2)
 
@@ -433,7 +431,7 @@ A sheet that opens from a project pill's menu or from Settings › Projects.
 The `V2States` artboard is the reference for:
 
 - **The gauge at each level:** Clear, Guarded, Elevated, Severe. Lit ticks stop at the level, and the needle sits in its band.
-- **The sphere:** the hover and focus tooltip, a project in focus, and all clear.
+- **The map:** the hover and focus tooltip, a project in focus, and all clear.
 - **Controls:**
   - The primary, secondary, focused and disabled buttons. The focus ring is a 2 px accent outline at 2 px offset on every control.
   - Severity chips, and band pills.
@@ -461,11 +459,10 @@ The board should feel alive, not busy. Motion has two jobs: quiet ambient moveme
 
 **Ambient loops**
 
-- **Drift:** the Overview sphere turns on its own, one turn every 120 s. It stops while the pointer is over it, while dragging and while a tooltip is open, and starts again 4 s later.
 - **Twinkle:** about 1 in 20 healthy dots fades to 20 % and back over 5 s, each at its own offset.
-- **Sweep:** a soft light wedge circles the sphere every 10 s at half strength. While a check runs it speeds up to one turn per project (about 2.5 s) and the 3 px progress bar runs under the top bar.
-- **Pulse:** a ring grows out of each Act now dot every 2.2 s. At most 5 dots pulse at once.
-- **Flow:** dashes on the shared-package arcs move from one project to the other, 1.4 s per cycle, linear.
+- **Sweep:** a soft light wedge circles the projects every 10 s at half strength. While a check runs it speeds up to one turn per project (about 2.5 s) and the 3 px progress bar runs under the top bar.
+- **Pulse:** a ring grows out of each Act now dot every 2.2 s.
+- **Flow:** dashes on the shared-package curves move along them, 1.4 s per cycle, linear.
 - **Breathe:** when there is exactly one top action, its button glow swells every 3.2 s. It stops after the first click.
 - **Live marker:** the LIVE / STREAMING dot keeps its 1.8 s pulse.
 - The gauge needle glows softly every 3 s.
@@ -482,13 +479,12 @@ The board should feel alive, not busy. Motion has two jobs: quiet ambient moveme
 **Rules**
 
 - Motion means something changed or needs you. Nothing moves just to decorate.
-- No more than 3 loops are visible at once: drift, one group of pulses, and either flow or breathe.
+- No more than 3 loops are visible at once: the sweep, one group of pulses, and either flow or breathe.
 - Pause everything when the window is hidden or minimised, and on battery saver. Tauri: listen for the window's focus and visibility events.
-- With Reduce motion on (`prefers-reduced-motion`), every loop stops, entrances become 120 ms fades, the sphere stays still until dragged, and numbers change without counting.
-- Animate only `transform` and `opacity` in the DOM. The sphere's dots, twinkle, pulse and sweep are drawn on the same Canvas 2D frame loop, capped at 60 fps, which drops to 30 fps when nothing is changing.
+- With Reduce motion on (`prefers-reduced-motion`), every loop stops, entrances become 120 ms fades, and numbers change without counting.
+- Animate only `transform` and `opacity` where you can. The map's twinkle, pulse, flow and sweep are CSS animations on its SVG, so the reduced-motion rule stops them all.
 
 ### 16.12 Open questions
 
-- **The sphere's projection.** It is decorative, and the placement of the dots carries no meaning beyond "which project". If that is too much spectacle for a daily tool, the fallback is a flat dot map with the same continents and the same callouts.
 - **Glass on Windows and Linux.** The blur relies on the webview supporting `backdrop-filter`. Where it is not supported, use the solid fallback `#0D171B`.
 - **Overview as the start view.** People who live in the table may want the Board as the default; that could be a setting.

@@ -40,7 +40,7 @@ describe("TopBar", () => {
 
   it("opens the project settings from the project menu", async () => {
     const { user, onSettings } = setup(makeSnapshot({ folders: [makeFolder()] }));
-    await user.click(screen.getByRole("button", { name: /shop/ }));
+    await user.click(screen.getByRole("button", { name: /All projects/ }));
     await user.click(screen.getByRole("menuitem", { name: "Project settings…" }));
     expect(onSettings).toHaveBeenCalled();
   });

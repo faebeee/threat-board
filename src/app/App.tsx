@@ -59,21 +59,36 @@ export function Workspace({ progress }: { /** What the backend is doing, or empt
   return (
     <div className="app" data-dragging={dragging || undefined}>
       <Rail view={view} onView={(v) => show(v)} onSettings={() => setSettings("projects")} showViews={snapshot.folders.length > 0} />
-      <TopBar title={snapshot.folders.length === 0 ? "Welcome" : view === "overview" ? "Situation" : "Board"} folder={folder} progress={progress} onPick={setScope} onAdd={choose} onSettings={() => setSettings("projects")} />
-      {progress && <div className="progress-bar" role="status" aria-label={progress} />}
-      <ProblemBanner addError={folders.error} errors={snapshot.errors} onDismiss={folders.clearError} />
+      <div className="main">
+        <TopBar
+          title={snapshot.folders.length === 0 ? "Welcome" : view === "overview" ? "Situation" : "Board"}
+          folder={folder}
+          progress={progress}
+          onPick={setScope}
+          onAdd={choose}
+          onSettings={() => setSettings("projects")}
+        />
+        {progress && <div className="progress-bar" role="status" aria-label={progress} />}
+        <ProblemBanner addError={folders.error} errors={snapshot.errors} onDismiss={folders.clearError} />
 
-      <div className="workspace">
-        {snapshot.folders.length === 0 ? (
-          <FirstRun onChoose={choose} />
-        ) : view === "overview" ? (
-          <Overview key={folder?.id ?? "all"} folder={folder} busy={!!progress} onScope={setScope} onOpenBoard={(severity) => show("board", severity ?? null)} />
-        ) : (
-          <Board key={folder?.id ?? "all"} folder={folder} intelQuery={intelQuery} onIntelQuery={setIntelQuery} initialSeverity={boardSeverity} />
-        )}
+        <div className="workspace">
+          {snapshot.folders.length === 0 ? (
+            <FirstRun onChoose={choose} />
+          ) : view === "overview" ? (
+            <Overview
+              key={folder?.id ?? "all"}
+              folder={folder}
+              busy={!!progress}
+              onScope={setScope}
+              onOpenBoard={(severity) => show("board", severity ?? null)}
+            />
+          ) : (
+            <Board key={folder?.id ?? "all"} folder={folder} intelQuery={intelQuery} onIntelQuery={setIntelQuery} initialSeverity={boardSeverity} />
+          )}
+        </div>
+
+        <StatusBar onOpenSources={() => setSettings("sources")} />
       </div>
-
-      <StatusBar onOpenSources={() => setSettings("sources")} />
       {settings && <SettingsDialog tab={settings} onTab={setSettings} onClose={() => setSettings(null)} onAddProject={choose} />}
     </div>
   );

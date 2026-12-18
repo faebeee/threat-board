@@ -27,7 +27,13 @@ export function IntelVolume({ items }: { items: IntelItem[] }) {
         <p className="volume-lead">
           <span className="big-number">{relevant}</span> concern your code{act > 0 && <> · {act} act now</>}
         </p>
-        <svg className="volume-bars" viewBox={`0 0 ${width} ${HEIGHT}`} preserveAspectRatio="none" role="img" aria-label={`${relevant} of ${total} reports in the last 24 hours concern your code`}>
+        <svg
+          className="volume-bars"
+          viewBox={`0 0 ${width} ${HEIGHT}`}
+          preserveAspectRatio="none"
+          role="img"
+          aria-label={`${relevant} of ${total} reports in the last 24 hours concern your code`}
+        >
           {hours.map((h, i) => {
             const x = i * (BAR + GAP);
             let y = HEIGHT;

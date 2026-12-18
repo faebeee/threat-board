@@ -73,8 +73,21 @@ describe("App", () => {
     await user.click(screen.getByRole("button", { name: /All projects/ }));
     expect(screen.getByRole("menuitem", { name: /shop/ })).toHaveTextContent("shop1");
     await user.click(screen.getByRole("menuitem", { name: "panel" }));
-    expect(screen.getByRole("button", { name: /panel/ })).toHaveTextContent("~/work/panel");
+    expect(screen.getByRole("button", { name: /~\/work\/panel/ })).toHaveTextContent("panel");
     await user.keyboard("{Escape}");
+  });
+
+  it("opens on the overview and switches screens from the rail or with ⌘1 / ⌘2", async () => {
+    const mod = navigator.userAgent.includes("Mac") ? "Meta" : "Control";
+    const { user } = await start(makeSnapshot({ folders: [shop], packages: [makePackage({ tier: "act" })] }));
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Situation");
+    expect(screen.getByRole("button", { name: "Overview" })).toHaveAttribute("aria-current", "page");
+    await user.click(screen.getByRole("button", { name: "Board" }));
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Board");
+    await user.keyboard(`{${mod}>}1{/${mod}}`);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Situation");
+    await user.keyboard(`{${mod}>}2{/${mod}}`);
+    expect(screen.getByRole("button", { name: "Board" })).toHaveAttribute("aria-current", "page");
   });
 
   it("closes the project menu with Esc or a click outside", async () => {

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
-export type IconName = "logo" | "refresh" | "gear" | "close" | "external" | "chevron" | "check" | "alert" | "x" | "folder" | "plus" | "globe" | "board" | "minus" | "branch";
+export type IconName =
+  "logo" | "refresh" | "gear" | "close" | "external" | "chevron" | "check" | "alert" | "x" | "folder" | "plus" | "globe" | "board" | "minus" | "branch";
 const PATHS: Record<IconName, ReactNode> = {
   logo: (
     <>
