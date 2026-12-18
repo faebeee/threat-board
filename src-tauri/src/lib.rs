@@ -10,7 +10,9 @@ mod images;
 mod intel;
 mod lockfiles;
 mod machine;
+mod marketplace;
 mod model;
+mod reach;
 mod releases;
 mod scan;
 mod summary;
@@ -110,7 +112,8 @@ fn set_dismissed(engine: Eng, row_key: String, advisories: Vec<String>, decision
             };
             let basis = row.and_then(|r| {
                 let f = r.advisories.iter().find(|a| a.id == advisory)?;
-                Some(Basis { imported: r.imports.iter().any(|i| !i.test), kev: f.kev.is_some(), epss: f.epss })
+                let called = f.reach.as_ref().is_some_and(|x| !x.calls.is_empty());
+                Some(Basis { imported: r.imports.iter().any(|i| !i.test), called, kev: f.kev.is_some(), epss: f.epss })
             });
             let d = triage::dismissal(&decision.status, reason, decision.review_days, model::now(), basis);
             s.dismissed.insert(key, d);

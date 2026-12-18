@@ -35,6 +35,7 @@ export const makeFinding = (o: Partial<Finding> = {}): Finding => ({
   status: null,
   review: null,
   reopened: null,
+  reach: null,
   ...o,
 });
 
@@ -144,6 +145,7 @@ export const makeSettings = (o: Partial<Settings> = {}): Settings => ({
   summaryModel: "",
   summaryHour: 8,
   machine: true,
+  extensionLookup: false,
   ...o,
 });
 

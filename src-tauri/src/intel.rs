@@ -179,6 +179,7 @@ pub fn parse_vuln(v: &Value) -> Vuln {
             Affected {
                 name: normal_name(&ecosystem, a["package"]["name"].as_str().unwrap_or_default()),
                 informational: a["database_specific"]["informational"].is_string(),
+                symbols: symbols(&a["ecosystem_specific"]),
                 ecosystem,
                 ranges,
                 closed,
@@ -196,7 +197,23 @@ pub fn parse_vuln(v: &Value) -> Vuln {
         score,
         malware,
         affected,
+        parsed: PARSER,
     }
+}
+
+/// Raise when `parse_vuln` reads more, so stored advisories are loaded again.
+pub const PARSER: u8 = 1;
+
+/// Affected functions: Go lists them per import path, RustSec as paths, others sometimes as names.
+fn symbols(e: &Value) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = vec![];
+    for imp in e["imports"].as_array().into_iter().flatten() {
+        let path = text(&imp["path"]);
+        out.extend(imp["symbols"].as_array().into_iter().flatten().filter_map(Value::as_str).map(|s| (path.clone(), s.to_string())));
+    }
+    let named = e["affects"]["functions"].as_array().into_iter().chain(e["affected_functions"].as_array()).flatten();
+    out.extend(named.filter_map(Value::as_str).map(|s| (String::new(), s.to_string())));
+    out
 }
 
 impl Vuln {
@@ -368,5 +385,19 @@ mod tests {
         assert_eq!(v.fix_for("npm", "a", "2.0.5").as_deref(), Some("2.1.0"));
         assert_eq!(v.fix_for("npm", "b", "2.0.5"), None);
         assert_eq!(v.cve(), Some("CVE-1"));
+        assert_eq!(v.parsed, PARSER);
+    }
+
+    #[test]
+    fn reads_affected_functions() {
+        let v = parse_vuln(&json!({"id": "x", "affected": [
+            {"package": {"ecosystem": "Go", "name": "golang.org/x/net"}, "ecosystem_specific": {"imports": [{"path": "golang.org/x/net/http2", "symbols": ["Server.ServeConn"]}]}},
+            {"package": {"ecosystem": "crates.io", "name": "smallvec"}, "ecosystem_specific": {"affects": {"functions": ["smallvec::SmallVec::insert_many"]}, "affected_functions": null}},
+            {"package": {"ecosystem": "npm", "name": "a"}}
+        ]}));
+        let s = |i: usize| v.affected[i].symbols.clone();
+        assert_eq!(s(0), [("golang.org/x/net/http2".to_string(), "Server.ServeConn".to_string())]);
+        assert_eq!(s(1), [(String::new(), "smallvec::SmallVec::insert_many".to_string())]);
+        assert!(s(2).is_empty());
     }
 }

@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { useSnapshot, type PackageRow } from "@/shared/api";
 import { plural } from "@/shared/lib/format";
+import { MACHINE_ID } from "@/shared/lib/folders";
 import { SEVERITY_LABEL, SEVERITY_SHORT } from "@/shared/lib/severity";
 import { Icon, SeverityChip } from "@/shared/ui";
 import { MapTip } from "./MapTip";
-import { buildMap, litBy, MAP_SIZE, RINGS, type MapFilter, type MapFinding, type Point } from "../model/exposureMap";
+import { buildMap, litBy, mapProjects, MAP_SIZE, RINGS, type MapFilter, type MapFinding, type Point } from "../model/exposureMap";
 
 export interface ExposureMapProps {
   /** The project in scope; the others are dimmed. */
@@ -38,7 +39,8 @@ const LABEL_ALL = 14;
  * from the keyboard; it can be zoomed and dragged.
  */
 export function ExposureMap({ scope, busy, callouts, filter, newKeys, onOpen, onScope }: ExposureMapProps) {
-  const { folders, packages } = useSnapshot();
+  const { folders: projects, packages, machine, settings } = useSnapshot();
+  const folders = useMemo(() => mapProjects(projects, machine, settings.machine), [projects, machine, settings.machine]);
   const stage = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
   useEffect(() => {
@@ -92,7 +94,8 @@ export function ExposureMap({ scope, busy, callouts, filter, newKeys, onOpen, on
     if (x < centre.x) return px > 280 ? "left" : "below";
     return !size || size.w - px > 280 ? "right" : "below";
   };
-  const dimmed = (folderIds: string[]) => (scope && !folderIds.includes(scope) ? true : undefined);
+  // This computer serves every project, so it stays lit whichever project is in scope.
+  const dimmed = (folderIds: string[]) => (scope && !folderIds.includes(scope) && !folderIds.includes(MACHINE_ID) ? true : undefined);
 
   const press = (action: () => void) => (e: KeyboardEvent) => {
     if (e.key !== "Enter" && e.key !== " ") return;
@@ -126,7 +129,8 @@ export function ExposureMap({ scope, busy, callouts, filter, newKeys, onOpen, on
   const moved = zoom !== 1 || pan.x !== 0 || pan.y !== 0;
 
   const total = folders.reduce((s, f) => s + f.packageCount, 0);
-  const label = `Exposure map: ${plural(total, "installed package")} in ${plural(folders.length, "project")}; ${plural(map.findings.length, "vulnerable package")}`;
+  const where = `${plural(projects.length, "project")}${folders.length > projects.length ? " and this computer" : ""}`;
+  const label = `Exposure map: ${plural(total, "installed package")} in ${where}; ${plural(map.findings.length, "vulnerable package")}`;
 
   return (
     <div className="map">
@@ -249,15 +253,20 @@ export function ExposureMap({ scope, busy, callouts, filter, newKeys, onOpen, on
                 <g
                   key={h.folderId}
                   className="map-hub"
-                  role="button"
-                  tabIndex={0}
-                  aria-label={`${h.name}: ${plural(h.packages, "package")}, ${h.findings}`}
-                  aria-pressed={scope === h.folderId}
+                  // This computer is not a project, so it cannot be put in scope.
+                  {...(h.folderId === MACHINE_ID
+                    ? { role: "img" }
+                    : {
+                        role: "button",
+                        tabIndex: 0,
+                        "aria-pressed": scope === h.folderId,
+                        onClick: () => onScope(h.folderId),
+                        onKeyDown: press(() => onScope(h.folderId)),
+                      })}
+                  aria-label={`${h.name}: ${plural(h.packages, h.folderId === MACHINE_ID ? "tool" : "package")}, ${h.findings}`}
                   data-level={h.worst ?? undefined}
                   data-dim={dimmed([h.folderId])}
                   data-on={tipFinding?.folderIds.includes(h.folderId) || undefined}
-                  onClick={() => onScope(h.folderId)}
-                  onKeyDown={press(() => onScope(h.folderId))}
                 >
                   <circle className="map-hub-ring" cx={h.x} cy={h.y} r={h.r + 6} />
                   <circle className="map-hub-core" cx={h.x} cy={h.y} r={h.r} />

@@ -144,6 +144,18 @@ pub struct Finding {
     pub review: Option<i64>,
     /// Why an earlier dismissal no longer holds.
     pub reopened: Option<String>,
+    /// Whether the importing code names an affected function, when the advisory lists them.
+    pub reach: Option<Reach>,
+}
+
+/// Lines naming an affected function, if any.
+fn calls(f: &Finding) -> bool {
+    f.reach.as_ref().is_some_and(|r| !r.calls.is_empty())
+}
+
+/// The importing code was searched and names none of the affected functions.
+fn uncalled(f: &Finding) -> bool {
+    f.reach.as_ref().is_some_and(|r| r.calls.is_empty())
 }
 
 #[derive(Serialize)]
@@ -264,7 +276,11 @@ fn row(s: &State, folder: &Folder, ecosystem: &str, name: &str, installs: &[&Ins
             let all = || std::iter::once(&v.id).chain(&v.aliases);
             let kev = all().find_map(|i| s.kev.get(i)).cloned();
             let epss = all().filter_map(|i| s.epss.get(i)).copied().reduce(f32::max);
-            let facts = Basis { imported, kev: kev.is_some(), epss };
+            // Only meaningful where the code imports the package: otherwise nothing was searched.
+            let reach = s.reach.get(&format!("{}|{ecosystem}|{name}|{}", folder.id, v.id)).filter(|_| imported).cloned();
+            let called = reach.as_ref().is_some_and(|r| !r.calls.is_empty());
+            let not_called = reach.as_ref().is_some_and(|r| r.calls.is_empty());
+            let facts = Basis { imported, called, kev: kev.is_some(), epss };
             let verdict = crate::triage::judge(s.dismissed.get(&dismiss_key(&folder.id, ecosystem, name, &v.id)), now, Some(&facts));
             let dismissed = verdict.dismissed;
             let critical = v.severity == "critical" || epss.is_some_and(|e| e >= 0.5);
@@ -274,7 +290,7 @@ fn row(s: &State, folder: &Folder, ecosystem: &str, name: &str, installs: &[&Ins
                 Tier::Act // Malware runs at install time, so dev-only is no protection.
             } else if dev || informational {
                 Tier::Dev
-            } else if kev.is_some() || (used && critical) {
+            } else if kev.is_some() || (used && critical && !not_called) || (called && v.severity == "high") {
                 Tier::Act
             } else if used {
                 Tier::Used
@@ -305,6 +321,7 @@ fn row(s: &State, folder: &Folder, ecosystem: &str, name: &str, installs: &[&Ins
                 status: verdict.status,
                 review: verdict.review,
                 reopened: verdict.reopened,
+                reach,
             }
         })
         .collect();
@@ -362,8 +379,13 @@ fn reason(tier: Tier, open: &[&Finding], direct: bool, imported: bool, dev: bool
             "This version is reported as malicious. Treat machines that installed it as compromised".into()
         }
         Tier::Act if open.iter().any(|f| f.kev.is_some()) => format!("Attackers are exploiting this, and {usage}"),
+        Tier::Act if open.iter().any(|f| f.tier == Tier::Act && calls(f)) => {
+            let name = open.iter().filter(|f| f.tier == Tier::Act).find_map(|f| f.reach.as_ref()?.calls.first()).map(|c| c.symbol.clone()).unwrap_or_default();
+            format!("Your code calls {name}, which the advisory names as affected")
+        }
         Tier::Act if open.iter().any(|f| f.severity == "critical") => format!("Rated critical, and {usage}"),
         Tier::Act => format!("Likely to be exploited soon, and {usage}"),
+        Tier::Used if imported && open.iter().all(|f| uncalled(f)) => "Your code imports it, but names none of the affected functions".into(),
         Tier::Used if imported => "Your code imports it".into(),
         Tier::Used => "You depend on it directly".into(),
         Tier::Indirect => "Only needed by another dependency".into(),
@@ -612,6 +634,7 @@ mod tests {
                 ranges: vec![("0".into(), fixed.map(str::to_string))],
                 closed: vec![],
                 informational: false,
+                symbols: vec![],
             }],
             ..Default::default()
         }
@@ -668,7 +691,7 @@ mod tests {
     #[test]
     fn reopens_a_dismissal_when_the_facts_get_worse() {
         let mut s = state(vec![pkg("a", "1.0.0", true, false)], vec![vuln("GHSA-1", &["CVE-1"], "high", "a", None)]);
-        let basis = Basis { imported: false, kev: false, epss: None };
+        let basis = Basis { imported: false, called: false, kev: false, epss: None };
         s.dismissed.insert(dismiss_key("f", "npm", "a", "GHSA-1"), crate::triage::dismissal("accepted", "Accepted risk", 30, now(), Some(basis)));
         let r = &packages(&s)[0];
         assert_eq!((r.tier, r.advisories[0].status.as_deref(), r.advisories[0].review.is_some()), (Tier::Dismissed, Some("accepted"), true));
@@ -676,6 +699,31 @@ mod tests {
         let r = &packages(&s)[0];
         assert_eq!((r.tier, r.advisories[0].dismissed.as_deref()), (Tier::Act, None));
         assert!(r.advisories[0].reopened.as_deref().unwrap().starts_with("CISA added it"));
+    }
+
+    #[test]
+    fn ranks_by_calls_to_affected_functions() {
+        let mut s = state(
+            vec![pkg("crit", "1.0.0", true, false), pkg("high", "1.0.0", false, false), pkg("deep", "1.0.0", false, false)],
+            vec![vuln("GHSA-1", &[], "critical", "crit", None), vuln("GHSA-2", &[], "high", "high", None), vuln("GHSA-3", &[], "critical", "deep", None)],
+        );
+        let import = vec![Import { path: "src/a.ts".into(), line: 1, test: false }];
+        for name in ["crit", "high"] {
+            s.folders[0].scan.imports.insert(format!("npm|{name}"), import.clone());
+        }
+        let call = Call { path: "src/a.ts".into(), line: 4, symbol: "render".into() };
+        s.reach.insert("f|npm|crit|GHSA-1".into(), Reach { symbols: vec!["render".into()], calls: vec![] });
+        s.reach.insert("f|npm|high|GHSA-2".into(), Reach { symbols: vec!["render".into()], calls: vec![call] });
+        // Not imported, so the search result means nothing and is ignored.
+        s.reach.insert("f|npm|deep|GHSA-3".into(), Reach { symbols: vec!["x".into()], calls: vec![] });
+        let rows = packages(&s);
+        let got: Vec<_> = rows.iter().map(|r| (r.name.as_str(), r.tier, r.reason.as_str())).collect();
+        assert_eq!(got, [
+            ("high", Tier::Act, "Your code calls render, which the advisory names as affected"),
+            ("crit", Tier::Used, "Your code imports it, but names none of the affected functions"),
+            ("deep", Tier::Indirect, "Only needed by another dependency"),
+        ]);
+        assert!(rows[2].advisories[0].reach.is_none());
     }
 
     #[test]

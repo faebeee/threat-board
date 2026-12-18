@@ -617,7 +617,7 @@ pub fn risks(s: &State) -> Vec<Risk> {
         };
 
         if f.id == MACHINE {
-            machine_risks(&s.machine, &mut add);
+            machine_risks(&s.machine, &s.listings, &mut add);
         }
         for m in &t.mcp {
             mcp_risks(m, false, &mut add);
@@ -789,7 +789,7 @@ fn date(at: i64) -> String {
 }
 
 /// Credentials in plain files, editor extensions that just arrived and the MCP servers of AI tools.
-fn machine_risks(m: &Machine, add: &mut Add) {
+fn machine_risks(m: &Machine, listings: &HashMap<String, Listing>, add: &mut Add) {
     for c in &m.credentials {
         let advice = match c.kind.as_str() {
             "npm token" => "Log in only when you publish (npm login, then npm logout), or use a granular token with an expiry date. Worms that spread through npm look for exactly this token.",
@@ -811,22 +811,53 @@ fn machine_risks(m: &Machine, add: &mut Add) {
             String::new(),
         );
     }
-    for e in m.extensions.iter().filter(|e| e.installed > now() - FRESH_DAYS * 86_400) {
+    for e in &m.extensions {
         let url = if e.editor.starts_with("VS Code") {
             format!("https://marketplace.visualstudio.com/items?itemName={}", e.id)
         } else {
             format!("https://open-vsx.org/extension/{}", e.id.replacen('.', "/", 1))
         };
-        add(
-            "extension",
-            format!("{}|{}@{}", e.editor, e.id, e.version),
-            "low",
-            format!("{} {} is new in {}", e.id, e.version, e.editor),
-            format!("It arrived {}. Extensions run with all your rights, and malicious updates are usually found within days.", ago_days(e.installed)),
-            "If you did not expect it, check the publisher and the change log. Editors can be told not to update extensions by themselves.".into(),
-            vec![Place { path: e.path.clone(), line: 0 }],
-            url,
-        );
+        let place = vec![Place { path: e.path.clone(), line: 0 }];
+        let store = crate::marketplace::label(crate::marketplace::source(&e.editor));
+        let listing = listings.get(&crate::marketplace::key(&e.editor, &e.id.to_lowercase()));
+        if listing.is_some_and(|l| !l.found) {
+            add(
+                "extension",
+                format!("{}|{}|unlisted", e.editor, e.id),
+                "moderate",
+                format!("{} is not in the {store}", e.id),
+                format!("{} has it installed, but the {store} does not list it. Marketplaces take malicious extensions down; an extension installed from a file is not listed either.", e.editor),
+                "If you did not install it from a file on purpose, uninstall it and check what it could reach: extensions run with all your rights.".into(),
+                place,
+                String::new(),
+            );
+            continue;
+        }
+        let little = listing.filter(|l| !l.verified && l.installs < crate::marketplace::FEW_INSTALLS);
+        let known = little.map(|l| format!(" Its publisher is not verified, and the {store} counts {} installs.", l.installs)).unwrap_or_default();
+        if e.installed > now() - FRESH_DAYS * 86_400 {
+            add(
+                "extension",
+                format!("{}|{}@{}", e.editor, e.id, e.version),
+                if little.is_some() { "moderate" } else { "low" },
+                format!("{} {} is new in {}", e.id, e.version, e.editor),
+                format!("It arrived {}. Extensions run with all your rights, and malicious updates are usually found within days.{known}", ago_days(e.installed)),
+                "If you did not expect it, check the publisher and the change log. Editors can be told not to update extensions by themselves.".into(),
+                place,
+                url,
+            );
+        } else if little.is_some() {
+            add(
+                "extension",
+                format!("{}|{}|little-known", e.editor, e.id),
+                "low",
+                format!("{} comes from a little-known publisher", e.id),
+                format!("Extensions run with all your rights.{known}"),
+                "Keep it if you know who makes it. Otherwise look for a verified alternative.".into(),
+                place,
+                url,
+            );
+        }
     }
     for x in &m.mcp {
         mcp_risks(x, true, add);
@@ -905,6 +936,36 @@ fn exposure_risks(s: &State, f: &Folder, add: &mut Add) {
                     "Find the computers and CI runners that installed dependencies in that time. Treat them as compromised: replace the npm, GitHub, cloud and SSH credentials they could read.".into(),
                     vec![Place { path: span.lockfile.clone(), line: 0 }],
                     a.url.clone(),
+                );
+            }
+        }
+    }
+    // OSV's reports cover more registries than GitHub's list and stay findable after it scrolls past them.
+    for (key, ids) in &s.past_matches {
+        let mut parts = key.splitn(3, '|');
+        let (Some(eco), Some(name), Some(version)) = (parts.next(), parts.next(), parts.next()) else { continue };
+        for id in ids {
+            let Some(v) = s.past_vulns.get(id) else { continue };
+            let known = std::iter::once(&v.id).chain(&v.aliases);
+            for span in crate::history::ended(s, &f.id, eco, name, version) {
+                if known.clone().any(|i| seen.contains(&(i.clone(), span.version.clone(), span.lockfile.clone()))) {
+                    continue;
+                }
+                seen.insert((v.id.clone(), span.version.clone(), span.lockfile.clone()));
+                add(
+                    "exposure",
+                    format!("{}|{name}@{}|{}", v.id, span.version, span.lockfile),
+                    "critical",
+                    format!("{name} {} was in {} earlier", span.version, span.lockfile),
+                    format!(
+                        "OSV reports this version as malicious. It was in the lockfile from {} to {}{}. It is gone now, but whatever installed it then may have run it.",
+                        date(span.from),
+                        date(span.until),
+                        if span.script { ", and it runs a script when it is installed" } else { "" }
+                    ),
+                    "Find the computers and CI runners that installed dependencies in that time. Treat them as compromised: replace the npm, GitHub, cloud and SSH credentials they could read.".into(),
+                    vec![Place { path: span.lockfile.clone(), line: 0 }],
+                    format!("https://osv.dev/vulnerability/{}", v.id),
                 );
             }
         }
@@ -1042,6 +1103,50 @@ mod tests {
 
         s.settings.machine = false;
         assert!(risks(&s).iter().all(|r| r.folder_id == "f"));
+    }
+
+    #[test]
+    fn reports_removed_versions_that_osv_calls_malicious() {
+        let mut s = State::default();
+        s.folders.push(Folder { id: "f".into(), ..Default::default() });
+        let span = |v: &str| Span { version: v.into(), lockfile: "requirements.txt".into(), from: 100, until: 200, script: false };
+        s.history.insert("f".into(), History { spans: [("PyPI|evil".to_string(), vec![span("1.0"), span("2.0")])].into(), ..Default::default() });
+        s.past_matches.insert("PyPI|evil|1.0".into(), vec!["MAL-1".into()]);
+        s.past_vulns.insert("MAL-1".into(), Vuln { id: "MAL-1".into(), aliases: vec!["GHSA-m".into()], malware: true, ..Default::default() });
+        let found = risks(&s);
+        let short: Vec<_> = found.iter().map(|x| (x.title.as_str(), x.url.as_str())).collect();
+        assert_eq!(short, [("evil 1.0 was in requirements.txt earlier", "https://osv.dev/vulnerability/MAL-1")]);
+        assert!(found[0].detail.starts_with("OSV reports"));
+
+        // GitHub's report of the same thing is shown once.
+        let package = AdvisoryPackage { ecosystem: "PyPI".into(), name: "evil".into(), range: "= 1.0".into(), fixed: None };
+        s.advisories.push(Advisory { id: "GHSA-m".into(), kind: "malware".into(), packages: vec![package], ..Default::default() });
+        let found = risks(&s);
+        assert_eq!((found.len(), found[0].detail.starts_with("GitHub reports")), (1, true));
+    }
+
+    #[test]
+    fn weighs_extensions_by_their_marketplace_listing() {
+        let ext = |id: &str, editor: &str, age: i64| Extension { id: id.into(), version: "1.0.0".into(), editor: editor.into(), path: id.into(), installed: now() - age };
+        let machine = Machine {
+            scanned: 1,
+            extensions: vec![ext("gone.away", "VS Code", 90 * 86_400), ext("Nobody.Tool", "Cursor", 3600), ext("small.old", "VS Code", 90 * 86_400), ext("big.old", "VS Code", 90 * 86_400)],
+            ..Default::default()
+        };
+        let mut s = State { machine, ..Default::default() };
+        let listing = |found, verified, installs| Listing { checked: 1, found, verified, installs };
+        s.listings.insert("vscode|gone.away".into(), listing(false, false, 0));
+        s.listings.insert("openvsx|nobody.tool".into(), listing(true, false, 12));
+        s.listings.insert("vscode|small.old".into(), listing(true, false, 40));
+        s.listings.insert("vscode|big.old".into(), listing(true, false, 2_000_000));
+        let found = risks(&s);
+        let short: Vec<_> = found.iter().map(|x| (x.title.as_str(), x.severity)).collect();
+        assert_eq!(short, [
+            ("Nobody.Tool 1.0.0 is new in Cursor", "moderate"),
+            ("gone.away is not in the VS Code Marketplace", "moderate"),
+            ("small.old comes from a little-known publisher", "low"),
+        ]);
+        assert!(found[0].detail.ends_with("the Open VSX counts 12 installs."));
     }
 
     #[test]

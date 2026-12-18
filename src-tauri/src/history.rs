@@ -304,6 +304,33 @@ pub fn past<'a>(s: &'a State, folder: &str, ecosystem: &str, name: &str, range: 
     spans.into_iter().flatten().filter(|x| x.until != 0 && version::in_range(&x.version, range)).collect()
 }
 
+/// How long after leaving a lockfile a version is still checked against OSV's malicious package reports.
+pub const RECENT_DAYS: i64 = 90;
+
+/// Versions that left a lockfile of any folder since `since` and are not installed there now.
+pub fn recently_gone(s: &State, since: i64) -> Vec<(String, String, String)> {
+    let mut out = std::collections::BTreeSet::new();
+    for f in &s.folders {
+        let Some(h) = s.history.get(&f.id) else { continue };
+        let now: HashSet<String> = f.scan.packages.iter().map(|p| pkg_key(&p.ecosystem, &normal_name(&p.ecosystem, &p.name), &p.version)).collect();
+        for (key, spans) in &h.spans {
+            let Some((eco, name)) = key.split_once('|') else { continue };
+            for span in spans.iter().filter(|x| x.until >= since) {
+                if !now.contains(&pkg_key(eco, name, &span.version)) {
+                    out.insert((eco.to_string(), name.to_string(), span.version.clone()));
+                }
+            }
+        }
+    }
+    out.into_iter().collect()
+}
+
+/// Spans of a folder for one exact version that has ended.
+pub fn ended<'a>(s: &'a State, folder: &str, ecosystem: &str, name: &str, version: &str) -> Vec<&'a Span> {
+    let spans = s.history.get(folder).and_then(|h| h.spans.get(&format!("{ecosystem}|{name}")));
+    spans.into_iter().flatten().filter(|x| x.until != 0 && x.version == version).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -313,6 +340,20 @@ mod tests {
             packages: pkgs.iter().map(|(n, v)| (n.to_string(), v.to_string())).collect(),
             scripts: scripts.iter().map(|s| s.to_string()).collect(),
         })
+    }
+
+    #[test]
+    fn lists_versions_that_left_recently() {
+        let span = |v: &str, until| Span { version: v.into(), lockfile: "l".into(), from: 1, until, script: false };
+        let mut s = State::default();
+        let now = Installed { ecosystem: "npm".into(), name: "a".into(), version: "3".into(), direct: true, dev: false, lockfile: "l".into() };
+        s.folders.push(Folder { id: "f".into(), scan: Scan { packages: vec![now], ..Default::default() }, ..Default::default() });
+        let spans = vec![span("1", 50), span("2", 500), span("3", 600), span("4", 0)];
+        s.history.insert("f".into(), History { spans: [("npm|a".to_string(), spans)].into(), ..Default::default() });
+        // 1 left too long ago, 3 came back and is installed, 4 never left.
+        assert_eq!(recently_gone(&s, 100), [("npm".to_string(), "a".to_string(), "2".to_string())]);
+        assert_eq!(ended(&s, "f", "npm", "a", "2").len(), 1);
+        assert!(ended(&s, "f", "npm", "a", "4").is_empty());
     }
 
     #[test]

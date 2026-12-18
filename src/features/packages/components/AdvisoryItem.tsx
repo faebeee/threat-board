@@ -1,16 +1,19 @@
 import type { Finding } from "@/shared/api";
 import { day } from "@/shared/lib/format";
-import { DismissSelect, ExternalLink } from "@/shared/ui";
-import { advisoryFacts, DISMISS_REASONS } from "../model/packages";
+import { DismissSelect, ExternalLink, FileLinks } from "@/shared/ui";
+import { advisoryFacts, DISMISS_REASONS, reachText } from "../model/packages";
 
 export interface AdvisoryItemProps {
   advisory: Finding;
+  /** Project the call sites are revealed in. */
+  folderId: string;
   onDismiss: (reason: string, reviewDays: number) => void;
   onRestore: () => void;
 }
 
 /** One advisory of a package, with its facts and a way to dismiss or restore it. */
-export function AdvisoryItem({ advisory: a, onDismiss, onRestore }: AdvisoryItemProps) {
+export function AdvisoryItem({ advisory: a, folderId, onDismiss, onRestore }: AdvisoryItemProps) {
+  const reach = reachText(a.reach);
   return (
     <li>
       <span>
@@ -26,6 +29,12 @@ export function AdvisoryItem({ advisory: a, onDismiss, onRestore }: AdvisoryItem
         </span>
       )}
       <span className="meta">{advisoryFacts(a)}</span>
+      {a.reach && (
+        <span className={a.reach.calls.length ? "reach called" : "reach"}>
+          {reach}
+          {a.reach.calls.length > 0 && <FileLinks folderId={folderId} files={a.reach.calls.map((c) => ({ path: c.path, line: c.line }))} limit={5} />}
+        </span>
+      )}
       {a.reopened && <span className="reopened">Dismissed before, open again: {a.reopened}.</span>}
       {a.dismissed ? (
         <span className="meta">

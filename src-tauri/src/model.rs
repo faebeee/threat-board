@@ -53,6 +53,43 @@ pub struct State {
     pub machine: Machine,
     /// Folder id -> versions its lockfiles held over the git history.
     pub history: HashMap<String, History>,
+    /// `folder|ecosystem|name|advisory` -> whether the files that import the package name an affected function.
+    pub reach: HashMap<String, Reach>,
+    /// `pkg_key` of versions that left a lockfile recently -> ids of OSV's malicious package reports for them.
+    pub past_matches: HashMap<String, Vec<String>>,
+    /// Details of those reports.
+    pub past_vulns: HashMap<String, Vuln>,
+    /// `marketplace|extension id` -> what the marketplace says about it.
+    pub listings: HashMap<String, Listing>,
+}
+
+/// Where the affected functions of an advisory appear in the code that imports the package.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Reach {
+    /// Names that were looked for.
+    pub symbols: Vec<String>,
+    /// Lines that name one of them. Empty means none was found.
+    pub calls: Vec<Call>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Call {
+    pub path: String,
+    pub line: usize,
+    pub symbol: String,
+}
+
+/// An editor extension as its marketplace lists it.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Listing {
+    pub checked: i64,
+    /// False when the marketplace does not know it: taken down, or installed from a file.
+    pub found: bool,
+    pub verified: bool,
+    pub installs: u64,
 }
 
 /// Id that findings about this computer, rather than a project, carry as their folder.
@@ -92,6 +129,8 @@ pub struct Dismissal {
 #[serde(default)]
 pub struct Basis {
     pub imported: bool,
+    /// An affected function was named in the code.
+    pub called: bool,
     pub kev: bool,
     pub epss: Option<f32>,
 }
@@ -245,6 +284,8 @@ pub struct Settings {
     pub summary_hour: u32,
     /// Check the tools, extensions and stored credentials of this computer.
     pub machine: bool,
+    /// Ask the extension marketplaces whether installed extensions are listed, and by whom.
+    pub extension_lookup: bool,
 }
 
 impl Default for Settings {
@@ -258,6 +299,7 @@ impl Default for Settings {
             summary_model: String::new(),
             summary_hour: 8,
             machine: true,
+            extension_lookup: false,
         }
     }
 }
@@ -482,6 +524,8 @@ pub struct Vuln {
     pub score: Option<f32>,
     pub malware: bool,
     pub affected: Vec<Affected>,
+    /// Version of the parser that read it; older records are loaded again.
+    pub parsed: u8,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -495,6 +539,8 @@ pub struct Affected {
     pub closed: Vec<(String, String)>,
     /// RustSec notices such as "unmaintained" that are not vulnerabilities.
     pub informational: bool,
+    /// Affected functions, where the database names them: (Go import path or empty, symbol).
+    pub symbols: Vec<(String, String)>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

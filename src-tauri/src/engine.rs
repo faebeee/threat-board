@@ -1,7 +1,7 @@
 //! Owns the state: scanning, checking, background refresh, file watching and persistence.
 use crate::board::{self, Tier};
 use crate::model::*;
-use crate::{changes, feeds, fix, group, history, images, intel, lockfiles, machine, releases, scan, summary, threats};
+use crate::{changes, feeds, fix, group, history, images, intel, lockfiles, machine, marketplace, reach, releases, scan, summary, threats};
 use notify::{RecursiveMode, Watcher};
 use reqwest::Client;
 use serde::Serialize;
@@ -164,6 +164,7 @@ impl Engine {
         }
 
         self.check(&mut errors).await;
+        self.listings(&mut errors).await;
         self.support_dates(&mut errors).await;
         self.news(manual, &mut errors).await;
         // Asks the login shell for its PATH the first time, so keep it off the async threads.
@@ -178,7 +179,7 @@ impl Engine {
         self.notify();
         self.progress("");
         self.commit();
-        if self.histories(&ids).await {
+        if self.histories(&ids).await | self.past_malware().await {
             self.notify();
             self.commit();
         }
@@ -195,7 +196,7 @@ impl Engine {
         self.notify();
         self.progress("");
         self.commit();
-        if self.histories(&[id.to_string()]).await {
+        if self.histories(&[id.to_string()]).await | self.past_malware().await {
             self.notify();
             self.commit();
         }
@@ -222,6 +223,79 @@ impl Engine {
             }
         }
         changed
+    }
+
+    /// Asks OSV whether versions that left a lockfile in the last 90 days were reported as malicious. True if
+    /// the answer changed.
+    async fn past_malware(&self) -> bool {
+        let gone = history::recently_gone(&self.lock(), now() - history::RECENT_DAYS * 86_400);
+        if gone.is_empty() {
+            let mut s = self.lock();
+            let had = !s.past_matches.is_empty();
+            s.past_matches.clear();
+            s.past_vulns.clear();
+            return had;
+        }
+        self.progress("Checking removed versions for malware");
+        let matches = match intel::osv_match(&self.http, &gone).await {
+            Ok(m) => m,
+            Err(e) => {
+                self.lock().errors.push(format!("The check of removed versions (OSV) {e}"));
+                return false;
+            }
+        };
+        let found: HashMap<String, Vec<String>> = matches
+            .into_iter()
+            .map(|(k, ids)| (k, ids.into_iter().map(|(id, _)| id).filter(|id| id.starts_with("MAL-")).collect::<Vec<_>>()))
+            .filter(|(_, ids)| !ids.is_empty())
+            .collect();
+        let missing: Vec<String> = {
+            let s = self.lock();
+            found.values().flatten().filter(|id| !s.past_vulns.contains_key(*id)).cloned().collect::<HashSet<_>>().into_iter().collect()
+        };
+        let (details, _) = intel::osv_details(&self.http, missing).await;
+        let mut s = self.lock();
+        s.past_vulns.extend(details.into_iter().map(|v| (v.id.clone(), v)));
+        let wanted: HashSet<&String> = found.values().flatten().collect();
+        s.past_vulns.retain(|id, _| wanted.contains(id));
+        let changed = s.past_matches != found;
+        s.past_matches = found;
+        changed
+    }
+
+    /// Searches the code that imports a vulnerable package for the functions its advisories name.
+    async fn reach(&self) {
+        let jobs = reach::jobs(&self.lock());
+        if jobs.is_empty() {
+            self.lock().reach.clear();
+            return;
+        }
+        self.progress("Looking for calls to affected functions");
+        if let Ok(found) = tauri::async_runtime::spawn_blocking(move || reach::run(jobs)).await {
+            self.lock().reach = found;
+        }
+    }
+
+    /// Asks the marketplaces about installed extensions, when the user allowed it. Answers are kept a week.
+    async fn listings(&self, errors: &mut Vec<String>) {
+        let wanted: Vec<(String, String)> = {
+            let s = self.lock();
+            if !s.settings.machine || !s.settings.extension_lookup {
+                return;
+            }
+            let fresh = now() - 7 * 86_400;
+            let all: HashSet<(String, String)> = s.machine.extensions.iter().map(|e| (marketplace::source(&e.editor).to_string(), e.id.to_lowercase())).collect();
+            all.into_iter().filter(|(src, id)| s.listings.get(&format!("{src}|{id}")).is_none_or(|l| l.checked < fresh)).collect()
+        };
+        if wanted.is_empty() {
+            return;
+        }
+        self.progress("Looking up editor extensions");
+        let (found, failed) = marketplace::lookup(&self.http, wanted).await;
+        self.lock().listings.extend(found);
+        if failed > 0 {
+            errors.push(format!("{failed} editor extensions could not be looked up. Check again to retry"));
+        }
     }
 
     /// Checks the tools, extensions and stored credentials of this computer.
@@ -292,7 +366,9 @@ impl Engine {
             let s = self.lock();
             wanted
                 .iter()
-                .filter(|(id, modified)| s.vulns.get(**id).is_none_or(|v| v.modified.get(..19) != modified.get(..19)))
+                .filter(|(id, modified)| {
+                    s.vulns.get(**id).is_none_or(|v| v.modified.get(..19) != modified.get(..19) || v.parsed < intel::PARSER)
+                })
                 .map(|(id, _)| id.to_string())
                 .collect()
         };
@@ -316,6 +392,7 @@ impl Engine {
             Ok(e) => self.lock().epss = e,
             Err(e) => errors.push(format!("Exploit predictions (EPSS) {e}")),
         }
+        self.reach().await;
         self.release_dates(&packages).await;
     }
 

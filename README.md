@@ -18,12 +18,22 @@ Every installed version found in a lockfile is checked against [OSV](https://osv
 
 | Group | Rule |
 | --- | --- |
-| Act now | Malicious package, or a runtime dependency that CISA lists as exploited, or one you use directly that is rated critical or has at least a 50% EPSS score |
+| Act now | Malicious package, or a runtime dependency that CISA lists as exploited, or one you use directly that is rated critical or has at least a 50% EPSS score (unless your code was searched and names none of the affected functions), or a high one whose affected function your code names |
 | In your code | Runtime dependency you declare or import |
 | Indirect | Runtime dependency that only another package needs |
 | Development only | Reachable only through dev dependencies, or a maintenance notice |
 
-"Imported" means that an import statement was found. It does not prove that the vulnerable function is called, and a missing import does not prove that a package is unused.
+"Imported" means that an import statement was found. A missing import does not prove that a package is unused.
+
+### Affected functions
+
+Some advisories name the functions that hold the flaw: Go advisories nearly always, RustSec advisories often, others rarely. For those, the files that import the package (tests left out) are searched for the function names, on your computer. Each advisory then says either "Your code calls `Serve`", with links to the lines, or that none of the importing files names them.
+
+- A call moves a high-rated finding to Act now.
+- No call keeps a critical finding out of Act now, but in "In your code": a call can still go through another package, a renamed import or reflection, so it is weaker evidence than a call.
+- A finding dismissed as unreachable opens again when an affected function shows up in the code.
+
+The search goes by name, not by type: an unrelated method with the same name counts as a call.
 
 ## Other risks
 
@@ -36,14 +46,14 @@ Every installed version found in a lockfile is checked against [OSV](https://osv
 | Install scripts | npm packages that run a script when they are installed |
 | Containers | Images in Dockerfiles and compose files. System packages are checked when [Trivy](https://trivy.dev) is installed |
 | MCP servers | Servers in `.mcp.json`, `.cursor/mcp.json` and `.vscode/mcp.json` that are fetched without a pinned version (`npx pkg`, `uvx pkg`, a Docker tag), or reached over plain `http://` |
-| Past exposure | A version that GitHub lists as malicious and that a lockfile held earlier in the git history, even if it is gone now |
+| Past exposure | A version that GitHub or OSV lists as malicious and that a lockfile held earlier in the git history, even if it is gone now |
 
 ## Exposure history
 
 When a package turns out to be malicious, the question is whether a project ever had it, not only whether it has it now. The app reads the last 400 changes of each lockfile from the git history of the checked-out branch (first parent), plus uncommitted changes, and records when each version arrived and left. Only the local repository is read.
 
 - The Exposure history screen (⌘3) answers "was `pkg` 1.2.3 or `>= 1.0, < 1.4.2` in any lockfile between these dates?", with whether the lockfile marked it as running an install script (npm lockfiles only).
-- Every check compares the history with GitHub's list of malicious packages. A match that is no longer installed is shown under Other risks as Past exposure and notifies like other urgent findings.
+- Every check compares the history with GitHub's list of malicious packages. Versions that left a lockfile in the last 90 days are also checked against OSV's malicious package reports (`MAL-` ids), which cover more registries and stay findable after GitHub's list moves on. A match that is no longer installed is shown under Other risks as Past exposure and notifies like other urgent findings.
 
 Times are commit times, not install times. Other branches and installs that were never committed are not seen.
 
@@ -55,10 +65,12 @@ Attacks on developers go after the machine more than the project: they steal reg
 | --- | --- |
 | Credentials kept in plain files | `~/.npmrc`, `~/.pypirc`, `~/.aws/credentials`, `~/.git-credentials`, `~/.netrc`, `~/.config/gh/hosts.yml`, `~/.docker/config.json`, `~/.kube/config`, Google Cloud application credentials, and SSH keys without a passphrase. Only the kind, file and line are kept, never the value |
 | Global tools | npm global packages, pipx and uv tools, `cargo install` crates. Checked against OSV and ranked like a project's packages, under "This computer" |
-| Editor extensions | VS Code, Cursor, Windsurf and VSCodium extensions that arrived in the last 7 days |
+| Editor extensions | VS Code, Cursor, Windsurf and VSCodium extensions that arrived in the last 7 days. With "Look up editor extensions in their marketplace" on (off by default), also extensions the marketplace no longer lists, and ones from an unverified publisher with under 1,000 installs |
 | MCP servers | Claude, Claude Code, Cursor, Windsurf, VS Code and Gemini settings: unpinned servers, plain `http://`, and keys written into the settings. Servers pinned to an npm or PyPI version are checked against OSV |
 
-Homebrew, Go binaries and extensions from the marketplaces have no vulnerability data in OSV and are not checked.
+Homebrew, Go binaries and extensions from the marketplaces have no vulnerability data in OSV and are not checked for vulnerabilities.
+
+This computer appears on the exposure map next to the projects, and its findings count under "What changed" like a project's.
 
 ## Triage
 
@@ -66,7 +78,7 @@ Dismissing a finding asks for a reason and a date to look at it again (30 days t
 
 - the review date passes,
 - CISA adds it to the exploited list,
-- your code starts importing the package, or
+- your code starts importing the package, or names one of its affected functions,
 - its EPSS score rises by 10 points or more.
 
 Dismissals saved by earlier versions keep their reason and only end when restored.
@@ -107,7 +119,9 @@ A changed lockfile triggers a new scan. Everything is checked again on the inter
 | Service | What it receives |
 | --- | --- |
 | OSV | Names and versions of all installed packages and GitHub Actions, including private ones, and of the global tools and pinned MCP servers on this computer when that check is on |
+| OSV, for removed versions | Names and versions that left a lockfile in the last 90 days, to find malicious package reports |
 | FIRST (EPSS) | CVE ids found in your folders |
+| VS Code Marketplace, Open VSX | Ids of your installed editor extensions, at most once a week, when "Look up editor extensions" is on |
 | npm, PyPI, crates.io | Name and version of each installed package and global tool, once, to find its release date. Packages from private registries in `.npmrc` are left out. Can be turned off in Settings |
 | GitHub | Names of the actions you pin with "Apply on a new branch" |
 | Package registries | Whatever your package manager sends when you apply a fix |
@@ -138,6 +152,8 @@ X can only be read through its [paid API](https://docs.x.com/x-api/getting-start
 - `src-tauri/src/machine.rs`: credentials, global tools, editor extensions and MCP servers of this computer
 - `src-tauri/src/triage.rs`: when a dismissal stops holding
 - `src-tauri/src/export.rs`: CycloneDX and OpenVEX files
+- `src-tauri/src/reach.rs`: search for the functions an advisory names as affected
+- `src-tauri/src/marketplace.rs`: listings of editor extensions
 - `src-tauri/src/group.rs`: groups reports about the same event
 - `src-tauri/src/summary.rs`, `src-tauri/apple/`: daily summary
 - `src-tauri/src/engine.rs`: state, schedule, file watching, notifications

@@ -26,7 +26,13 @@ export function PackageSheet({ row, onClose }: PackageSheetProps) {
   const advisoryList = (list: typeof open) => (
     <ul className="advisory-list">
       {list.map((a) => (
-        <AdvisoryItem key={a.id} advisory={a} onDismiss={(reason, days) => dismiss([a.id], reason, days)} onRestore={() => run(api.restore(row.key, [a.id]))} />
+        <AdvisoryItem
+          key={a.id}
+          advisory={a}
+          folderId={row.folderId}
+          onDismiss={(reason, days) => dismiss([a.id], reason, days)}
+          onRestore={() => run(api.restore(row.key, [a.id]))}
+        />
       ))}
     </ul>
   );

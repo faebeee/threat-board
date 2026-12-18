@@ -2,6 +2,8 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { makeFinding, NOW } from "@/test/fixtures";
+import { renderWithBoard } from "@/test/render";
+import { api } from "@/shared/api";
 import { openUrl } from "@/test/tauri";
 import { AdvisoryItem } from "./AdvisoryItem";
 
@@ -10,7 +12,7 @@ function setup(advisory = makeFinding()) {
   const onRestore = vi.fn();
   render(
     <ul>
-      <AdvisoryItem advisory={advisory} onDismiss={onDismiss} onRestore={onRestore} />
+      <AdvisoryItem advisory={advisory} folderId="/work/shop" onDismiss={onDismiss} onRestore={onRestore} />
     </ul>,
   );
   return { onDismiss, onRestore, user: userEvent.setup() };
@@ -52,5 +54,23 @@ describe("AdvisoryItem", () => {
     expect(screen.queryByRole("combobox")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Restore" }));
     expect(onRestore).toHaveBeenCalled();
+  });
+
+  it("says when the code names none of the affected functions", () => {
+    setup(makeFinding({ reach: { symbols: ["template"], calls: [] } }));
+    expect(screen.getByText(/none of its files names the affected functions \(template\)/)).toBeInTheDocument();
+  });
+
+  it("lists the lines that call an affected function, and reveals them", async () => {
+    const reveal = vi.spyOn(api, "reveal").mockResolvedValue();
+    const advisory = makeFinding({ reach: { symbols: ["template"], calls: [{ path: "src/mail.ts", line: 12, symbol: "template" }] } });
+    renderWithBoard(
+      <ul>
+        <AdvisoryItem advisory={advisory} folderId="/work/shop" onDismiss={vi.fn()} onRestore={vi.fn()} />
+      </ul>,
+    );
+    expect(screen.getByText(/Your code calls template, which this advisory names as affected/)).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole("button", { name: "src/mail.ts:12" }));
+    expect(reveal).toHaveBeenCalledWith("/work/shop", "src/mail.ts");
   });
 });

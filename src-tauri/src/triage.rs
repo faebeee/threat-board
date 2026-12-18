@@ -35,6 +35,9 @@ fn reopen(d: &Dismissal, now: i64, facts: Option<&Basis>) -> Option<String> {
     if is.kev && !was.kev {
         return Some("CISA added it to the list of exploited vulnerabilities after you dismissed it".into());
     }
+    if is.called && !was.called {
+        return Some("Your code names an affected function now, and it did not when you dismissed it".into());
+    }
     if is.imported && !was.imported {
         return Some("Your code imports it now, and it did not when you dismissed it".into());
     }
@@ -66,7 +69,7 @@ mod tests {
     use super::*;
 
     fn basis(imported: bool, kev: bool, epss: f32) -> Basis {
-        Basis { imported, kev, epss: Some(epss) }
+        Basis { imported, kev, epss: Some(epss), called: false }
     }
 
     #[test]
@@ -84,6 +87,7 @@ mod tests {
         let why = |facts: Basis| judge(Some(&d), 2000, Some(&facts)).reopened.unwrap_or_default();
         assert!(why(basis(false, true, 0.02)).starts_with("CISA added it"));
         assert!(why(basis(true, false, 0.02)).starts_with("Your code imports it now"));
+        assert!(why(Basis { called: true, ..basis(false, false, 0.02) }).starts_with("Your code names an affected function now"));
         assert_eq!(why(basis(false, false, 0.31)), "Its chance of exploitation rose from 2% to 31% since you dismissed it");
         assert_eq!(why(basis(false, false, 0.11)), "", "a rise under 10 points is not enough");
         // Things getting better never reopen it.

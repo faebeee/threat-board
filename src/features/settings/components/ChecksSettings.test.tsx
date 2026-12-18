@@ -19,6 +19,8 @@ describe("ChecksSettings", () => {
     expect(save).toHaveBeenLastCalledWith({ ...settings, releaseDates: false });
     await user.click(screen.getByRole("checkbox", { name: /Check this computer/ }));
     expect(save).toHaveBeenLastCalledWith({ ...settings, machine: false });
+    await user.click(screen.getByRole("checkbox", { name: /Look up editor extensions/ }));
+    expect(save).toHaveBeenLastCalledWith({ ...settings, extensionLookup: true });
     await user.click(screen.getByRole("checkbox", { name: "Notify me when something new needs action" }));
     expect(save).toHaveBeenLastCalledWith({ ...settings, notifications: false });
   });
@@ -28,6 +30,12 @@ describe("ChecksSettings", () => {
     const machine = { scanned: 1, tools: 12, extensions: 1, mcpServers: 0, credentials: 2 };
     renderWithBoard(<ChecksSettings />, { snapshot: makeSnapshot({ machine }) });
     expect(screen.getByText(/Last check: 12 tools, 1 extension, 0 MCP servers, 2 stored credentials\./)).toBeInTheDocument();
+  });
+
+  it("only looks up extensions while this computer is checked", () => {
+    vi.spyOn(api, "summaryModels").mockResolvedValue({ appleProblem: null, ollamaRunning: false, ollama: [] });
+    renderWithBoard(<ChecksSettings />, { snapshot: makeSnapshot({ settings: makeSettings({ machine: false }) }) });
+    expect(screen.getByRole("checkbox", { name: /Look up editor extensions/ })).toBeDisabled();
   });
 
   it("reports a failed save", async () => {

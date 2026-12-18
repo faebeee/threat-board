@@ -39,6 +39,16 @@ export interface Finding {
   review: number | null;
   /** Why an earlier dismissal no longer holds. */
   reopened: string | null;
+  /** Whether the code that imports the package names a function this advisory lists as affected. Null when the advisory lists none, or nothing imports the package. */
+  reach: Reach | null;
+}
+
+/** Where the affected functions of an advisory appear in the importing code. */
+export interface Reach {
+  /** Names that were looked for. */
+  symbols: string[];
+  /** Lines that name one of them; empty when none was found. */
+  calls: { path: string; line: number; symbol: string }[];
 }
 
 /** What a dismissal means, as it is exported to VEX documents. */
@@ -122,6 +132,8 @@ export interface Settings {
   summaryHour: number;
   /** Check the tools, extensions and stored credentials of this computer. */
   machine: boolean;
+  /** Ask the extension marketplaces whether installed extensions are listed, and by whom. */
+  extensionLookup: boolean;
 }
 
 export type RiskKind = "secret" | "action" | "release" | "eol" | "script" | "mcp" | "credential" | "extension" | "exposure";

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { makeFolder, makePackage } from "@/test/fixtures";
-import { buildMap, findingsLine, hash, litBy, MAP_SIZE, meanAngle, polar, RINGS, seeded, urgencyRank } from "./exposureMap";
+import { MACHINE_ID } from "@/shared/lib/folders";
+import { buildMap, findingsLine, hash, litBy, MAP_SIZE, mapProjects, meanAngle, polar, RINGS, seeded, urgencyRank } from "./exposureMap";
 
 const shop = makeFolder({ packageCount: 1200 });
 const panel = makeFolder({ id: "/work/panel", name: "panel", packageCount: 300 });
@@ -53,6 +54,22 @@ describe("litBy", () => {
     expect(keep("vulnerable")).toEqual(["next", "cookie"]);
     expect(keep("act")).toEqual(["next"]);
     expect(keep("new")).toEqual(["cookie"]);
+  });
+});
+
+describe("mapProjects", () => {
+  const machine = { scanned: 1, tools: 9, extensions: 2, mcpServers: 0, credentials: 0 };
+
+  it("adds this computer after the projects when it has tools", () => {
+    const shop = makeFolder();
+    expect(mapProjects([shop], machine, true)).toEqual([shop, { id: MACHINE_ID, name: "This computer", packageCount: 9 }]);
+  });
+
+  it("leaves it out when it is not checked, not checked yet, or has no tools", () => {
+    const folders = [makeFolder()];
+    expect(mapProjects(folders, machine, false)).toBe(folders);
+    expect(mapProjects(folders, { ...machine, scanned: 0 }, true)).toBe(folders);
+    expect(mapProjects(folders, { ...machine, tools: 0 }, true)).toBe(folders);
   });
 });
 

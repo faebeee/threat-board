@@ -55,7 +55,8 @@ pub fn diff(s: &State, rows: &[PackageRow], risks: &[Risk]) -> Changes {
     let Some(seen) = &s.seen else { return Changes::default() };
     let now = items(rows, risks);
     let mut out = Changes { since: seen.at, ..Default::default() };
-    let baselined: HashSet<&str> = s.folders.iter().filter(|f| f.baselined).map(|f| f.id.as_str()).collect();
+    let machine = s.machine_folder();
+    let baselined: HashSet<&str> = s.folders.iter().chain(machine.as_ref()).filter(|f| f.baselined).map(|f| f.id.as_str()).collect();
     let change = |key: &String, item: &SeenItem| Change { key: key.clone(), risk: key.contains("|risk|"), item: item.clone() };
 
     for (key, item) in now.iter().filter(|(_, i)| baselined.contains(i.folder_id.as_str())) {
@@ -84,8 +85,10 @@ pub fn diff(s: &State, rows: &[PackageRow], risks: &[Risk]) -> Changes {
 }
 
 /// Tells "fixed" from "can't be checked right now".
+/// This computer counts while its check is on; with it off, nothing there was looked at.
 fn is_gone(s: &State, key: &str, item: &SeenItem) -> bool {
-    let Some(f) = s.folders.iter().find(|f| f.id == item.folder_id) else { return false };
+    let machine = s.machine_folder();
+    let Some(f) = s.folders.iter().chain(machine.as_ref()).find(|f| f.id == item.folder_id) else { return false };
     if f.error.is_some() || !f.baselined {
         return false;
     }
@@ -132,6 +135,19 @@ mod tests {
         assert_eq!(diff(&s, &[], &[]).resolved.len(), 1);
         s.folders[0].scan.lockfiles = vec![Lockfile { path: "l".into(), ecosystem: "npm".into(), package_count: 0, warning: Some("broken".into()) }];
         assert!(diff(&s, &[], &[]).resolved.is_empty());
+    }
+
+    #[test]
+    fn counts_this_computer_while_its_check_is_on() {
+        let item = SeenItem { folder_id: MACHINE.into(), title: "lodash 4.17.20".into(), rank: 2, ..Default::default() };
+        let mut s = State {
+            machine: Machine { scanned: 1, baselined: true, ..Default::default() },
+            seen: Some(Seen { at: 5, items: [(format!("{MACHINE}|npm|lodash"), item)].into() }),
+            ..Default::default()
+        };
+        assert_eq!(diff(&s, &[], &[]).resolved.len(), 1, "updated globally, so it is fixed");
+        s.settings.machine = false;
+        assert!(diff(&s, &[], &[]).resolved.is_empty(), "nothing was checked, so nothing is fixed");
     }
 
     #[test]

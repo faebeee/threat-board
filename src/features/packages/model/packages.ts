@@ -1,4 +1,4 @@
-import type { Finding, PackageRow, Severity, Tier } from "@/shared/api";
+import type { Finding, PackageRow, Reach, Severity, Tier } from "@/shared/api";
 import { ago } from "@/shared/lib/format";
 import { SEVERITY_LABEL } from "@/shared/lib/severity";
 import { MACHINE_ID } from "@/shared/lib/folders";
@@ -104,6 +104,14 @@ export function advisoryFacts(a: Finding): string {
   ]
     .filter(Boolean)
     .join(" · ");
+}
+
+/** What the search for the advisory's affected functions found, as one sentence; null when nothing was searched. */
+export function reachText(reach: Reach | null): string | null {
+  if (!reach) return null;
+  const names = (list: string[]) => [...new Set(list)].join(", ");
+  if (reach.calls.length) return `Your code calls ${names(reach.calls.map((c) => c.symbol))}, which this advisory names as affected:`;
+  return `Your code imports it, but none of its files names the affected functions (${names(reach.symbols)}). A call through another package would not show here.`;
 }
 
 export type TierFilter = Tier | "all";

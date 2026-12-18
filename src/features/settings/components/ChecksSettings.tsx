@@ -71,6 +71,16 @@ export function ChecksSettings() {
           </span>
         </span>
       </label>
+      <label className="check-row top">
+        <input type="checkbox" checked={settings.extensionLookup} disabled={!settings.machine} onChange={(e) => set({ extensionLookup: e.target.checked })} />
+        <span>
+          Look up editor extensions in their marketplace
+          <span className="hint block">
+            Sends the ids of installed extensions to the VS Code Marketplace or Open VSX, once a week, to warn about extensions the marketplace no longer lists
+            and about unverified publishers with few installs. Off unless you turn it on.
+          </span>
+        </span>
+      </label>
       <SummarySettings settings={settings} />
       <div className="stack tight">
         <h2>Alerts</h2>

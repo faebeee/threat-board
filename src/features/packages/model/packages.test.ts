@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { makeFinding, makePackage } from "@/test/fixtures";
 import { MACHINE_ID } from "@/shared/lib/folders";
-import { actionTitle, advisoryFacts, countTier, filterPackages, fixCommand, leadAdvisory, mustRemove, topAction, versionsOf } from "./packages";
+import { actionTitle, advisoryFacts, countTier, filterPackages, fixCommand, leadAdvisory, mustRemove, reachText, topAction, versionsOf } from "./packages";
 
 describe("mustRemove", () => {
   it("is true for a malicious package", () => {
@@ -123,5 +123,24 @@ describe("filterPackages", () => {
     expect(filterPackages(rows, "all", null, "LODASH")).toEqual([lodash]);
     expect(filterPackages(rows, "all", null, "cve-2022-24999")).toEqual([qs]);
     expect(filterPackages(rows, "all", null, "pollution")).toEqual([qs]);
+  });
+});
+
+describe("reachText", () => {
+  it("is empty when nothing was searched", () => {
+    expect(reachText(null)).toBeNull();
+  });
+
+  it("names each called function once", () => {
+    const call = (symbol: string, line: number) => ({ path: "a.go", line, symbol });
+    expect(reachText({ symbols: ["Serve", "ServeConn"], calls: [call("Serve", 1), call("Serve", 9), call("ServeConn", 4)] })).toBe(
+      "Your code calls Serve, ServeConn, which this advisory names as affected:",
+    );
+  });
+
+  it("lists what was looked for when nothing names it", () => {
+    expect(reachText({ symbols: ["insert_many"], calls: [] })).toBe(
+      "Your code imports it, but none of its files names the affected functions (insert_many). A call through another package would not show here.",
+    );
   });
 });

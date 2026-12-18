@@ -371,7 +371,7 @@ With one project, the scope pill shows it and the map has a single hub in the mi
 A flat map with your projects in the middle and their packages around them. It replaced the 3D sphere: the distance from the centre now means something.
 
 - **Mapping**
-  - **Hub:** one project, a hexagon mark in a circle 80 units from the centre. Its radius grows with the square root of its package count (10–26 units), and its outer ring takes the colour of its worst open finding. Projects face out diagonally (four fill the four corners); one project sits in the middle.
+  - **Hub:** one project, a hexagon mark in a circle 80 units from the centre. Its radius grows with the square root of its package count (10–26 units), and its outer ring takes the colour of its worst open finding. Projects face out diagonally (four fill the four corners); one project sits in the middle. When "Check this computer" found global tools, **This computer** is one more hub after the projects, sized by its tool count.
   - **Dot:** one installed package, accent at 45 %, fanned out in its project's sector. Faint threads link some of them to their hub. Placement is seeded by the project id, so the map is the same every time.
   - **Rings:** core (118), direct (165), indirect (215) and deep (250) units from the centre, labelled in small caps. The farther out a dot sits, the deeper the dependency. In a wide card the whole map spreads sideways, up to 1.6 times as wide as tall, so the rings become ellipses.
   - **Spacing:** lit dots stay at least 30 units apart, and dots on about the same line keep 110 units between them for their names. A dot that would crowd another steps round its ring until it is clear.
@@ -383,12 +383,12 @@ A flat map with your projects in the middle and their packages around them. It r
 - **Interaction**
   - Drag to pan; + / − to zoom (0.7–2×); the third button resets the view and is disabled while nothing has moved.
   - Hovering or focusing a lit dot grows it and shows where it is used: its lines turn solid, glow and flow, the projects that use it get a ring in its colour, and everything else fades to 18 %. A tooltip opens on the side away from the projects (below the dot near an edge): severity, package and version, projects, path and fix. Clicking the dot, or pressing Enter or Space, opens its detail sheet.
-  - Clicking a hub sets the scope to that project. The other projects, their dots and their links drop to 25 % opacity.
+  - Clicking a hub sets the scope to that project. The other projects, their dots and their links drop to 25 % opacity. The This computer hub is not a project: it cannot be chosen, and it and its dots stay lit in every scope, since its tools touch every project.
   - All clear: no lit dots and no links. A single pill reads "Nothing needs action".
   - Keyboard: Tab moves through the lit dots in order of urgency, then the hubs, then the callouts and zoom buttons.
   - With Reduce Motion on, nothing turns, flows or pulses.
 - **Rendering.** SVG. The map has no height of its own: it fills the card, which takes its height from the overview's row (the left and right columns). Stacked on a narrow window, the card is at least 520 px tall. The view box is 520 units tall and as wide as the card's shape asks (520–1400 units), so the map never letterboxes; the centre sits in the middle, or left of the callout cards when they show. Up to about 420 package dots. Callouts (200–260 px wide), the tooltip and the zoom buttons are HTML on top.
-- **Accessibility.** The map is a group named with a summary ("2,850 installed packages in 4 projects; 9 vulnerable packages"). Lit dots and hubs are buttons with full names ("next 14.1.0, critical, acme-web and docs-site"). Every lit dot is also in the Act now table and on the Board.
+- **Accessibility.** The map is a group named with a summary ("2,850 installed packages in 4 projects; 9 vulnerable packages"). Lit dots and project hubs are buttons with full names ("next 14.1.0, critical, acme-web and docs-site"); the This computer hub is an image with the same kind of name. Every lit dot is also in the Act now table and on the Board.
 
 ### 16.6 Board (v2)
 

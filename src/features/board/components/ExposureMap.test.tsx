@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { PackageRow } from "@/shared/api";
 import { makeFolder, makePackage, makeSnapshot } from "@/test/fixtures";
 import { renderWithBoard } from "@/test/render";
+import { MACHINE_ID } from "@/shared/lib/folders";
 import { ExposureMap } from "./ExposureMap";
 import type { MapFilter } from "../model/exposureMap";
 
@@ -84,6 +85,22 @@ describe("ExposureMap", () => {
     expect(screen.getByRole("button", { name: "panel: 40 packages, no findings" })).toHaveAttribute("aria-pressed", "false");
     await user.click(screen.getByRole("button", { name: /^panel/ }));
     expect(onScope).toHaveBeenCalledWith(panel.id);
+  });
+
+  it("draws this computer as a hub that stays lit and is not a project to choose", () => {
+    const tool = makePackage({ folderId: MACHINE_ID, key: `${MACHINE_ID}|npm|tool`, name: "tool", tier: "act", severity: "high" });
+    renderWithBoard(<ExposureMap scope={shop.id} busy={false} callouts={[]} filter="vulnerable" newKeys={new Set()} onOpen={vi.fn()} onScope={vi.fn()} />, {
+      snapshot: makeSnapshot({
+        folders: [shop, panel],
+        packages: [exploited, tool],
+        machine: { scanned: 1, tools: 12, extensions: 0, mcpServers: 0, credentials: 0 },
+      }),
+    });
+    expect(screen.getByRole("group", { name: /in 2 projects and this computer; 2 vulnerable packages/ })).toBeInTheDocument();
+    const hub = screen.getByRole("img", { name: "This computer: 12 tools, 1 high" });
+    expect(hub).not.toHaveAttribute("data-dim");
+    expect(screen.queryByRole("button", { name: /^This computer/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "tool 4.17.15, high, This computer" })).not.toHaveAttribute("data-dim");
   });
 
   it("zooms, pans by dragging, and resets the view", async () => {

@@ -3,7 +3,8 @@
  * packages fan out around them as dots, and each open finding is a lit dot linked to its project. The farther out a
  * dot sits, the deeper the dependency. Coordinates are in a fixed 760 × 520 view box.
  */
-import type { Folder, PackageRow, Severity } from "@/shared/api";
+import type { Folder, MachineSummary, PackageRow, Severity } from "@/shared/api";
+import { MACHINE_ID } from "@/shared/lib/folders";
 
 /** The map's view box: its height is fixed, and its width follows the shape of the card (760 until measured). */
 export const MAP_SIZE = { width: 760, height: 520 } as const;
@@ -51,6 +52,14 @@ export interface MapFinding extends Point {
   severity: Severity;
   /** Pulses: at least one of its findings needs action now. */
   act: boolean;
+}
+
+/** What the map needs of a project, or of this computer drawn as one. */
+export type MapProject = Pick<Folder, "id" | "name" | "packageCount">;
+
+/** The projects, plus this computer when its check found globally installed tools. */
+export function mapProjects(folders: Folder[], machine: MachineSummary, checked: boolean): MapProject[] {
+  return checked && machine.scanned > 0 && machine.tools > 0 ? [...folders, { id: MACHINE_ID, name: "This computer", packageCount: machine.tools }] : folders;
 }
 
 export interface ExposureMap {
@@ -139,7 +148,7 @@ export interface MapOptions {
  * for each open finding. A package vulnerable in several projects is one dot between them, linked to each.
  */
 export function buildMap(
-  folders: Folder[],
+  folders: MapProject[],
   packages: PackageRow[],
   { width = MAP_SIZE.width, free = width, maxDots = 420, lit = () => true }: MapOptions = {},
 ): ExposureMap {
