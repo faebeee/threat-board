@@ -202,3 +202,13 @@
 .btn.primary.breathe { animation: breathe 3.2s ease-in-out infinite; }
 .btn.primary.breathe:active { animation: none; }
 @keyframes breathe { 50% { box-shadow: 0 0 0 1px rgba(69, 230, 210, 0.5), 0 0 26px var(--accent-glow); } }
+
+/* Exposure history */
+.history-form { display: grid; grid-template-columns: 2fr 1fr 2fr 1fr 1fr auto; gap: 12px; align-items: end; }
+.history-coverage { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
+@media (max-width: 960px) {
+  .history-form { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}
+
+/* Project settings */
+.export-menu { position: relative; }

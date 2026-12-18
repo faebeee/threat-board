@@ -27,8 +27,8 @@ pub struct State {
     pub advisories: Vec<Advisory>,
     pub sources: Vec<Source>,
     pub news: Vec<NewsItem>,
-    /// `folder|ecosystem|name|advisory` -> reason
-    pub dismissed: BTreeMap<String, String>,
+    /// `folder|ecosystem|name|advisory` or `folder|risk|id` -> the decision to set it aside
+    pub dismissed: BTreeMap<String, Dismissal>,
     /// Urgent findings the user has already been notified about.
     pub notified: BTreeSet<String>,
     pub settings: Settings,
@@ -49,6 +49,184 @@ pub struct State {
     pub seen: Option<Seen>,
     pub fixes: Vec<FixRun>,
     pub summary: Option<Summary>,
+    /// Tools, editor extensions, MCP servers and stored credentials of this computer.
+    pub machine: Machine,
+    /// Folder id -> versions its lockfiles held over the git history.
+    pub history: HashMap<String, History>,
+}
+
+/// Id that findings about this computer, rather than a project, carry as their folder.
+pub const MACHINE: &str = "this-computer";
+
+impl State {
+    /// This computer as a folder, so its tools are ranked like a project's packages.
+    pub fn machine_folder(&self) -> Option<Folder> {
+        (self.settings.machine && self.machine.scanned > 0).then(|| Folder {
+            id: MACHINE.into(),
+            name: "This computer".into(),
+            last_scan: self.machine.scanned,
+            scan: Scan { packages: self.machine.packages.clone(), ..Default::default() },
+            baselined: self.machine.baselined,
+            ..Default::default()
+        })
+    }
+}
+
+/// Why a finding was set aside, and what would bring it back.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(from = "DismissalWire")]
+pub struct Dismissal {
+    /// not_reachable | mitigated | wrong_match | accepted | planned | other
+    pub status: String,
+    /// The words the user chose.
+    pub reason: String,
+    pub at: i64,
+    /// When to look at it again; 0 for never.
+    pub review: i64,
+    /// What was true when it was dismissed. None for dismissals saved before this was recorded.
+    pub basis: Option<Basis>,
+}
+
+/// The facts a dismissal relied on. When one of them gets worse the finding opens again.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Basis {
+    pub imported: bool,
+    pub kev: bool,
+    pub epss: Option<f32>,
+}
+
+/// Older versions saved only the reason.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum DismissalWire {
+    Full {
+        #[serde(default)]
+        status: String,
+        #[serde(default)]
+        reason: String,
+        #[serde(default)]
+        at: i64,
+        #[serde(default)]
+        review: i64,
+        #[serde(default)]
+        basis: Option<Basis>,
+    },
+    Reason(String),
+}
+
+impl From<DismissalWire> for Dismissal {
+    fn from(w: DismissalWire) -> Self {
+        match w {
+            DismissalWire::Full { status, reason, at, review, basis } => Self { status, reason, at, review, basis },
+            DismissalWire::Reason(reason) => Self { status: status_of(&reason).into(), reason, ..Default::default() },
+        }
+    }
+}
+
+/// The status behind the reasons earlier versions offered.
+fn status_of(reason: &str) -> &'static str {
+    match reason {
+        "Our code doesn't reach it" => "not_reachable",
+        "Already mitigated" => "mitigated",
+        "Wrong match" | "Not a real secret" => "wrong_match",
+        "Accepted risk" | "We trust the publisher" | "Meant to be public" | "Support bought separately" => "accepted",
+        "Upgrade is planned" => "planned",
+        _ => "other",
+    }
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Machine {
+    pub scanned: i64,
+    /// False until its tools were checked once, so the first check does not notify.
+    pub baselined: bool,
+    /// Globally installed command line tools, and MCP servers pinned to a version.
+    pub packages: Vec<Installed>,
+    pub credentials: Vec<Credential>,
+    pub extensions: Vec<Extension>,
+    pub mcp: Vec<McpServer>,
+}
+
+/// A credential stored in a plain file. Never holds the value.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Credential {
+    /// What it is, for example "npm token".
+    pub kind: String,
+    /// critical | high | moderate | low
+    pub severity: String,
+    /// `~/.npmrc`
+    pub path: String,
+    pub line: usize,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Extension {
+    /// `publisher.name`
+    pub id: String,
+    pub version: String,
+    /// VS Code, Cursor, ...
+    pub editor: String,
+    pub path: String,
+    /// When this version arrived on the computer.
+    pub installed: i64,
+}
+
+/// An MCP server an AI tool starts or connects to. The command line itself is not kept, as it can hold keys.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct McpServer {
+    pub name: String,
+    /// Config file, `~/.cursor/mcp.json` or relative to the folder.
+    pub path: String,
+    /// npx, uvx, docker, ... Empty for remote servers.
+    pub launcher: String,
+    /// What the launcher fetches: an npm or PyPI package, or an image.
+    pub package: String,
+    /// Exact version or digest, if pinned.
+    pub version: Option<String>,
+    /// Remote servers only.
+    pub url: String,
+    /// Kinds of keys written into the config, such as "GitHub token".
+    pub secrets: Vec<String>,
+}
+
+/// Which versions the lockfiles of a folder held, as far back as git remembers.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct History {
+    /// HEAD and lockfiles it was built from; when they change it is built again.
+    pub key: String,
+    pub built: i64,
+    /// Lockfile changes read.
+    pub commits: usize,
+    /// Time of the oldest change read.
+    pub since: i64,
+    /// Why there is no history, such as a folder outside git.
+    pub error: Option<String>,
+    /// `ecosystem|normal name` -> when each version was in a lockfile
+    pub spans: HashMap<String, Vec<Span>>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Span {
+    #[serde(rename = "v")]
+    pub version: String,
+    #[serde(rename = "l")]
+    pub lockfile: String,
+    /// Commit time of the change that added it.
+    #[serde(rename = "f")]
+    pub from: i64,
+    /// Commit time of the change that removed it; 0 while it is still installed.
+    #[serde(rename = "u")]
+    pub until: i64,
+    /// The lockfile said it runs a script on install.
+    #[serde(rename = "s", skip_serializing_if = "std::ops::Not::not")]
+    pub script: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -65,6 +243,8 @@ pub struct Settings {
     pub summary_model: String,
     /// Local hour from which the daily summary is written.
     pub summary_hour: u32,
+    /// Check the tools, extensions and stored credentials of this computer.
+    pub machine: bool,
 }
 
 impl Default for Settings {
@@ -77,6 +257,7 @@ impl Default for Settings {
             summary_provider: "auto".into(),
             summary_model: String::new(),
             summary_hour: 8,
+            machine: true,
         }
     }
 }
@@ -115,6 +296,8 @@ pub struct Threats {
     pub runtimes: Vec<Runtime>,
     pub secrets: Vec<Secret>,
     pub scripts: Vec<Script>,
+    /// MCP servers configured for this project.
+    pub mcp: Vec<McpServer>,
     /// Account the folder's own repository belongs to.
     pub owner: String,
 }

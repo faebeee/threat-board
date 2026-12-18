@@ -1,13 +1,24 @@
 import { useState } from "react";
-import { api, useSnapshot, type Folder } from "@/shared/api";
-import { Confirm, Icon, StatusDot, useAction } from "@/shared/ui";
-import { coverageGaps, describeFolder } from "@/shared/lib/folders";
+import { api, chooseSaveFile, useSnapshot, type Folder, type ReportFormat } from "@/shared/api";
+import { Confirm, Icon, Menu, StatusDot, useAction, useToast } from "@/shared/ui";
+import { coverageGaps, describeFolder, describeHistory } from "@/shared/lib/folders";
 import { PRIVACY_NOTE } from "@/shared/lib/privacy";
 
-/** The monitored folders, with a way to show, remove and add them. */
+const SUFFIX: Record<ReportFormat, string> = { cyclonedx: "cdx.json", openvex: "vex.json" };
+
+/** The monitored folders, with a way to show, export, remove and add them. */
 export function ProjectsSettings({ onAdd }: { onAdd: () => void }) {
-  const { folders } = useSnapshot();
+  const { folders, histories } = useSnapshot();
   const run = useAction();
+  const toast = useToast();
+  const exportReport = (f: Folder, format: ReportFormat) =>
+    run(
+      chooseSaveFile(`${f.name}.${SUFFIX[format]}`).then(async (path) => {
+        if (!path) return;
+        await api.exportReport(f.id, format, path);
+        toast(`Saved ${path.split(/[\\/]/).pop() ?? path}`);
+      }),
+    );
   const [removing, setRemoving] = useState<Folder | null>(null);
   return (
     <>
@@ -25,10 +36,20 @@ export function ProjectsSettings({ onAdd }: { onAdd: () => void }) {
                 {f.path}
               </span>
               <span className="hint">{describeFolder(f)}</span>
+              <span className="hint">{describeHistory(histories.find((h) => h.folderId === f.id))}</span>
             </span>
             <button className="btn small" onClick={() => run(api.reveal(f.id, ""))}>
               Show
             </button>
+            <Menu className="export-menu">
+              <Menu.Trigger className="btn small" aria-label={`Export ${f.name}`}>
+                Export
+              </Menu.Trigger>
+              <Menu.List>
+                <Menu.Item onSelect={() => exportReport(f, "cyclonedx")}>SBOM with vulnerabilities (CycloneDX)…</Menu.Item>
+                <Menu.Item onSelect={() => exportReport(f, "openvex")}>Decisions on findings (OpenVEX)…</Menu.Item>
+              </Menu.List>
+            </Menu>
             <button className="btn small danger" onClick={() => setRemoving(f)} aria-label={`Remove ${f.name}`}>
               Remove
             </button>

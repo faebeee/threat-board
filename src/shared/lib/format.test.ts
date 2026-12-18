@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NOW } from "@/test/fixtures";
-import { ago, errorText, plural, short, toSeconds, truncate } from "./format";
+import { ago, day, errorText, plural, short, toSeconds, truncate } from "./format";
 
 describe("format", () => {
   beforeEach(() => vi.useFakeTimers({ now: NOW * 1000, toFake: ["Date"] }));
@@ -19,6 +19,11 @@ describe("format", () => {
 
   it("shows a date for anything older than about six weeks", () => {
     expect(ago(NOW - 90 * 86400)).toBe("Sep 19, 2026");
+  });
+
+  it("writes a day without the time", () => {
+    expect(day(NOW)).toBe("Dec 18, 2026");
+    expect(day(0)).toBe("");
   });
 
   it("accepts ISO dates", () => {

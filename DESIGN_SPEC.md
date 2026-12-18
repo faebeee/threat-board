@@ -344,7 +344,7 @@ Severity colours keep their meaning and lightness order: critical `#FF6161` (tex
 
 ### 16.3 Shell
 
-- **Icon rail** (72 px, left): logo, **Overview**, **Board**, **What changed** (opens the changes sheet), and Settings at the bottom. The active item gets the accent wash and a soft glow. Each item has an `aria-label` and a tooltip. On macOS the rail starts below the traffic lights, and the top bar is the drag region.
+- **Icon rail** (72 px, left): logo, **Overview**, **Board**, **Exposure history** (a search form over the lockfile history, with a results table and how far back each project goes), **What changed** (opens the changes sheet), and Settings at the bottom. The active item gets the accent wash and a soft glow. Each item has an `aria-label` and a tooltip. On macOS the rail starts below the traffic lights, and the top bar is the drag region.
 - **Top bar**: the view title (Space Grotesk 26/500) with a one-line context under it ("4 projects · 2,850 installed packages · checked 2 min ago"). Then the **project scope** as a segmented pill group (All projects + one pill per project; it replaces the v1 project menu, and with more than 5 projects the overflow goes into a "More" menu). Then LIVE and **Check now**.
 - The rail and top bar are the same on every view.
 

@@ -1,22 +1,38 @@
 import type { Place, Risk, RiskKind } from "@/shared/api";
+import type { TriageReason } from "@/shared/lib/triage";
 
-export const RISK_KINDS: { id: RiskKind; label: string }[] = [
-  { id: "secret", label: "Secrets" },
-  { id: "action", label: "Workflows" },
-  { id: "release", label: "New releases" },
-  { id: "eol", label: "End of life" },
-  { id: "script", label: "Install scripts" },
+/** Kinds of risk in tab order. `always` ones are shown even when empty, as every project is checked for them. */
+export const RISK_KINDS: { id: RiskKind; label: string; always?: boolean }[] = [
+  { id: "secret", label: "Secrets", always: true },
+  { id: "action", label: "Workflows", always: true },
+  { id: "release", label: "New releases", always: true },
+  { id: "eol", label: "End of life", always: true },
+  { id: "script", label: "Install scripts", always: true },
+  { id: "exposure", label: "Past exposure" },
+  { id: "credential", label: "Credentials" },
+  { id: "mcp", label: "MCP servers" },
+  { id: "extension", label: "Extensions" },
 ];
+
+/** The kinds to offer as tabs: the usual ones, and the others only when there is something of that kind. */
+export const visibleKinds = (risks: Risk[]) => RISK_KINDS.filter((k) => k.always || risks.some((r) => r.kind === k.id));
 
 export const riskKindLabel = (kind: RiskKind): string => RISK_KINDS.find((k) => k.id === kind)?.label ?? kind;
 
-/** Why each kind of risk may be set aside. */
-export const RISK_DISMISS_REASONS: Record<RiskKind, string[]> = {
-  secret: ["Not a real secret", "Already revoked", "Meant to be public", "Accepted risk"],
-  action: ["We trust the publisher", "Accepted risk"],
-  release: ["Reviewed", "Accepted risk"],
-  eol: ["Support bought separately", "Upgrade is planned", "Accepted risk"],
-  script: ["Reviewed", "Accepted risk"],
+const reason = (label: string, status: TriageReason["status"], reviewDays: number): TriageReason => ({ label, status, reviewDays });
+const ACCEPTED = reason("Accepted risk", "accepted", 90);
+
+/** Why each kind of risk may be set aside, and when to look again by default. */
+export const RISK_DISMISS_REASONS: Record<RiskKind, TriageReason[]> = {
+  secret: [reason("Not a real secret", "wrong_match", 0), reason("Already revoked", "mitigated", 0), reason("Meant to be public", "accepted", 0), ACCEPTED],
+  action: [reason("We trust the publisher", "accepted", 180), ACCEPTED],
+  release: [reason("Reviewed", "other", 0), ACCEPTED],
+  eol: [reason("Support bought separately", "mitigated", 365), reason("Upgrade is planned", "planned", 90), ACCEPTED],
+  script: [reason("Reviewed", "other", 0), ACCEPTED],
+  exposure: [reason("Checked: it never ran", "mitigated", 0), reason("Credentials replaced", "mitigated", 0), reason("Wrong match", "wrong_match", 0)],
+  credential: [reason("Needed on this computer", "accepted", 90), reason("Not a real credential", "wrong_match", 0), ACCEPTED],
+  mcp: [reason("We trust the publisher", "accepted", 90), reason("Not in use", "other", 0), ACCEPTED],
+  extension: [reason("Reviewed", "other", 0), reason("We trust the publisher", "accepted", 0)],
 };
 
 export const isOpenRisk = (r: Risk): boolean => !r.dismissed;

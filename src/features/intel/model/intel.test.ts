@@ -33,6 +33,13 @@ describe("buildIntel", () => {
     expect(item).toMatchObject({ band: "fyi", relevant: true, tag: "installed · not affected" });
   });
 
+  it("puts a malicious version that was installed earlier first", () => {
+    const advisory = makeAdvisory({ kind: "malware", status: "past", packages: ["evil"] });
+    const [item] = buildIntel(makeSnapshot({ advisories: [advisory] }), null);
+    expect(item).toMatchObject({ band: "act", relevant: true, tag: "was installed earlier" });
+    expect(item.note).toBe("A malicious version of evil was in a lockfile of shop earlier. See Past exposure under Other risks.");
+  });
+
   it("judges a project on its own", () => {
     const other = makeFolder({ id: "/work/other", name: "other" });
     const snapshot = makeSnapshot({ folders: [shop, other], advisories: [makeAdvisory()], packages: [lodash] });

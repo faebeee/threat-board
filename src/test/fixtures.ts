@@ -32,6 +32,9 @@ export const makeFinding = (o: Partial<Finding> = {}): Finding => ({
   published: "2021-02-15T00:00:00Z",
   tier: "used",
   dismissed: null,
+  status: null,
+  review: null,
+  reopened: null,
   ...o,
 });
 
@@ -75,6 +78,8 @@ export const makeRisk = (o: Partial<Risk> = {}): Risk => ({
   places: [{ path: ".env", line: 1 }],
   url: "",
   dismissed: null,
+  review: null,
+  reopened: null,
   fixable: false,
   ...o,
 });
@@ -138,6 +143,7 @@ export const makeSettings = (o: Partial<Settings> = {}): Settings => ({
   summaryProvider: "auto",
   summaryModel: "",
   summaryHour: 8,
+  machine: true,
   ...o,
 });
 
@@ -171,6 +177,8 @@ export const makeSnapshot = (o: Partial<Snapshot> = {}): Snapshot => ({
   changes: makeChanges(),
   fixes: [],
   summary: null,
+  machine: { scanned: 0, tools: 0, extensions: 0, mcpServers: 0, credentials: 0 },
+  histories: [],
   hasTrivy: false,
   writingSummary: false,
   summaryError: null,

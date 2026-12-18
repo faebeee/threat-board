@@ -29,6 +29,10 @@ export function short(when: number | string): string {
   return `${Math.round(d / 86400)}d`;
 }
 
+/** "Dec 16, 2026", for dates where the time of day doesn't matter. Empty for 0. */
+export const day = (seconds: number): string =>
+  seconds ? new Date(seconds * 1000).toLocaleDateString("en", { year: "numeric", month: "short", day: "numeric" }) : "";
+
 /** "Dec 16, 2026, 8:04 PM" */
 export const dateTime = (seconds: number): string => new Date(seconds * 1000).toLocaleString("en", { dateStyle: "medium", timeStyle: "short" });
 

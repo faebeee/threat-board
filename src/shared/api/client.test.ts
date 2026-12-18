@@ -20,7 +20,10 @@ async function callAll() {
   await api.refresh();
   await api.addFolder("/work/shop");
   await api.removeFolder("f");
-  await api.setDismissed("row", ["A"], "Accepted risk");
+  await api.dismiss("row", ["A"], { reason: "Accepted risk", status: "accepted", reviewDays: 90 });
+  await api.restore("row", ["A"]);
+  await api.exposure({ name: "lodash", ecosystem: "", versions: "", from: null, to: null });
+  await api.exportReport("f", "openvex", "/tmp/x.json");
   await api.addSource("example.com");
   await api.removeSource("s");
   await api.toggleSource("s", false);
@@ -45,9 +48,11 @@ describe("api", () => {
   });
 
   it("passes arguments with the names the Rust handlers expect", async () => {
-    await api.setDismissed("row", ["A"], null);
+    await api.restore("row", ["A"]);
+    await api.exportReport("f", "cyclonedx", "/tmp/x.json");
     await api.startFix("row", false);
-    expect(invokeMock).toHaveBeenCalledWith("set_dismissed", { rowKey: "row", advisories: ["A"], reason: null });
+    expect(invokeMock).toHaveBeenCalledWith("set_dismissed", { rowKey: "row", advisories: ["A"], decision: { reason: null } });
+    expect(invokeMock).toHaveBeenCalledWith("export_report", { folderId: "f", format: "cyclonedx", path: "/tmp/x.json" });
     expect(invokeMock).toHaveBeenCalledWith("start_fix", { target: "row", tests: false });
   });
 });

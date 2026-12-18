@@ -1,10 +1,11 @@
 import type { Finding } from "@/shared/api";
+import { day } from "@/shared/lib/format";
 import { DismissSelect, ExternalLink } from "@/shared/ui";
 import { advisoryFacts, DISMISS_REASONS } from "../model/packages";
 
 export interface AdvisoryItemProps {
   advisory: Finding;
-  onDismiss: (reason: string) => void;
+  onDismiss: (reason: string, reviewDays: number) => void;
   onRestore: () => void;
 }
 
@@ -25,9 +26,10 @@ export function AdvisoryItem({ advisory: a, onDismiss, onRestore }: AdvisoryItem
         </span>
       )}
       <span className="meta">{advisoryFacts(a)}</span>
+      {a.reopened && <span className="reopened">Dismissed before, open again: {a.reopened}.</span>}
       {a.dismissed ? (
         <span className="meta">
-          {a.dismissed}.{" "}
+          {a.dismissed}.{a.review ? ` Look again by ${day(a.review)}.` : ""}{" "}
           <button className="link-btn" onClick={onRestore}>
             Restore
           </button>

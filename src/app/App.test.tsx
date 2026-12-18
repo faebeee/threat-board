@@ -77,7 +77,7 @@ describe("App", () => {
     await user.keyboard("{Escape}");
   });
 
-  it("opens on the overview and switches screens from the rail or with ⌘1 / ⌘2", async () => {
+  it("opens on the overview and switches screens from the rail or with ⌘1 / ⌘2 / ⌘3", async () => {
     const mod = navigator.userAgent.includes("Mac") ? "Meta" : "Control";
     const { user } = await start(makeSnapshot({ folders: [shop], packages: [makePackage({ tier: "act" })] }));
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Situation");
@@ -88,6 +88,9 @@ describe("App", () => {
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Situation");
     await user.keyboard(`{${mod}>}2{/${mod}}`);
     expect(screen.getByRole("button", { name: "Board" })).toHaveAttribute("aria-current", "page");
+    await user.keyboard(`{${mod}>}3{/${mod}}`);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Exposure history");
+    expect(screen.getByRole("button", { name: "Search history" })).toBeInTheDocument();
   });
 
   it("closes the project menu with Esc or a click outside", async () => {

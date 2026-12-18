@@ -1,12 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { makeRisk } from "@/test/fixtures";
-import { describePlaces, filterRisks, openRisks, riskDismissKey } from "./risks";
+import { describePlaces, filterRisks, openRisks, riskDismissKey, visibleKinds } from "./risks";
 
 describe("risks", () => {
   const secret = makeRisk({ key: "s", kind: "secret", title: "Stripe key", places: [{ path: ".env", line: 1 }] });
   const script = makeRisk({ key: "n", kind: "script", severity: "note", title: "esbuild runs a script" });
   const gone = makeRisk({ key: "d", kind: "action", title: "Unpinned action", dismissed: "Accepted risk" });
   const all = [secret, script, gone];
+
+  it("offers tabs for unusual kinds only when there is something of that kind", () => {
+    expect(visibleKinds(all).map((k) => k.id)).toEqual(["secret", "action", "release", "eol", "script"]);
+    const mcp = makeRisk({ kind: "mcp", dismissed: "Accepted risk" });
+    expect(visibleKinds([mcp]).map((k) => k.id)).toContain("mcp");
+  });
 
   it("counts open risks without install scripts", () => {
     expect(openRisks(all)).toEqual([secret]);

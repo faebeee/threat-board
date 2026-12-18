@@ -1,7 +1,7 @@
 //! Owns the state: scanning, checking, background refresh, file watching and persistence.
 use crate::board::{self, Tier};
 use crate::model::*;
-use crate::{changes, feeds, fix, group, images, intel, lockfiles, releases, scan, summary, threats};
+use crate::{changes, feeds, fix, group, history, images, intel, lockfiles, machine, releases, scan, summary, threats};
 use notify::{RecursiveMode, Watcher};
 use reqwest::Client;
 use serde::Serialize;
@@ -135,9 +135,10 @@ impl Engine {
     pub async fn refresh(&self, manual: bool) {
         let _job = self.job.lock().await;
         let ids: Vec<String> = self.lock().folders.iter().map(|f| f.id.clone()).collect();
-        for id in ids {
-            self.scan(&id).await;
+        for id in &ids {
+            self.scan(id).await;
         }
+        self.scan_machine().await;
         let mut errors = vec![];
 
         self.progress("Loading new advisories");
@@ -177,6 +178,11 @@ impl Engine {
         self.notify();
         self.progress("");
         self.commit();
+        if self.histories(&ids).await {
+            self.notify();
+            self.commit();
+        }
+        self.progress("");
     }
 
     /// Rescans one folder after it was added or one of its lockfiles changed.
@@ -189,6 +195,47 @@ impl Engine {
         self.notify();
         self.progress("");
         self.commit();
+        if self.histories(&[id.to_string()]).await {
+            self.notify();
+            self.commit();
+        }
+        self.progress("");
+    }
+
+    /// Reads the lockfile history of folders whose HEAD or lockfiles changed. True if any changed.
+    async fn histories(&self, ids: &[String]) -> bool {
+        let mut changed = false;
+        for id in ids {
+            let found = {
+                let s = self.lock();
+                s.folders.iter().find(|f| &f.id == id).map(|f| (f.name.clone(), f.path.clone(), f.scan.lockfiles.clone(), s.history.get(id).cloned()))
+            };
+            let Some((name, path, locks, previous)) = found else { continue };
+            if locks.is_empty() {
+                continue;
+            }
+            self.progress(&format!("Reading the lockfile history of {name}"));
+            let built = tauri::async_runtime::spawn_blocking(move || history::refresh(Path::new(&path), &locks, previous.as_ref())).await.ok().flatten();
+            if let Some(h) = built {
+                self.lock().history.insert(id.clone(), h);
+                changed = true;
+            }
+        }
+        changed
+    }
+
+    /// Checks the tools, extensions and stored credentials of this computer.
+    async fn scan_machine(&self) {
+        if !self.lock().settings.machine {
+            return;
+        }
+        let Some(home) = machine::home() else { return };
+        self.progress("Checking this computer");
+        if let Ok(found) = tauri::async_runtime::spawn_blocking(move || machine::scan(&home)).await {
+            let mut s = self.lock();
+            let baselined = s.machine.baselined;
+            s.machine = Machine { baselined, ..found };
+        }
     }
 
     async fn scan(&self, id: &str) {
@@ -218,9 +265,11 @@ impl Engine {
     async fn check(&self, errors: &mut Vec<String>) {
         let packages: Vec<(String, String, String)> = {
             let s = self.lock();
+            let machine = s.machine_folder();
             let unique: HashSet<_> = s
                 .folders
                 .iter()
+                .chain(machine.as_ref())
                 .flat_map(|f| &f.scan.packages)
                 .map(|p| (p.ecosystem.clone(), p.name.clone(), p.version.clone()))
                 .collect();
@@ -433,7 +482,10 @@ impl Engine {
         urgent.extend(serious.map(|r| (r.key.clone(), r.folder_id.clone(), r.title.clone())));
         // After an update the app may know risks it did not look for before. They are not new.
         let upgraded = s.seen.is_none();
-        let quiet: HashSet<String> = s.folders.iter().filter(|f| !f.baselined).map(|f| f.id.clone()).collect();
+        let mut quiet: HashSet<String> = s.folders.iter().filter(|f| !f.baselined).map(|f| f.id.clone()).collect();
+        if !s.machine.baselined {
+            quiet.insert(MACHINE.into());
+        }
         let fresh: Vec<&(String, String, String)> =
             urgent.iter().filter(|(key, folder, _)| !s.notified.contains(key) && !quiet.contains(folder)).collect();
         if s.settings.notifications && !fresh.is_empty() && !upgraded {
@@ -453,10 +505,16 @@ impl Engine {
             })
             .map(|f| f.id.clone())
             .collect();
-        let fresh: Vec<String> =
+        let mut fresh: Vec<String> =
             s.folders.iter().filter(|f| checked.contains(&f.id) && (upgraded || !f.baselined)).map(|f| f.id.clone()).collect();
         for f in s.folders.iter_mut().filter(|f| checked.contains(&f.id)) {
             f.baselined = true;
+        }
+        let machine_checked = s.machine.scanned > 0
+            && s.machine.packages.iter().all(|p| s.matches.contains_key(&pkg_key(&p.ecosystem, &p.name, &p.version)));
+        if machine_checked && (upgraded || !s.machine.baselined) {
+            s.machine.baselined = true;
+            fresh.push(MACHINE.into());
         }
         changes::baseline(&mut s, &fresh, &changes::items(&rows, &risks));
     }

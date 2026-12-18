@@ -1,22 +1,26 @@
 mod board;
 mod changes;
 mod engine;
+mod export;
 mod feeds;
 mod fix;
 mod group;
+mod history;
 mod images;
 mod intel;
 mod lockfiles;
+mod machine;
 mod model;
 mod releases;
 mod scan;
 mod summary;
 mod threats;
 mod tools;
+mod triage;
 mod version;
 
 use engine::Engine;
-use model::{Folder, Settings};
+use model::{Basis, Folder, MACHINE, Settings};
 use std::path::Path;
 use std::sync::Arc;
 use tauri::{Manager, State};
@@ -66,6 +70,7 @@ async fn remove_folder(engine: Eng<'_>, id: String) -> Result<(), String> {
         s.folders.retain(|f| f.id != id);
         let prefix = format!("{id}|");
         s.dismissed.retain(|k, _| !k.starts_with(&prefix));
+        s.history.remove(&id);
         s.fixes.retain(|f| f.folder_id != id);
         if let Some(seen) = &mut s.seen {
             seen.items.retain(|_, i| i.folder_id != id);
@@ -76,20 +81,57 @@ async fn remove_folder(engine: Eng<'_>, id: String) -> Result<(), String> {
     Ok(())
 }
 
-/// Dismisses advisories for one package in one folder; no reason restores them.
+/// How a finding is set aside. No reason restores it.
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Decision {
+    reason: Option<String>,
+    /// not_reachable | mitigated | wrong_match | accepted | planned | other
+    #[serde(default)]
+    status: String,
+    /// 0 for no review date.
+    #[serde(default)]
+    review_days: i64,
+}
+
+/// Dismisses advisories of one package row, or one risk with `row_key` `<folder>|risk`. The facts of
+/// the day are recorded, so that the finding opens again when they get worse.
 #[tauri::command(async)]
-fn set_dismissed(engine: Eng, row_key: String, advisories: Vec<String>, reason: Option<String>) {
+fn set_dismissed(engine: Eng, row_key: String, advisories: Vec<String>, decision: Decision) {
     {
         let mut s = engine.lock();
+        let rows = if decision.reason.is_some() && !row_key.ends_with("|risk") { board::packages(&s) } else { vec![] };
+        let row = rows.iter().find(|r| r.key == row_key);
         for advisory in advisories {
             let key = format!("{row_key}|{advisory}");
-            match &reason {
-                Some(r) => s.dismissed.insert(key, r.clone()),
-                None => s.dismissed.remove(&key),
+            let Some(reason) = &decision.reason else {
+                s.dismissed.remove(&key);
+                continue;
             };
+            let basis = row.and_then(|r| {
+                let f = r.advisories.iter().find(|a| a.id == advisory)?;
+                Some(Basis { imported: r.imports.iter().any(|i| !i.test), kev: f.kev.is_some(), epss: f.epss })
+            });
+            let d = triage::dismissal(&decision.status, reason, decision.review_days, model::now(), basis);
+            s.dismissed.insert(key, d);
         }
     }
     engine.commit();
+}
+
+/// Every time a version of a package was in a lockfile, as far back as the git history of each project goes.
+#[tauri::command(async)]
+fn exposure(engine: Eng, query: history::Query) -> Result<history::Answer, String> {
+    if query.name.trim().is_empty() {
+        return Err("Enter the name of a package".into());
+    }
+    Ok(history::lookup(&engine.lock(), &query))
+}
+
+/// Writes a CycloneDX SBOM or an OpenVEX file of a project to the path the user chose.
+#[tauri::command(async)]
+fn export_report(engine: Eng, folder_id: String, format: String, path: String) -> Result<(), String> {
+    export::write(&engine.lock(), &folder_id, &format, &path)
 }
 
 #[tauri::command]
@@ -167,6 +209,11 @@ fn stop_fix(engine: Eng, id: String) {
 /// Shows a file of a monitored folder in the file manager.
 #[tauri::command(async)]
 fn reveal(engine: Eng, folder_id: String, path: String) -> Result<(), String> {
+    if folder_id == MACHINE {
+        let known = machine::places(&engine.lock().machine).contains(&path);
+        let home = machine::home().filter(|_| known).ok_or("That file was not found by the check of this computer")?;
+        return tauri_plugin_opener::reveal_item_in_dir(machine::expand(&home, &path)).map_err(|e| e.to_string());
+    }
     let known = engine.lock().folders.iter().any(|f| f.id == folder_id);
     let file = Path::new(&folder_id).join(path);
     if !known || !file.starts_with(&folder_id) {
@@ -205,6 +252,8 @@ pub fn run() {
             add_folder,
             remove_folder,
             set_dismissed,
+            exposure,
+            export_report,
             add_source,
             remove_source,
             toggle_source,

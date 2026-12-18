@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { makeFinding, makePackage } from "@/test/fixtures";
+import { MACHINE_ID } from "@/shared/lib/folders";
 import { actionTitle, advisoryFacts, countTier, filterPackages, fixCommand, leadAdvisory, mustRemove, topAction, versionsOf } from "./packages";
 
 describe("mustRemove", () => {
@@ -32,6 +33,19 @@ describe("fixCommand", () => {
     ["Packagist", "composer.lock", "composer update lodash"],
   ])("%s with %s", (ecosystem, lockfile, expected) => {
     expect(cmd(ecosystem, lockfile)).toBe(expected);
+  });
+
+  it.each([
+    ["npm", "/opt/homebrew/lib/node_modules", "npm install -g lodash@1.2.3"],
+    ["crates.io", "~/.cargo/bin", "cargo install lodash --version 1.2.3"],
+    ["PyPI", "~/.local/pipx/venvs/lodash", "pipx upgrade lodash"],
+    ["PyPI", "~/.local/share/uv/tools/lodash", "uv tool upgrade lodash"],
+  ])("%s installed on this computer in %s", (ecosystem, lockfile, expected) => {
+    expect(cmd(ecosystem, lockfile, { folderId: MACHINE_ID })).toBe(expected);
+  });
+
+  it("leaves MCP servers on this computer to their config file", () => {
+    expect(cmd("npm", "~/.cursor/mcp.json", { folderId: MACHINE_ID })).toBeNull();
   });
 
   it("gives nothing to copy without a direct, clean fix", () => {

@@ -102,6 +102,19 @@ fn run(dir: &str, args: &[&str], quiet: &[&str]) -> Step {
 pub fn for_package(s: &State, row: &PackageRow) -> Plan {
     let folder = s.folders.iter().find(|f| f.id == row.folder_id);
     let mut plan = Plan { root: PathBuf::from(folder.map_or("", |f| &f.path)), folder_id: row.folder_id.clone(), ..Default::default() };
+    if row.folder_id == MACHINE {
+        let how = match row.installs.first().map(|i| i.lockfile.as_str()).unwrap_or_default() {
+            l if l.ends_with(".json") => "Change the version in the MCP configuration shown".to_string(),
+            _ if row.ecosystem == "npm" => format!("Run npm install -g {}@{}", row.name, row.fix.as_deref().unwrap_or("latest")),
+            "~/.cargo/bin" => format!("Run cargo install {}", row.name),
+            l if l.contains("/uv/") => format!("Run uv tool upgrade {}", row.name),
+            _ if row.ecosystem == "PyPI" => format!("Run pipx upgrade {}", row.name),
+            _ => "Update it with the tool that installed it".into(),
+        };
+        plan.title = row.name.clone();
+        plan.blocked = Some(format!("This is installed on your computer, not in a project. {how}"));
+        return plan;
+    }
     let Some(fix) = row.fix.clone().filter(|_| !row.malware || row.ecosystem == intel::ACTIONS) else {
         plan.title = row.name.clone();
         plan.blocked = Some(if row.malware { "Remove this package by hand" } else { "No fixed version has been published yet" }.into());

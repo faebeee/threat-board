@@ -1,4 +1,5 @@
 import { useSnapshot } from "@/shared/api";
+import { plural } from "@/shared/lib/format";
 import { SummarySettings } from "./SummarySettings";
 import { useUpdateSettings } from "../hooks/useUpdateSettings";
 
@@ -19,7 +20,7 @@ const X_INTERVALS = [
 
 /** How often to check, release-date lookups, the daily summary and notifications. */
 export function ChecksSettings() {
-  const { settings } = useSnapshot();
+  const { settings, machine } = useSnapshot();
   const set = useUpdateSettings(settings);
   return (
     <>
@@ -55,6 +56,18 @@ export function ChecksSettings() {
           Warn about packages released in the last 7 days
           <span className="hint block">
             Looks up each installed version once at npm, PyPI or crates.io. Packages from private registries in your .npmrc are left out.
+          </span>
+        </span>
+      </label>
+      <label className="check-row top">
+        <input type="checkbox" checked={settings.machine} onChange={(e) => set({ machine: e.target.checked })} />
+        <span>
+          Check this computer
+          <span className="hint block">
+            Looks for credentials kept in plain files, globally installed tools, editor extensions and MCP servers in your home folder. Tool names and versions
+            are checked at OSV like project packages. Credential values are never read into the app.
+            {machine.scanned > 0 &&
+              ` Last check: ${plural(machine.tools, "tool")}, ${plural(machine.extensions, "extension")}, ${plural(machine.mcpServers, "MCP server")}, ${plural(machine.credentials, "stored credential")}.`}
           </span>
         </span>
       </label>

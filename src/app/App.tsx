@@ -3,6 +3,7 @@ import { api, SnapshotProvider, useLiveSnapshot, useSnapshot } from "@/shared/ap
 import { ToastProvider, useAction } from "@/shared/ui";
 import type { Severity } from "@/shared/api";
 import { Board, Overview } from "@/features/board";
+import { HistoryView } from "@/features/history";
 import { FirstRun } from "@/features/onboarding";
 import { SettingsDialog, type SettingsTab } from "@/features/settings";
 import { ProblemBanner } from "./components/ProblemBanner";
@@ -13,6 +14,8 @@ import { useAddFolders } from "./hooks/useAddFolders";
 import { useFolderDrop } from "./hooks/useFolderDrop";
 import { useShortcuts } from "./hooks/useShortcuts";
 import { useTicker } from "./hooks/useTicker";
+
+const TITLES: Record<View, string> = { overview: "Situation", board: "Board", history: "Exposure history" };
 
 /** The root: providers around the window. */
 export function App() {
@@ -50,7 +53,13 @@ export function Workspace({ progress }: { /** What the backend is doing, or empt
     setBoardSeverity(severity);
     setView(next);
   };
-  useShortcuts({ r: () => run(api.refresh()), ",": () => setSettings("projects"), "1": () => show("overview"), "2": () => show("board") });
+  useShortcuts({
+    r: () => run(api.refresh()),
+    ",": () => setSettings("projects"),
+    "1": () => show("overview"),
+    "2": () => show("board"),
+    "3": () => show("history"),
+  });
 
   const choose = () => void folders.choose();
   // With one project there is nothing to choose between.
@@ -61,7 +70,7 @@ export function Workspace({ progress }: { /** What the backend is doing, or empt
       <Rail view={view} onView={(v) => show(v)} onSettings={() => setSettings("projects")} showViews={snapshot.folders.length > 0} />
       <div className="main">
         <TopBar
-          title={snapshot.folders.length === 0 ? "Welcome" : view === "overview" ? "Situation" : "Board"}
+          title={snapshot.folders.length === 0 ? "Welcome" : TITLES[view]}
           folder={folder}
           progress={progress}
           onPick={setScope}
@@ -74,6 +83,8 @@ export function Workspace({ progress }: { /** What the backend is doing, or empt
         <div className="workspace">
           {snapshot.folders.length === 0 ? (
             <FirstRun onChoose={choose} />
+          ) : view === "history" ? (
+            <HistoryView />
           ) : view === "overview" ? (
             <Overview
               key={folder?.id ?? "all"}

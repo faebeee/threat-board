@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { dragDropHandlers, openDialog, openUrl, windowMock } from "@/test/tauri";
-import { dragWindow, onFolderDrop, openExternal, pickFolders } from "./system";
+import { dragDropHandlers, openDialog, openUrl, saveDialog, windowMock } from "@/test/tauri";
+import { chooseSaveFile, dragWindow, onFolderDrop, openExternal, pickFolders } from "./system";
 
 describe("system", () => {
   it("opens links in the browser", async () => {
@@ -12,6 +12,13 @@ describe("system", () => {
     openDialog.mockResolvedValueOnce(["/a", "/b"]);
     await expect(pickFolders()).resolves.toEqual(["/a", "/b"]);
     await expect(pickFolders()).resolves.toEqual([]);
+  });
+
+  it("asks where to save a JSON file, and gives null when cancelled", async () => {
+    saveDialog.mockResolvedValueOnce("/Users/me/shop.vex.json");
+    await expect(chooseSaveFile("shop.vex.json")).resolves.toBe("/Users/me/shop.vex.json");
+    expect(saveDialog).toHaveBeenCalledWith({ defaultPath: "shop.vex.json", filters: [{ name: "JSON", extensions: ["json"] }] });
+    await expect(chooseSaveFile("x.json")).resolves.toBeNull();
   });
 
   it("reports dragging over the window and dropped folders", async () => {

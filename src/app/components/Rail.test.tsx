@@ -11,6 +11,8 @@ describe("Rail", () => {
     expect(screen.getByRole("button", { name: "Board" })).not.toHaveAttribute("aria-current");
     await userEvent.click(screen.getByRole("button", { name: "Board" }));
     expect(onView).toHaveBeenCalledWith("board");
+    await userEvent.click(screen.getByRole("button", { name: "Exposure history" }));
+    expect(onView).toHaveBeenCalledWith("history");
   });
 
   it("opens settings", async () => {

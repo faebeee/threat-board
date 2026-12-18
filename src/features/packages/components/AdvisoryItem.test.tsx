@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { makeFinding } from "@/test/fixtures";
+import { makeFinding, NOW } from "@/test/fixtures";
 import { openUrl } from "@/test/tauri";
 import { AdvisoryItem } from "./AdvisoryItem";
 
@@ -34,15 +34,21 @@ describe("AdvisoryItem", () => {
     expect(screen.getByText("Exploited in attacks, listed by CISA on 2025-01-02. Used in ransomware campaigns")).toBeInTheDocument();
   });
 
-  it("dismisses with a reason", async () => {
+  it("dismisses with a reason and the reason's review period", async () => {
     const { user, onDismiss } = setup();
-    await user.selectOptions(screen.getByRole("combobox", { name: "Dismiss CVE-2021-23337" }), "Accepted risk");
-    expect(onDismiss).toHaveBeenCalledWith("Accepted risk");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Dismiss CVE-2021-23337" }), "Fix planned");
+    await user.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(onDismiss).toHaveBeenCalledWith("Fix planned", 30);
   });
 
-  it("shows why it was dismissed and restores it", async () => {
-    const { user, onRestore } = setup(makeFinding({ dismissed: "Wrong match" }));
-    expect(screen.getByText(/Wrong match\./)).toBeInTheDocument();
+  it("says why an earlier dismissal no longer holds", () => {
+    setup(makeFinding({ reopened: "Your code imports it now" }));
+    expect(screen.getByText("Dismissed before, open again: Your code imports it now.")).toBeInTheDocument();
+  });
+
+  it("shows why it was dismissed, until when, and restores it", async () => {
+    const { user, onRestore } = setup(makeFinding({ dismissed: "Wrong match", review: NOW + 30 * 86400 }));
+    expect(screen.getByText(/Wrong match\. Look again by Jan 17, 2027\./)).toBeInTheDocument();
     expect(screen.queryByRole("combobox")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Restore" }));
     expect(onRestore).toHaveBeenCalled();

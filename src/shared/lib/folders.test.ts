@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeFolder, NOW } from "@/test/fixtures";
-import { coverageGaps, describeFolder, folderName, homeRelative, sumOf } from "./folders";
+import { coverageGaps, describeFolder, describeHistory, folderName, homeRelative, MACHINE_ID, sumOf } from "./folders";
 
 describe("folders", () => {
   beforeEach(() => vi.useFakeTimers({ now: NOW * 1000, toFake: ["Date"] }));
@@ -14,6 +14,7 @@ describe("folders", () => {
   it("finds names, gaps and totals", () => {
     expect(folderName([makeFolder()], "/work/shop")).toBe("shop");
     expect(folderName([], "gone")).toBe("");
+    expect(folderName([], MACHINE_ID)).toBe("This computer");
     expect(coverageGaps(gappy)).toBe(2);
     expect(sumOf([makeFolder(), makeFolder()], (f) => f.packageCount)).toBe(240);
     expect(homeRelative("/Users/me/work/shop")).toBe("~/work/shop");
@@ -23,5 +24,13 @@ describe("folders", () => {
     expect(describeFolder(makeFolder())).toBe("1 lockfile · 120 packages · scanned 5 minutes ago");
     expect(describeFolder(gappy)).toBe("1 lockfile · 120 packages · scanned 5 minutes ago · 2 gaps in coverage");
     expect(describeFolder(makeFolder({ error: "Folder not found" }))).toBe("Folder not found");
+  });
+
+  it("says how far back the lockfile history goes", () => {
+    const h = { folderId: "f", built: NOW, commits: 12, since: NOW - 86400, error: null };
+    expect(describeHistory(undefined)).toBe("");
+    expect(describeHistory(h)).toBe("12 lockfile changes in the git history since Dec 17, 2026");
+    expect(describeHistory({ ...h, commits: 0 })).toBe("No lockfile changes in the git history");
+    expect(describeHistory({ ...h, error: "Not in a git repository" })).toBe("Not in a git repository");
   });
 });

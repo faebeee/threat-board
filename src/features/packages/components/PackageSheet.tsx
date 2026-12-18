@@ -2,8 +2,10 @@ import { useState } from "react";
 import { api, useSnapshot, type PackageRow } from "@/shared/api";
 import { Badge, Confirm, DismissSelect, Sheet, SeverityChip, useAction, FileLinks } from "@/shared/ui";
 import { plural } from "@/shared/lib/format";
+import { folderName } from "@/shared/lib/folders";
 import { DISMISS_REASONS, lockfilesOf, mustRemove, openAdvisories, tierLabel, versionsOf, ACTIONS_ECOSYSTEM } from "../model/packages";
 import { isSerious, SEVERITY_LABEL } from "@/shared/lib/severity";
+import { decision } from "@/shared/lib/triage";
 import { FixPanel } from "@/features/fix";
 import { AdvisoryItem } from "./AdvisoryItem";
 
@@ -20,11 +22,11 @@ export function PackageSheet({ row, onClose }: PackageSheetProps) {
   const folder = folders.find((f) => f.id === row.folderId);
   const open = openAdvisories(row);
   const dismissed = row.advisories.filter((a) => a.dismissed);
-  const setDismissed = (ids: string[], reason: string | null) => run(api.setDismissed(row.key, ids, reason));
+  const dismiss = (ids: string[], reason: string, reviewDays: number) => run(api.dismiss(row.key, ids, decision(DISMISS_REASONS, reason, reviewDays)));
   const advisoryList = (list: typeof open) => (
     <ul className="advisory-list">
       {list.map((a) => (
-        <AdvisoryItem key={a.id} advisory={a} onDismiss={(reason) => setDismissed([a.id], reason)} onRestore={() => setDismissed([a.id], null)} />
+        <AdvisoryItem key={a.id} advisory={a} onDismiss={(reason, days) => dismiss([a.id], reason, days)} onRestore={() => run(api.restore(row.key, [a.id]))} />
       ))}
     </ul>
   );
@@ -48,7 +50,7 @@ export function PackageSheet({ row, onClose }: PackageSheetProps) {
       <Sheet.Header>
         {row.tier !== "dismissed" && <Badge band={row.tier === "act" ? "act" : isSerious(row.severity) ? "today" : "week"}>{tierLabel(row.tier)}</Badge>}
         <SeverityChip level={row.severity}>{row.malware ? "Malware" : SEVERITY_LABEL[row.severity]}</SeverityChip>
-        <span className="sheet-meta">{folder?.name}</span>
+        <span className="sheet-meta">{folderName(folders, row.folderId)}</span>
       </Sheet.Header>
       <Sheet.Body>
         <div className="stack tight">
@@ -97,10 +99,11 @@ export function PackageSheet({ row, onClose }: PackageSheetProps) {
           <DismissSelect
             label="Dismiss all"
             reasons={DISMISS_REASONS}
-            onDismiss={(reason) =>
-              setDismissed(
+            onDismiss={(reason, days) =>
+              dismiss(
                 open.map((a) => a.id),
                 reason,
+                days,
               )
             }
           />

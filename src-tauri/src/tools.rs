@@ -57,6 +57,33 @@ pub fn command(tool: &str, args: &[impl AsRef<str>], dir: &Path) -> Result<Comma
     Ok(c)
 }
 
+/// Runs a quick local tool, such as git, to the end on the current thread, feeding `input` to it.
+pub fn run_blocking(tool: &str, args: &[&str], dir: &Path, input: Option<Vec<u8>>) -> Result<Vec<u8>, String> {
+    use std::io::Write;
+    let program = find(tool).ok_or_else(|| format!("{tool} is not installed, or not on your PATH"))?;
+    let mut child = std::process::Command::new(program)
+        .args(args)
+        .current_dir(dir)
+        .env("PATH", &*PATH)
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() })
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("{tool} could not be started: {e}"))?;
+    // Written from another thread, so a full stdout pipe cannot block both sides.
+    let writer = input.zip(child.stdin.take()).map(|(bytes, mut stdin)| std::thread::spawn(move || stdin.write_all(&bytes)));
+    let out = child.wait_with_output().map_err(|e| e.to_string())?;
+    if let Some(w) = writer {
+        let _ = w.join();
+    }
+    if !out.status.success() {
+        let err = String::from_utf8_lossy(&out.stderr);
+        return Err(err.lines().find(|l| !l.trim().is_empty()).unwrap_or("no message").trim().chars().take(300).collect());
+    }
+    Ok(out.stdout)
+}
+
 /// Runs to the end and returns what it printed to stdout.
 pub async fn output(tool: &str, args: &[impl AsRef<str>], dir: &Path, limit: Duration) -> Result<String, String> {
     let child = command(tool, args, dir)?.spawn().map_err(|e| format!("{tool} could not be started: {e}"))?;

@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { api, type PackageRow } from "@/shared/api";
 import { makeFinding, makeFolder, makePackage, makeSnapshot } from "@/test/fixtures";
@@ -7,11 +7,12 @@ import { PackageSheet } from "./PackageSheet";
 
 function setup(row: PackageRow) {
   vi.spyOn(api, "fixPlan").mockResolvedValue({ title: "Update", command: "npm install lodash@4.17.21", steps: [], tests: null, blocked: null });
-  const setDismissed = vi.spyOn(api, "setDismissed").mockResolvedValue();
+  const dismiss = vi.spyOn(api, "dismiss").mockResolvedValue();
+  const restore = vi.spyOn(api, "restore").mockResolvedValue();
   const removeFolder = vi.spyOn(api, "removeFolder").mockResolvedValue();
   const onClose = vi.fn();
   const view = renderWithBoard(<PackageSheet row={row} onClose={onClose} />, { snapshot: makeSnapshot({ packages: [row] }) });
-  return { ...view, setDismissed, removeFolder, onClose };
+  return { ...view, dismiss, restore, removeFolder, onClose };
 }
 
 const kev = { name: "lodash", description: "", added: "2025-01-02", ransomware: true };
@@ -41,13 +42,15 @@ describe("PackageSheet", () => {
   });
 
   it("dismisses one advisory, all of them, or restores one", async () => {
-    const { user, setDismissed } = setup(row);
+    const { user, dismiss, restore } = setup(row);
     await user.selectOptions(screen.getByRole("combobox", { name: "Dismiss CVE-1" }), "Accepted risk");
-    expect(setDismissed).toHaveBeenLastCalledWith(row.key, ["A"], "Accepted risk");
-    await user.selectOptions(screen.getByRole("combobox", { name: "Dismiss all" }), "Already mitigated");
-    expect(setDismissed).toHaveBeenLastCalledWith(row.key, ["A", "B"], "Already mitigated");
+    await user.click(within(screen.getByRole("group", { name: "Dismiss CVE-1" })).getByRole("button", { name: "Dismiss" }));
+    expect(dismiss).toHaveBeenLastCalledWith(row.key, ["A"], { reason: "Accepted risk", status: "accepted", reviewDays: 90 });
+    await user.selectOptions(screen.getByRole("combobox", { name: "Dismiss all" }), "Our code doesn't reach it");
+    await user.click(screen.getByRole("button", { name: "Dismiss all" }));
+    expect(dismiss).toHaveBeenLastCalledWith(row.key, ["A", "B"], { reason: "Our code doesn't reach it", status: "not_reachable", reviewDays: 90 });
     await user.click(screen.getByRole("button", { name: "Restore" }));
-    expect(setDismissed).toHaveBeenLastCalledWith(row.key, ["C"], null);
+    expect(restore).toHaveBeenLastCalledWith(row.key, ["C"]);
   });
 
   it("asks before it stops monitoring the project", async () => {
@@ -73,5 +76,11 @@ describe("PackageSheet", () => {
     expect(screen.getByText("Remove this package")).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Apply the fix" })).toBeNull();
     expect(api.fixPlan).not.toHaveBeenCalled();
+  });
+
+  it("names this computer for a globally installed tool, which no project owns", () => {
+    setup(makePackage({ key: "this-computer|npm|lodash", folderId: "this-computer" }));
+    expect(screen.getByText("This computer")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Stop monitoring/ })).toBeNull();
   });
 });

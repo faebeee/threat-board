@@ -1,8 +1,11 @@
-import type { Folder } from "@/shared/api";
-import { ago, plural } from "./format";
+import type { Folder, HistoryInfo } from "@/shared/api";
+import { ago, day, plural } from "./format";
+
+/** The folder id the backend gives findings about this computer rather than a project. */
+export const MACHINE_ID = "this-computer";
 
 /** The display name of a monitored folder, or an empty string if it is gone. */
-export const folderName = (folders: Folder[], id: string): string => folders.find((f) => f.id === id)?.name ?? "";
+export const folderName = (folders: Folder[], id: string): string => (id === MACHINE_ID ? "This computer" : (folders.find((f) => f.id === id)?.name ?? ""));
 
 /** Lockfiles that could not be read fully, plus manifests without a supported lockfile. */
 export const coverageGaps = (folder: Folder): number => folder.lockfiles.filter((l) => l.warning).length + folder.uncovered.length;
@@ -18,4 +21,12 @@ export function describeFolder(f: Folder): string {
   if (f.error) return f.error;
   const gaps = coverageGaps(f);
   return `${plural(f.lockfiles.length, "lockfile")} · ${plural(f.packageCount, "package")} · scanned ${ago(f.lastScan)}${gaps ? ` · ${plural(gaps, "gap")} in coverage` : ""}`;
+}
+
+/** How far back the lockfile history of a project goes, or why there is none. Empty before it was read. */
+export function describeHistory(h: HistoryInfo | undefined): string {
+  if (!h) return "";
+  if (h.error) return h.error;
+  if (h.commits === 0) return "No lockfile changes in the git history";
+  return `${plural(h.commits, "lockfile change")} in the git history since ${day(h.since)}`;
 }

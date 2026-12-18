@@ -20,7 +20,7 @@ pub const FRESH_DAYS: i64 = 7;
 const EOL_NOTICE_DAYS: i64 = 90;
 const MAX_FILE: u64 = 1_000_000;
 /// Hidden folders worth reading. Others hold caches and tool state.
-const HIDDEN_DIRS: &[&str] = &[".github", ".circleci", ".gitlab", ".devcontainer", ".docker", ".vscode", ".husky", ".config"];
+const HIDDEN_DIRS: &[&str] = &[".github", ".circleci", ".gitlab", ".devcontainer", ".docker", ".vscode", ".cursor", ".husky", ".config"];
 
 // ---------------------------------------------------------------- reading a folder
 
@@ -52,7 +52,9 @@ pub fn find(root: &Path, packages: &[Installed]) -> Threats {
         };
         let rel = relative(root, path);
         secrets(&text, &rel, &mut out.secrets);
-        if is_workflow(&rel) {
+        if crate::machine::is_mcp_config(&rel) {
+            out.mcp.extend(crate::machine::mcp_servers(&text, &rel));
+        } else if is_workflow(&rel) {
             workflow(&text, &rel, &mut out);
         } else if is_dockerfile(&name) {
             dockerfile(&text, &rel, &mut out.images);
@@ -73,6 +75,7 @@ pub fn find(root: &Path, packages: &[Installed]) -> Threats {
 pub fn is_watched(path: &Path) -> bool {
     let name = path.file_name().unwrap_or_default().to_string_lossy();
     is_workflow(&path.to_string_lossy())
+        || crate::machine::is_mcp_config(&path.to_string_lossy())
         || is_dockerfile(&name)
         || is_compose(&name)
         || matches!(&*name, ".nvmrc" | ".node-version" | ".python-version" | ".ruby-version" | ".tool-versions")
@@ -158,7 +161,7 @@ fn may_hold_secret(text: &str) -> bool {
 static SECRET_SET: LazyLock<RegexSet> = LazyLock::new(|| RegexSet::new(SECRETS.iter().map(|s| s.2)).unwrap());
 static SECRET_RE: LazyLock<Vec<Regex>> = LazyLock::new(|| SECRETS.iter().map(|s| Regex::new(s.2).unwrap()).collect());
 
-fn secrets(text: &str, rel: &str, out: &mut Vec<Secret>) {
+pub(crate) fn secrets(text: &str, rel: &str, out: &mut Vec<Secret>) {
     if !may_hold_secret(text) {
         return;
     }
@@ -500,7 +503,12 @@ fn flagged_in_lockfile(lock: &Path) -> HashSet<String> {
     if !matches!(lock.file_name().and_then(|n| n.to_str()), Some("package-lock.json" | "npm-shrinkwrap.json")) {
         return HashSet::new();
     }
-    let v: Value = std::fs::read(lock).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    flagged_in_text(&std::fs::read_to_string(lock).unwrap_or_default())
+}
+
+/// `name@version` of every package an npm lockfile marks as running a script on install.
+pub fn flagged_in_text(text: &str) -> HashSet<String> {
+    let v: Value = serde_json::from_str(text).unwrap_or_default();
     let packages = v["packages"].as_object().into_iter().flatten();
     packages
         .filter(|(_, p)| p["hasInstallScript"] == true)
@@ -546,7 +554,7 @@ pub struct Risk {
     pub key: String,
     pub id: String,
     pub folder_id: String,
-    /// secret | action | release | eol | script
+    /// secret | action | release | eol | script | mcp | credential | extension | exposure
     pub kind: &'static str,
     /// critical | high | moderate | low | note
     pub severity: &'static str,
@@ -555,7 +563,12 @@ pub struct Risk {
     pub advice: String,
     pub places: Vec<Place>,
     pub url: String,
+    /// The reason it was set aside, while that holds.
     pub dismissed: Option<String>,
+    /// When to look at a dismissed risk again.
+    pub review: Option<i64>,
+    /// Why an earlier dismissal no longer holds.
+    pub reopened: Option<String>,
     /// The app can make this change itself.
     pub fixable: bool,
 }
@@ -591,14 +604,25 @@ pub fn rank(severity: &str) -> u8 {
 
 pub fn risks(s: &State) -> Vec<Risk> {
     let mut out = vec![];
-    for f in &s.folders {
+    let machine = s.machine_folder();
+    let today = now();
+    for f in s.folders.iter().chain(machine.as_ref()) {
         let t = &f.scan.threats;
         let mut add = |kind: &'static str, id: String, severity: &'static str, title: String, detail: String, advice: String, places: Vec<Place>, url: String| {
             let id = format!("{kind}:{id}");
             let key = format!("{}|risk|{id}", f.id);
-            let dismissed = s.dismissed.get(&key).cloned();
-            out.push(Risk { key, id, folder_id: f.id.clone(), kind, severity, title, detail, advice, places, url, dismissed, fixable: kind == "action" });
+            let v = crate::triage::judge(s.dismissed.get(&key), today, None);
+            let (dismissed, review, reopened) = (v.dismissed, v.review, v.reopened);
+            out.push(Risk { key, id, folder_id: f.id.clone(), kind, severity, title, detail, advice, places, url, dismissed, review, reopened, fixable: kind == "action" });
         };
+
+        if f.id == MACHINE {
+            machine_risks(&s.machine, &mut add);
+        }
+        for m in &t.mcp {
+            mcp_risks(m, false, &mut add);
+        }
+        exposure_risks(s, f, &mut add);
 
         // Secrets, one entry per secret however often it appears.
         let mut secrets: BTreeMap<&str, Vec<&Secret>> = BTreeMap::new();
@@ -740,6 +764,153 @@ pub fn risks(s: &State) -> Vec<Risk> {
     out
 }
 
+type Add<'a> = dyn FnMut(&'static str, String, &'static str, String, String, String, Vec<Place>, String) + 'a;
+
+fn severity(s: &str) -> &'static str {
+    match s {
+        "critical" => "critical",
+        "high" => "high",
+        "moderate" => "moderate",
+        "low" => "low",
+        _ => "note",
+    }
+}
+
+fn ago_days(at: i64) -> String {
+    match (now() - at).max(0) / 86_400 {
+        0 => "less than a day ago".into(),
+        1 => "1 day ago".into(),
+        n => format!("{n} days ago"),
+    }
+}
+
+fn date(at: i64) -> String {
+    chrono::DateTime::from_timestamp(at, 0).map(|d| d.with_timezone(&chrono::Local).format("%-d %B %Y").to_string()).unwrap_or_default()
+}
+
+/// Credentials in plain files, editor extensions that just arrived and the MCP servers of AI tools.
+fn machine_risks(m: &Machine, add: &mut Add) {
+    for c in &m.credentials {
+        let advice = match c.kind.as_str() {
+            "npm token" => "Log in only when you publish (npm login, then npm logout), or use a granular token with an expiry date. Worms that spread through npm look for exactly this token.",
+            "PyPI token" => "Use trusted publishing from CI instead of a token on this computer, or keep the token in the system keychain with keyring.",
+            "AWS secret key" => "Use IAM Identity Center (aws sso login) or aws-vault, so that only short-lived credentials are on disk.",
+            "SSH key without a passphrase" => "Add a passphrase with ssh-keygen -p -f and the file shown, and let the SSH agent or the keychain remember it.",
+            "GitHub CLI token" => "Run gh auth login again: recent versions keep the token in the system keychain.",
+            "Git password" => "Switch to a credential helper that uses the keychain (osxkeychain, manager or libsecret) and delete this file.",
+            _ => "Move it into the tool's keychain or credential helper, or replace it with a short-lived token.",
+        };
+        add(
+            "credential",
+            format!("{}|{}", c.path, c.kind),
+            severity(&c.severity),
+            format!("{} stored in {}", c.kind, c.path),
+            "It is saved in plain text. Any program you run, including the install script of a compromised package, can read it and send it away.".into(),
+            advice.into(),
+            vec![Place { path: c.path.clone(), line: c.line }],
+            String::new(),
+        );
+    }
+    for e in m.extensions.iter().filter(|e| e.installed > now() - FRESH_DAYS * 86_400) {
+        let url = if e.editor.starts_with("VS Code") {
+            format!("https://marketplace.visualstudio.com/items?itemName={}", e.id)
+        } else {
+            format!("https://open-vsx.org/extension/{}", e.id.replacen('.', "/", 1))
+        };
+        add(
+            "extension",
+            format!("{}|{}@{}", e.editor, e.id, e.version),
+            "low",
+            format!("{} {} is new in {}", e.id, e.version, e.editor),
+            format!("It arrived {}. Extensions run with all your rights, and malicious updates are usually found within days.", ago_days(e.installed)),
+            "If you did not expect it, check the publisher and the change log. Editors can be told not to update extensions by themselves.".into(),
+            vec![Place { path: e.path.clone(), line: 0 }],
+            url,
+        );
+    }
+    for x in &m.mcp {
+        mcp_risks(x, true, add);
+    }
+}
+
+/// `machine` is false for project files, whose keys the secret scan already reports.
+fn mcp_risks(m: &McpServer, machine: bool, add: &mut Add) {
+    let place = vec![Place { path: m.path.clone(), line: 0 }];
+    let fetches = matches!(m.launcher.as_str(), "npx" | "bunx" | "pnpm dlx" | "yarn dlx" | "uvx" | "pipx run" | "docker" | "podman");
+    if fetches && !m.package.is_empty() && m.version.is_none() {
+        let image = matches!(m.launcher.as_str(), "docker" | "podman");
+        add(
+            "mcp",
+            format!("{}|{}|unpinned", m.path, m.name),
+            "moderate",
+            format!("MCP server {} is not pinned", m.name),
+            format!(
+                "It is started with {} {}, which {} every time. Whoever can publish it can change the code that runs with access to your files and keys.",
+                m.launcher,
+                m.package,
+                if image { "pulls whatever the tag points to" } else { "downloads the newest release" }
+            ),
+            if image { "Pin the image to its digest (image@sha256:…) and update it on purpose." } else { "Pin an exact version, such as name@1.2.3, and update it on purpose." }.into(),
+            place.clone(),
+            String::new(),
+        );
+    }
+    let plain_http = m.url.starts_with("http://") && !["http://localhost", "http://127.0.0.1", "http://[::1]"].iter().any(|l| m.url.starts_with(l));
+    if plain_http {
+        add(
+            "mcp",
+            format!("{}|{}|http", m.path, m.name),
+            "moderate",
+            format!("MCP server {} is reached without encryption", m.name),
+            "Its address starts with http://, so anyone on the network can read and change what your AI tool sends and receives.".into(),
+            "Use the https:// address of the server.".into(),
+            place.clone(),
+            String::new(),
+        );
+    }
+    if machine && !m.secrets.is_empty() {
+        add(
+            "mcp",
+            format!("{}|{}|keys", m.path, m.name),
+            "low",
+            format!("Keys written into the settings of MCP server {}", m.name),
+            format!("The {} is stored in plain text in {}, where every MCP server and package you run can read it.", m.secrets.join(", "), m.path),
+            "Where the client supports it, pass keys from environment variables or the system keychain instead.".into(),
+            place,
+            String::new(),
+        );
+    }
+}
+
+/// Malicious versions that the lockfiles held earlier and no longer do. Present ones are package findings.
+fn exposure_risks(s: &State, f: &Folder, add: &mut Add) {
+    let mut seen = HashSet::new();
+    for a in s.advisories.iter().filter(|a| a.kind == "malware") {
+        for p in &a.packages {
+            for span in crate::history::past(s, &f.id, &p.ecosystem, &p.name, &p.range) {
+                if !seen.insert((a.id.clone(), span.version.clone(), span.lockfile.clone())) {
+                    continue;
+                }
+                add(
+                    "exposure",
+                    format!("{}|{}@{}|{}", a.id, p.name, span.version, span.lockfile),
+                    "critical",
+                    format!("{} {} was in {} earlier", p.name, span.version, span.lockfile),
+                    format!(
+                        "GitHub reports this version as malicious. It was in the lockfile from {} to {}{}. It is gone now, but whatever installed it then may have run it.",
+                        date(span.from),
+                        date(span.until),
+                        if span.script { ", and it runs a script when it is installed" } else { "" }
+                    ),
+                    "Find the computers and CI runners that installed dependencies in that time. Treat them as compromised: replace the npm, GitHub, cloud and SSH credentials they could read.".into(),
+                    vec![Place { path: span.lockfile.clone(), line: 0 }],
+                    a.url.clone(),
+                );
+            }
+        }
+    }
+}
+
 pub fn images(s: &State) -> Vec<ImageRow> {
     let mut out = vec![];
     for f in &s.folders {
@@ -827,6 +998,50 @@ mod tests {
         let mut out = vec![];
         secrets(text, rel, &mut out);
         out
+    }
+
+    #[test]
+    fn reports_this_computer_and_past_exposures() {
+        let ext = |id: &str, age: i64| Extension { id: id.into(), version: "1.0.0".into(), editor: "Cursor".into(), path: format!("~/.cursor/extensions/{id}"), installed: now() - age };
+        let machine = Machine {
+            scanned: 1,
+            credentials: vec![Credential { kind: "npm token".into(), severity: "high".into(), path: "~/.npmrc".into(), line: 2 }],
+            extensions: vec![ext("acme.tool", 3600), ext("old.one", 30 * 86_400)],
+            mcp: vec![McpServer { name: "fs".into(), path: "~/.cursor/mcp.json".into(), launcher: "npx".into(), package: "@x/fs".into(), secrets: vec!["GitHub token".into()], ..Default::default() }],
+            ..Default::default()
+        };
+        let mut s = State { machine, ..Default::default() };
+        let remote = McpServer { name: "remote".into(), path: ".mcp.json".into(), url: "http://mcp.example.com".into(), secrets: vec!["x".into()], ..Default::default() };
+        let threats = Threats { mcp: vec![remote], ..Default::default() };
+        s.folders.push(Folder { id: "f".into(), scan: Scan { threats, ..Default::default() }, ..Default::default() });
+        let span = Span { version: "1.0.0".into(), lockfile: "package-lock.json".into(), from: 100, until: 200, script: true };
+        s.history.insert("f".into(), History { spans: [("npm|evil".to_string(), vec![span])].into(), ..Default::default() });
+        let package = AdvisoryPackage { ecosystem: "npm".into(), name: "evil".into(), range: ">= 0".into(), fixed: None };
+        s.advisories.push(Advisory { id: "GHSA-m".into(), kind: "malware".into(), url: "u".into(), packages: vec![package], ..Default::default() });
+
+        let found = risks(&s);
+        let short: Vec<_> = found.iter().map(|x| (x.folder_id.as_str(), x.kind, x.severity)).collect();
+        assert_eq!(
+            short,
+            [
+                ("f", "exposure", "critical"),
+                (MACHINE, "credential", "high"),
+                (MACHINE, "mcp", "moderate"),
+                ("f", "mcp", "moderate"),
+                (MACHINE, "extension", "low"),
+                (MACHINE, "mcp", "low"),
+            ]
+        );
+        assert!(found[0].detail.contains("runs a script when it is installed"));
+        assert_eq!(found[0].title, "evil 1.0.0 was in package-lock.json earlier");
+
+        // A dismissal ends at its review date.
+        s.dismissed.insert(found[0].key.clone(), crate::triage::dismissal("accepted", "Accepted risk", 1, now() - 2 * 86_400, None));
+        let again = risks(&s);
+        assert_eq!((again[0].dismissed.as_deref(), again[0].reopened.is_some()), (None, true));
+
+        s.settings.machine = false;
+        assert!(risks(&s).iter().all(|r| r.folder_id == "f"));
     }
 
     #[test]

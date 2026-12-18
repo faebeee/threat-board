@@ -1,7 +1,8 @@
 import { screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api";
-import { makeFolder, makeSnapshot } from "@/test/fixtures";
+import { makeFolder, makeSnapshot, NOW } from "@/test/fixtures";
+import { saveDialog } from "@/test/tauri";
 import { renderWithBoard } from "@/test/render";
 import { ProjectsSettings } from "./ProjectsSettings";
 
@@ -21,5 +22,23 @@ describe("ProjectsSettings", () => {
     expect(remove).toHaveBeenCalledWith("b");
     await user.click(screen.getByRole("button", { name: "Add project…" }));
     expect(onAdd).toHaveBeenCalled();
+  });
+
+  it("says how far back the history goes, and exports a report to the chosen file", async () => {
+    const exportReport = vi.spyOn(api, "exportReport").mockResolvedValue();
+    const histories = [{ folderId: "/work/shop", built: NOW, commits: 3, since: NOW - 86400, error: null }];
+    const { user } = renderWithBoard(<ProjectsSettings onAdd={() => {}} />, { snapshot: makeSnapshot({ histories }) });
+    expect(screen.getByText("3 lockfile changes in the git history since Dec 17, 2026")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Export shop" }));
+    await user.click(screen.getByRole("menuitem", { name: "Decisions on findings (OpenVEX)…" }));
+    expect(saveDialog).toHaveBeenCalledWith(expect.objectContaining({ defaultPath: "shop.vex.json" }));
+    expect(exportReport).not.toHaveBeenCalled();
+
+    saveDialog.mockResolvedValueOnce("/Users/me/shop.cdx.json");
+    await user.click(screen.getByRole("button", { name: "Export shop" }));
+    await user.click(screen.getByRole("menuitem", { name: "SBOM with vulnerabilities (CycloneDX)…" }));
+    expect(await screen.findByText("Saved shop.cdx.json")).toBeInTheDocument();
+    expect(exportReport).toHaveBeenCalledWith("/work/shop", "cyclonedx", "/Users/me/shop.cdx.json");
   });
 });

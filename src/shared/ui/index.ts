@@ -8,7 +8,7 @@ export { CommandBox } from "./CommandBox";
 export { Confirm } from "./Confirm";
 export { CountUp } from "./CountUp";
 export { Dialog } from "./Dialog";
-export { DismissSelect } from "./DismissSelect";
+export { DismissSelect, type DismissReason } from "./DismissSelect";
 export { EmptyState } from "./EmptyState";
 export { ExternalLink } from "./ExternalLink";
 export { FileLinks, type FileLink } from "./FileLinks";

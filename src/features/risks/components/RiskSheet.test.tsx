@@ -1,7 +1,7 @@
 import { screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api";
-import { makeRisk } from "@/test/fixtures";
+import { makeRisk, NOW } from "@/test/fixtures";
 import { renderWithBoard } from "@/test/render";
 import { RiskSheet } from "./RiskSheet";
 
@@ -17,11 +17,11 @@ const action = makeRisk({
   url: "https://docs.example",
 });
 
-const old = makeRisk({ key: "d", kind: "eol", title: "Node.js 16 no longer gets security fixes", dismissed: "Upgrade is planned" });
+const old = makeRisk({ key: "d", kind: "eol", title: "Node.js 16 no longer gets security fixes", dismissed: "Upgrade is planned", review: NOW + 86400 });
 
 describe("RiskSheet", () => {
   it("explains the risk, and dismisses it with a reason", async () => {
-    const setDismissed = vi.spyOn(api, "setDismissed").mockResolvedValue();
+    const dismiss = vi.spyOn(api, "dismiss").mockResolvedValue();
     const reveal = vi.spyOn(api, "reveal").mockResolvedValue();
     const { user } = renderWithBoard(<RiskSheet risk={secret} onClose={() => {}} />);
     expect(screen.getByText("Critical")).toBeInTheDocument();
@@ -30,7 +30,8 @@ describe("RiskSheet", () => {
     await user.click(screen.getByRole("button", { name: ".env:1" }));
     expect(reveal).toHaveBeenCalledWith(secret.folderId, ".env");
     await user.selectOptions(screen.getByRole("combobox", { name: "Dismiss" }), "Already revoked");
-    expect(setDismissed).toHaveBeenCalledWith("/work/shop|risk", ["secret:1"], "Already revoked");
+    await user.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(dismiss).toHaveBeenCalledWith("/work/shop|risk", ["secret:1"], { reason: "Already revoked", status: "mitigated", reviewDays: 0 });
   });
 
   it("offers a fix when the app can make one, and links to more", async () => {
@@ -41,10 +42,22 @@ describe("RiskSheet", () => {
   });
 
   it("restores a dismissed risk", async () => {
-    const setDismissed = vi.spyOn(api, "setDismissed").mockResolvedValue();
+    const restore = vi.spyOn(api, "restore").mockResolvedValue();
     const { user } = renderWithBoard(<RiskSheet risk={old} onClose={() => {}} />);
-    expect(screen.getByText("Dismissed: Upgrade is planned")).toBeInTheDocument();
+    expect(screen.getByText("Dismissed: Upgrade is planned. Look again by Dec 19, 2026")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Restore" }));
-    expect(setDismissed).toHaveBeenCalledWith("/work/shop|risk", [old.id], null);
+    expect(restore).toHaveBeenCalledWith("/work/shop|risk", [old.id]);
+  });
+
+  it("says why an earlier dismissal no longer holds, and names this computer", () => {
+    const risk = makeRisk({
+      kind: "credential",
+      folderId: "this-computer",
+      reopened: "The review date you set has passed",
+      places: [{ path: "~/.npmrc", line: 2 }],
+    });
+    renderWithBoard(<RiskSheet risk={risk} onClose={() => {}} />);
+    expect(screen.getByText("Dismissed before, open again: The review date you set has passed.")).toBeInTheDocument();
+    expect(screen.getByText("Credentials · This computer")).toBeInTheDocument();
   });
 });

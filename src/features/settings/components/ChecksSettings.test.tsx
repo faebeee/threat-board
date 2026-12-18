@@ -17,8 +17,17 @@ describe("ChecksSettings", () => {
     expect(save).toHaveBeenLastCalledWith({ ...settings, xIntervalMinutes: 1440 });
     await user.click(screen.getByRole("checkbox", { name: /Warn about packages released/ }));
     expect(save).toHaveBeenLastCalledWith({ ...settings, releaseDates: false });
+    await user.click(screen.getByRole("checkbox", { name: /Check this computer/ }));
+    expect(save).toHaveBeenLastCalledWith({ ...settings, machine: false });
     await user.click(screen.getByRole("checkbox", { name: "Notify me when something new needs action" }));
     expect(save).toHaveBeenLastCalledWith({ ...settings, notifications: false });
+  });
+
+  it("says what the last check of this computer found", () => {
+    vi.spyOn(api, "summaryModels").mockResolvedValue({ appleProblem: null, ollamaRunning: false, ollama: [] });
+    const machine = { scanned: 1, tools: 12, extensions: 1, mcpServers: 0, credentials: 2 };
+    renderWithBoard(<ChecksSettings />, { snapshot: makeSnapshot({ machine }) });
+    expect(screen.getByText(/Last check: 12 tools, 1 extension, 0 MCP servers, 2 stored credentials\./)).toBeInTheDocument();
   });
 
   it("reports a failed save", async () => {

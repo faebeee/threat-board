@@ -35,7 +35,9 @@ src/
                         board (counters, top action, lists), and which sheet is open
     packages/           Vulnerable packages: table, details, ranking and filters
     fix/                "Apply on a new branch" and the progress of a fix run
-    risks/              Secrets, workflows, new releases, end of life, install scripts
+    risks/              Secrets, workflows, new releases, end of life, install scripts, past exposure, and what
+                        was found on this computer: stored credentials, MCP servers, new editor extensions
+    history/            The exposure history screen: was a package ever in a lockfile, and when
     containers/         Container images and their Trivy scans
     changes/            What changed since the board was marked as seen
     intel/              Advisories and news, merged, grouped and ranked for your code
@@ -45,7 +47,7 @@ src/
   shared/
     api/                The boundary to the backend: commands, events, window access, the live snapshot
     ui/                 The design system
-    lib/                Helpers several slices use: formatting, severity, folders, links, urgency
+    lib/                Helpers several slices use: formatting, severity, folders, links, urgency, triage
   styles/               global.css (tokens and base), features.css, components.css
   test/                 Test setup, Tauri mocks, fixtures, render helpers, convention checks
 ```
@@ -165,7 +167,7 @@ A part used outside its parent throws an error that says so.
 
 Single-part components:
 
-- `DismissSelect`: dismiss a finding with a reason.
+- `DismissSelect`: dismiss a finding with a reason, then a date to look at it again. The reasons come from the slice; `decision()` in `shared/lib/triage.ts` turns the chosen one into what `api.dismiss` sends.
 - `FileLinks`: `path:line` links that show the file in Finder or Explorer.
 - `CommandBox`: a shell command with a Copy button.
 - `ExternalLink`: opens in the browser.
@@ -214,7 +216,7 @@ Tests run in Vitest with jsdom and Testing Library, next to the code they test (
 - Mock commands with `vi.spyOn(api, "startFix").mockResolvedValue("run-1")`. For the whole app, `invokeMock` in `test/tauri.ts` answers every command, and `emit("changed")` fires a backend event.
 - jsdom has no `<dialog>`, so `test/setup.ts` adds one that behaves like the browser's: it opens, focuses the first control, closes on `method="dialog"` forms and fires `close`.
 
-`app/App.test.tsx` covers the window end to end: first run, live reload, progress, switching screens, project switch, shortcuts, drag and drop, and cleaning up listeners. `features/board/components/Overview.test.tsx` and `Board.test.tsx` do the same for the two screens.
+`app/App.test.tsx` covers the window end to end: first run, live reload, progress, switching screens, project switch, shortcuts, drag and drop, and cleaning up listeners. `features/board/components/Overview.test.tsx`, `Board.test.tsx` and `features/history/components/HistoryView.test.tsx` do the same for the three screens.
 
 ## Styling
 

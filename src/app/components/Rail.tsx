@@ -1,12 +1,13 @@
 import { isMac } from "@/shared/lib/platform";
 import { Icon, type IconName } from "@/shared/ui";
 
-/** The two screens of the window. */
-export type View = "overview" | "board";
+/** The screens of the window. */
+export type View = "overview" | "board" | "history";
 
 const VIEWS: { id: View; label: string; icon: IconName; key: string }[] = [
   { id: "overview", label: "Overview", icon: "globe", key: "1" },
   { id: "board", label: "Board", icon: "board", key: "2" },
+  { id: "history", label: "Exposure history", icon: "branch", key: "3" },
 ];
 
 export interface RailProps {
@@ -17,7 +18,7 @@ export interface RailProps {
   showViews: boolean;
 }
 
-/** The narrow bar on the left (DESIGN_SPEC.md §16.3): the mark, the two screens and settings. */
+/** The narrow bar on the left (DESIGN_SPEC.md §16.3): the mark, the screens and settings. */
 export function Rail({ view, onView, onSettings, showViews }: RailProps) {
   return (
     <nav className={isMac ? "rail mac" : "rail"} aria-label="Screens" data-tauri-drag-region>

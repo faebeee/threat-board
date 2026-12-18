@@ -38,8 +38,32 @@ pub struct Snapshot {
     changes: Changes,
     fixes: Vec<FixRun>,
     summary: Option<Summary>,
+    machine: MachineView,
+    histories: Vec<HistoryView>,
     #[serde(flatten)]
     status: Status,
+}
+
+/// What the check of this computer found, in numbers.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct MachineView {
+    scanned: i64,
+    tools: usize,
+    extensions: usize,
+    mcp_servers: usize,
+    credentials: usize,
+}
+
+/// How far back the lockfile history of a folder reaches.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct HistoryView {
+    folder_id: String,
+    built: i64,
+    commits: usize,
+    since: i64,
+    error: Option<String>,
 }
 
 /// What the engine knows besides the saved state.
@@ -113,7 +137,13 @@ pub struct Finding {
     pub fix: Option<String>,
     pub published: String,
     pub tier: Tier,
+    /// The reason it was set aside, while that holds.
     pub dismissed: Option<String>,
+    /// not_reachable | mitigated | wrong_match | accepted | planned | other, while dismissed
+    pub status: Option<String>,
+    pub review: Option<i64>,
+    /// Why an earlier dismissal no longer holds.
+    pub reopened: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -122,7 +152,7 @@ struct AdvisoryRow {
     #[serde(flatten)]
     advisory: AdvisoryView,
     exploited: bool,
-    /// affected | installed | none
+    /// affected | installed | past | none
     status: &'static str,
     /// Folder ids the status refers to.
     folders: Vec<String>,
@@ -190,7 +220,8 @@ fn dedupe<'a>(mut vulns: Vec<&'a Vuln>) -> Vec<&'a Vuln> {
 
 pub fn packages(s: &State) -> Vec<PackageRow> {
     let mut rows = vec![];
-    for folder in &s.folders {
+    let machine = s.machine_folder();
+    for folder in s.folders.iter().chain(machine.as_ref()) {
         let mut groups: BTreeMap<(&str, &str), Vec<&Installed>> = BTreeMap::new();
         for p in &folder.scan.packages {
             let hit = s.matches.get(&pkg_key(&p.ecosystem, &p.name, &p.version)).is_some_and(|m| !m.is_empty());
@@ -223,6 +254,7 @@ fn row(s: &State, folder: &Folder, ecosystem: &str, name: &str, installs: &[&Ins
     let ids = |p: &Installed| s.matches.get(&pkg_key(&p.ecosystem, &p.name, &p.version));
     let unique: HashSet<&String> = installs.iter().filter_map(|p| ids(p)).flatten().collect();
     let vulns = dedupe(unique.into_iter().filter_map(|id| s.vulns.get(id)).collect());
+    let now = now();
 
     let mut findings: Vec<Finding> = vulns
         .into_iter()
@@ -232,7 +264,9 @@ fn row(s: &State, folder: &Folder, ecosystem: &str, name: &str, installs: &[&Ins
             let all = || std::iter::once(&v.id).chain(&v.aliases);
             let kev = all().find_map(|i| s.kev.get(i)).cloned();
             let epss = all().filter_map(|i| s.epss.get(i)).copied().reduce(f32::max);
-            let dismissed = s.dismissed.get(&dismiss_key(&folder.id, ecosystem, name, &v.id)).cloned();
+            let facts = Basis { imported, kev: kev.is_some(), epss };
+            let verdict = crate::triage::judge(s.dismissed.get(&dismiss_key(&folder.id, ecosystem, name, &v.id)), now, Some(&facts));
+            let dismissed = verdict.dismissed;
             let critical = v.severity == "critical" || epss.is_some_and(|e| e >= 0.5);
             let tier = if dismissed.is_some() {
                 Tier::Dismissed
@@ -268,6 +302,9 @@ fn row(s: &State, folder: &Folder, ecosystem: &str, name: &str, installs: &[&Ins
                 fix,
                 tier,
                 dismissed,
+                status: verdict.status,
+                review: verdict.review,
+                reopened: verdict.reopened,
             }
         })
         .collect();
@@ -284,6 +321,8 @@ fn row(s: &State, folder: &Folder, ecosystem: &str, name: &str, installs: &[&Ins
     let mut reason = reason(tier, &open, direct, imported, dev);
     if ecosystem == intel::ACTIONS && malware && tier == Tier::Act {
         reason = "Attackers controlled this version. Move to a fixed one, and replace the secrets your workflows could read".into();
+    } else if folder.id == MACHINE {
+        reason = reason.replace("you depend on it directly", "it is installed on this computer").replace("You depend on it directly", "Installed on this computer");
     } else if ecosystem == intel::ACTIONS {
         reason = reason.replace("you depend on it directly", "your workflows run it").replace("You depend on it directly", "Your workflows run it");
     }
@@ -410,7 +449,8 @@ pub fn snapshot(s: &State, status: Status) -> Snapshot {
     let risks = threats::risks(s);
     let index = index(s, &packages);
     let mut installed: HashMap<(&str, String), Vec<(&str, &str)>> = HashMap::new();
-    for f in &s.folders {
+    let machine = s.machine_folder();
+    for f in s.folders.iter().chain(machine.as_ref()) {
         for p in &f.scan.packages {
             installed.entry((&p.ecosystem, normal_name(&p.ecosystem, &p.name))).or_default().push((&f.id, &p.version));
         }
@@ -432,9 +472,20 @@ pub fn snapshot(s: &State, status: Status) -> Snapshot {
             if let Some(f) = a.cve.as_deref().and_then(|c| index.1.get(c)) {
                 affected.extend(f.iter().filter(|f| !affected.contains(f)).cloned().collect::<Vec<_>>());
             }
-            let (status, folders) = match (affected.is_empty(), present.is_empty()) {
-                (false, _) => ("affected", affected),
-                (_, false) => ("installed", present),
+            // Only malicious versions matter once they are gone: they ran when they were installed.
+            let past: Vec<String> = if a.kind == "malware" {
+                s.folders
+                    .iter()
+                    .filter(|f| a.packages.iter().any(|p| !crate::history::past(s, &f.id, &p.ecosystem, &p.name, &p.range).is_empty()))
+                    .map(|f| f.id.clone())
+                    .collect()
+            } else {
+                vec![]
+            };
+            let (status, folders) = match (affected.is_empty(), present.is_empty(), past.is_empty()) {
+                (false, ..) => ("affected", affected),
+                (_, _, false) => ("past", past),
+                (_, false, _) => ("installed", present),
                 _ => ("none", vec![]),
             };
             let mut names: Vec<String> = vec![];
@@ -493,6 +544,21 @@ pub fn snapshot(s: &State, status: Status) -> Snapshot {
         images: threats::images(s),
         fixes: s.fixes.clone(),
         summary: s.summary.clone(),
+        machine: MachineView {
+            scanned: if s.settings.machine { s.machine.scanned } else { 0 },
+            tools: s.machine.packages.iter().filter(|p| !p.lockfile.ends_with(".json")).count(),
+            extensions: s.machine.extensions.len(),
+            mcp_servers: s.machine.mcp.len(),
+            credentials: s.machine.credentials.len(),
+        },
+        histories: s
+            .folders
+            .iter()
+            .filter_map(|f| {
+                let h = s.history.get(&f.id)?;
+                Some(HistoryView { folder_id: f.id.clone(), built: h.built, commits: h.commits, since: h.since, error: h.error.clone() })
+            })
+            .collect(),
         packages,
         risks,
         advisories,
@@ -595,8 +661,33 @@ mod tests {
             ("dev-critical", Tier::Dev),
         ]);
 
-        s.dismissed.insert(dismiss_key("f", "npm", "direct-critical", "GHSA-3"), "Not reachable".into());
+        s.dismissed.insert(dismiss_key("f", "npm", "direct-critical", "GHSA-3"), crate::triage::dismissal("not_reachable", "Not reachable", 0, 0, None));
         assert_eq!(packages(&s).last().unwrap().tier, Tier::Dismissed);
+    }
+
+    #[test]
+    fn reopens_a_dismissal_when_the_facts_get_worse() {
+        let mut s = state(vec![pkg("a", "1.0.0", true, false)], vec![vuln("GHSA-1", &["CVE-1"], "high", "a", None)]);
+        let basis = Basis { imported: false, kev: false, epss: None };
+        s.dismissed.insert(dismiss_key("f", "npm", "a", "GHSA-1"), crate::triage::dismissal("accepted", "Accepted risk", 30, now(), Some(basis)));
+        let r = &packages(&s)[0];
+        assert_eq!((r.tier, r.advisories[0].status.as_deref(), r.advisories[0].review.is_some()), (Tier::Dismissed, Some("accepted"), true));
+        s.kev.insert("CVE-1".into(), Kev::default());
+        let r = &packages(&s)[0];
+        assert_eq!((r.tier, r.advisories[0].dismissed.as_deref()), (Tier::Act, None));
+        assert!(r.advisories[0].reopened.as_deref().unwrap().starts_with("CISA added it"));
+    }
+
+    #[test]
+    fn ranks_tools_of_this_computer_like_a_project() {
+        let mut s = state(vec![], vec![vuln("GHSA-1", &[], "high", "tool", Some("2.0.0"))]);
+        let tool = Installed { lockfile: "/opt/homebrew/lib/node_modules".into(), ..pkg("tool", "1.0.0", true, false) };
+        s.machine = Machine { scanned: 1, packages: vec![tool], ..Default::default() };
+        s.matches.insert(pkg_key("npm", "tool", "1.0.0"), vec!["GHSA-1".into()]);
+        let rows = packages(&s);
+        assert_eq!((rows[0].folder_id.as_str(), rows[0].tier, rows[0].reason.as_str()), (MACHINE, Tier::Used, "Installed on this computer"));
+        s.settings.machine = false;
+        assert!(packages(&s).is_empty());
     }
 
     #[test]

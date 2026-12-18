@@ -6,6 +6,6 @@ export { api, type Api } from "./client";
 export { EVENTS, onChanged, onFixRun, onProgress, unsubscribe } from "./events";
 export { SnapshotProvider } from "./SnapshotProvider";
 export { useSnapshot } from "./snapshotContext";
-export { dragWindow, onFolderDrop, openExternal, pickFolders } from "./system";
+export { chooseSaveFile, dragWindow, onFolderDrop, openExternal, pickFolders } from "./system";
 export * from "./types";
 export { useLiveSnapshot, type LiveSnapshot } from "./useLiveSnapshot";

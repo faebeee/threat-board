@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useSnapshot, type Risk } from "@/shared/api";
 import { folderName } from "@/shared/lib/folders";
 import { EmptyState, NewBadge, Panel, Table, Tabs } from "@/shared/ui";
-import { describePlaces, filterRisks, isOpenRisk, openRisks, RISK_KINDS, type RiskFilter } from "../model/risks";
+import { describePlaces, filterRisks, isOpenRisk, openRisks, visibleKinds, type RiskFilter } from "../model/risks";
 import { RiskLevel } from "./RiskLevel";
 
 export interface RiskListProps {
@@ -14,7 +14,7 @@ export interface RiskListProps {
   onOpen: (key: string) => void;
 }
 
-/** The Other risks tab: secrets, workflows, new releases, end of life and install scripts. */
+/** The Other risks tab: secrets, workflows, new releases, end of life, install scripts, and what was found on this computer. */
 export function RiskList({ risks, query, showFolder, newKeys, onOpen }: RiskListProps) {
   const { folders, settings } = useSnapshot();
   const [kind, setKind] = useState<RiskFilter>("all");
@@ -26,7 +26,7 @@ export function RiskList({ risks, query, showFolder, newKeys, onOpen }: RiskList
       <Panel.Header sub>
         <Tabs.List label="Kind of risk">
           <Tabs.Tab value="all">To review {openRisks(risks).length}</Tabs.Tab>
-          {RISK_KINDS.map((k) => (
+          {visibleKinds(risks).map((k) => (
             <Tabs.Tab key={k.id} value={k.id}>
               {k.label} {open.filter((r) => r.kind === k.id).length}
             </Tabs.Tab>

@@ -14,7 +14,7 @@ vi.mock("@tauri-apps/api/webview", () => ({
   }),
 }));
 vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => tauri.windowMock }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ open: tauri.openDialog }));
+vi.mock("@tauri-apps/plugin-dialog", () => ({ open: tauri.openDialog, save: tauri.saveDialog }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: tauri.openUrl }));
 
 /*

@@ -32,7 +32,23 @@ export interface Finding {
   fix: string | null;
   published: string;
   tier: Tier;
+  /** The reason it was set aside, while that holds. */
   dismissed: string | null;
+  status: DismissStatus | null;
+  /** When to look at a dismissed advisory again. */
+  review: number | null;
+  /** Why an earlier dismissal no longer holds. */
+  reopened: string | null;
+}
+
+/** What a dismissal means, as it is exported to VEX documents. */
+export type DismissStatus = "not_reachable" | "mitigated" | "wrong_match" | "accepted" | "planned" | "other";
+
+/** How a finding is set aside. `reviewDays` of 0 means it is not looked at again. */
+export interface Decision {
+  reason: string;
+  status: DismissStatus;
+  reviewDays: number;
 }
 
 export interface PackageRow {
@@ -68,7 +84,8 @@ export interface Advisory {
   url: string;
   packages: string[];
   exploited: boolean;
-  status: "affected" | "installed" | "none";
+  /** "past": a malicious version was in a lockfile earlier. */
+  status: "affected" | "installed" | "past" | "none";
   folders: string[];
 }
 
@@ -103,9 +120,11 @@ export interface Settings {
   summaryProvider: "off" | "auto" | "apple" | "ollama";
   summaryModel: string;
   summaryHour: number;
+  /** Check the tools, extensions and stored credentials of this computer. */
+  machine: boolean;
 }
 
-export type RiskKind = "secret" | "action" | "release" | "eol" | "script";
+export type RiskKind = "secret" | "action" | "release" | "eol" | "script" | "mcp" | "credential" | "extension" | "exposure";
 
 export interface Place {
   path: string;
@@ -125,6 +144,8 @@ export interface Risk {
   places: Place[];
   url: string;
   dismissed: string | null;
+  review: number | null;
+  reopened: string | null;
   fixable: boolean;
 }
 
@@ -196,6 +217,56 @@ export interface SummaryModels {
   ollama: string[];
 }
 
+/** What the check of this computer found, in numbers. 0 `scanned` when it is turned off or has not run. */
+export interface MachineSummary {
+  scanned: number;
+  tools: number;
+  extensions: number;
+  mcpServers: number;
+  credentials: number;
+}
+
+/** How far back the lockfile history of a project reaches. */
+export interface HistoryInfo {
+  folderId: string;
+  built: number;
+  commits: number;
+  since: number;
+  error: string | null;
+}
+
+/** What to look for in the lockfile history. Dates are unix seconds. */
+export interface ExposureQuery {
+  name: string;
+  /** Empty for any. */
+  ecosystem: string;
+  /** Empty for any version, "1.2.3, 1.2.4", or a range such as ">= 1.0, < 1.4.2". */
+  versions: string;
+  from: number | null;
+  to: number | null;
+}
+
+/** One stretch of time a version was in a lockfile. */
+export interface ExposureHit {
+  folderId: string;
+  ecosystem: string;
+  name: string;
+  version: string;
+  lockfile: string;
+  /** Commit time it arrived; 0 for a change not committed yet. */
+  from: number;
+  /** Commit time it left; 0 while it is still there. */
+  until: number;
+  script: boolean;
+}
+
+export interface ExposureAnswer {
+  hits: ExposureHit[];
+  searched: { folderId: string; commits: number; since: number; error: string | null }[];
+}
+
+export type ReportFormat = "cyclonedx" | "openvex";
+
 export interface Snapshot {
   folders: Folder[];
   packages: PackageRow[];
@@ -211,6 +282,8 @@ export interface Snapshot {
   changes: Changes;
   fixes: FixRun[];
   summary: Summary | null;
+  machine: MachineSummary;
+  histories: HistoryInfo[];
   hasTrivy: boolean;
   writingSummary: boolean;
   summaryError: string | null;

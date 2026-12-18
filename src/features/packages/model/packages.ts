@@ -1,6 +1,8 @@
 import type { Finding, PackageRow, Severity, Tier } from "@/shared/api";
 import { ago } from "@/shared/lib/format";
 import { SEVERITY_LABEL } from "@/shared/lib/severity";
+import { MACHINE_ID } from "@/shared/lib/folders";
+import type { TriageReason } from "@/shared/lib/triage";
 
 /** The relevance groups of the vulnerability table, in the order they are shown (README "How findings are ranked"). */
 export const TIERS: { id: Tier; label: string; hint: string }[] = [
@@ -13,8 +15,17 @@ export const TIERS: { id: Tier; label: string; hint: string }[] = [
 
 export const tierLabel = (tier: Tier): string => TIERS.find((t) => t.id === tier)?.label ?? tier;
 
-/** Why an advisory may be set aside. The reason is kept, so the list stays explainable later. */
-export const DISMISS_REASONS = ["Our code doesn't reach it", "Already mitigated", "Accepted risk", "Wrong match"];
+/**
+ * Why an advisory may be set aside, what that means in a VEX document, and when to look again by default.
+ * The reason is kept, so the list stays explainable later.
+ */
+export const DISMISS_REASONS: TriageReason[] = [
+  { label: "Our code doesn't reach it", status: "not_reachable", reviewDays: 90 },
+  { label: "Already mitigated", status: "mitigated", reviewDays: 180 },
+  { label: "Fix planned", status: "planned", reviewDays: 30 },
+  { label: "Accepted risk", status: "accepted", reviewDays: 90 },
+  { label: "Wrong match", status: "wrong_match", reviewDays: 0 },
+];
 
 export const ACTIONS_ECOSYSTEM = "GitHub Actions";
 
@@ -41,6 +52,7 @@ export function actionTitle(row: PackageRow): string {
 export function fixCommand(row: PackageRow): string | null {
   if (!row.fix || row.malware || !row.direct) return null;
   const lock = row.installs[0]?.lockfile ?? "";
+  if (row.folderId === MACHINE_ID) return machineCommand(row.ecosystem, row.name, row.fix, lock);
   const file = lock.split("/").pop() ?? "";
   const dir = lock.includes("/") ? lock.slice(0, lock.lastIndexOf("/")) : "";
   const at = dir ? `cd ${dir} && ` : "";
@@ -66,6 +78,15 @@ export function fixCommand(row: PackageRow): string | null {
     default:
       return null;
   }
+}
+
+/** How to update a tool installed on this computer, outside any project; `place` is where it was found. */
+function machineCommand(ecosystem: string, name: string, version: string, place: string): string | null {
+  if (place.endsWith(".json")) return null; // An MCP server: its version is set in that file.
+  if (ecosystem === "npm") return `npm install -g ${name}@${version}`;
+  if (ecosystem === "crates.io") return `cargo install ${name} --version ${version}`;
+  if (ecosystem === "PyPI") return place.includes("/uv/") ? `uv tool upgrade ${name}` : `pipx upgrade ${name}`;
+  return null;
 }
 
 /** The finding the board puts first: something to act on, else the first serious one. */

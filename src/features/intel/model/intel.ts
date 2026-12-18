@@ -132,6 +132,13 @@ export function buildIntel(board: Snapshot, folder: Folder | null): IntelItem[] 
           evidence.push({ kind: "ok", text: `Imported in ${r.importCount} file${r.importCount === 1 ? "" : "s"}, e.g. ${r.imports[0]?.path}` });
         else if (r.traceable) evidence.push({ kind: "unknown", text: "No import found. It may still run through another package" });
       }
+    } else if (here && a.status === "past") {
+      relevant = true;
+      band = "act";
+      tag = "was installed earlier";
+      note = `A malicious version of ${pkgList} was in a lockfile of ${names(a.folders)} earlier. See Past exposure under Other risks.`;
+      evidence.push({ kind: "ok", text: `The git history of ${names(a.folders)} shows an affected version of ${pkgList}` });
+      evidence.push({ kind: "no", text: "It is no longer in the lockfile" });
     } else if (here && a.status === "installed") {
       relevant = true;
       tag = `installed · not affected`;

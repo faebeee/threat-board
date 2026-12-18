@@ -43,3 +43,8 @@ input.intel-search { height: 32px; flex: 1; }
 
 /* Tabs.Panel around content that was laid out by the panel itself: keep that layout. */
 .tab-panel { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+
+/* Dismissing: reason, review date, confirm */
+.dismiss-form { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12px; }
+.inline-field { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
+.reopened { font-size: 12px; color: var(--text-2); border-left: 2px solid var(--line-strong); padding-left: 8px; }

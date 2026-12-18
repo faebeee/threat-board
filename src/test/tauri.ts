@@ -27,6 +27,7 @@ export const listenerCount = (event: string) => listeners.get(event)?.size ?? 0;
 export const dragDropHandlers = new Set<(e: { payload: { type: string; paths?: string[] } }) => void>();
 export const windowMock = { startDragging: vi.fn(() => Promise.resolve()), toggleMaximize: vi.fn(() => Promise.resolve()) };
 export const openDialog = vi.fn<() => Promise<string[] | null>>(() => Promise.resolve(null));
+export const saveDialog = vi.fn<(options?: unknown) => Promise<string | null>>(() => Promise.resolve(null));
 export const openUrl = vi.fn(() => Promise.resolve());
 
 export function resetTauri() {
@@ -36,6 +37,8 @@ export function resetTauri() {
   invokeMock.mockImplementation(() => Promise.resolve(undefined));
   openDialog.mockReset();
   openDialog.mockImplementation(() => Promise.resolve(null));
+  saveDialog.mockReset();
+  saveDialog.mockImplementation(() => Promise.resolve(null));
   openUrl.mockClear();
   windowMock.startDragging.mockClear();
   windowMock.toggleMaximize.mockClear();

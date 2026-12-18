@@ -69,22 +69,27 @@ pub fn py_name(s: &str) -> String {
 pub fn parse(path: &Path, manifests: &[PathBuf]) -> Res<Parsed> {
     let file = path.file_name().and_then(|f| f.to_str()).unwrap_or_default();
     let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+    parse_text(file, &text, manifests)
+}
+
+/// Parses the contents of a lockfile called `file`, for example an older version read from git.
+pub fn parse_text(file: &str, text: &str, manifests: &[PathBuf]) -> Res<Parsed> {
     let mut warning = None;
     let mut packages = match file {
-        "package-lock.json" | "npm-shrinkwrap.json" => npm(&text, &js_roots(manifests))?,
-        "yarn.lock" => yarn(&text, &js_roots(manifests))?,
-        "pnpm-lock.yaml" => pnpm(&text)?,
-        "bun.lock" => bun(&text)?,
-        "Cargo.lock" => cargo(&text, manifests)?,
-        "poetry.lock" | "uv.lock" | "pdm.lock" => python_lock(&text, manifests)?,
-        "Pipfile.lock" => pipfile(&text, manifests)?,
-        "go.mod" => go_mod(&text),
-        "Gemfile.lock" => gemfile(&text),
-        "composer.lock" => composer(&text, manifests)?,
-        "gradle.lockfile" => gradle(&text, manifests),
-        "packages.lock.json" => nuget(&text)?,
+        "package-lock.json" | "npm-shrinkwrap.json" => npm(text, &js_roots(manifests))?,
+        "yarn.lock" => yarn(text, &js_roots(manifests))?,
+        "pnpm-lock.yaml" => pnpm(text)?,
+        "bun.lock" => bun(text)?,
+        "Cargo.lock" => cargo(text, manifests)?,
+        "poetry.lock" | "uv.lock" | "pdm.lock" => python_lock(text, manifests)?,
+        "Pipfile.lock" => pipfile(text, manifests)?,
+        "go.mod" => go_mod(text),
+        "Gemfile.lock" => gemfile(text),
+        "composer.lock" => composer(text, manifests)?,
+        "gradle.lockfile" => gradle(text, manifests),
+        "packages.lock.json" => nuget(text)?,
         _ => {
-            let (p, loose) = requirements(&text, file);
+            let (p, loose) = requirements(text, file);
             if loose > 0 {
                 warning = Some(format!(
                     "{loose} {} without an exact version (==) and cannot be checked",
