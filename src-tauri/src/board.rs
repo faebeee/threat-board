@@ -33,8 +33,6 @@ pub struct Snapshot {
     settings: Settings,
     last_check: i64,
     errors: Vec<String>,
-    services: Vec<crate::radar::ServiceView>,
-    last_health: i64,
     risks: Vec<Risk>,
     images: Vec<ImageRow>,
     changes: Changes,
@@ -504,8 +502,6 @@ pub fn snapshot(s: &State, status: Status) -> Snapshot {
         last_check: s.last_check,
         errors: s.errors.clone(),
         status,
-        services: crate::radar::services(s),
-        last_health: s.last_health,
     }
 }
 

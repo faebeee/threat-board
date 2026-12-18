@@ -8,7 +8,6 @@ mod images;
 mod intel;
 mod lockfiles;
 mod model;
-mod radar;
 mod releases;
 mod scan;
 mod summary;
@@ -17,7 +16,7 @@ mod tools;
 mod version;
 
 use engine::Engine;
-use model::{CustomService, Folder, ServiceEdit, Settings};
+use model::{Folder, Settings};
 use std::path::Path;
 use std::sync::Arc;
 use tauri::{Manager, State};
@@ -67,9 +66,6 @@ async fn remove_folder(engine: Eng<'_>, id: String) -> Result<(), String> {
         s.folders.retain(|f| f.id != id);
         let prefix = format!("{id}|");
         s.dismissed.retain(|k, _| !k.starts_with(&prefix));
-        s.custom_services.retain(|c| c.folder_id != id);
-        s.hidden_services.retain(|k| !k.starts_with(&prefix));
-        s.service_edits.retain(|k, _| !k.starts_with(&prefix));
         s.fixes.retain(|f| f.folder_id != id);
         if let Some(seen) = &mut s.seen {
             seen.items.retain(|_, i| i.folder_id != id);
@@ -128,117 +124,6 @@ async fn set_x_token(engine: Eng<'_>, token: String) -> Result<(), String> {
 fn set_settings(engine: Eng, settings: Settings) {
     engine.lock().settings = settings;
     engine.commit();
-}
-
-#[tauri::command(async)]
-fn catalog() -> Vec<radar::CatalogView> {
-    radar::catalog()
-}
-
-#[derive(serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct ServiceInput {
-    /// The service being edited; none to add one.
-    id: Option<String>,
-    catalog_id: Option<String>,
-    name: String,
-    category: String,
-    ring: String,
-    role: String,
-    status_page: Option<String>,
-    check_url: Option<String>,
-    count_mentions: bool,
-}
-
-fn web_address(input: Option<String>, what: &str) -> Result<Option<String>, String> {
-    let Some(text) = input.map(|t| t.trim().to_string()).filter(|t| !t.is_empty()) else { return Ok(None) };
-    let text = if text.contains("://") { text } else { format!("https://{text}") };
-    match url::Url::parse(&text) {
-        Ok(u) if matches!(u.scheme(), "https" | "http") && u.host_str().is_some() => Ok(Some(u.to_string().trim_end_matches('/').to_string())),
-        _ => Err(format!("The {what} is not a web address")),
-    }
-}
-
-/// Adds a service to a folder's radar, or saves changes to one that is already there.
-#[tauri::command]
-async fn save_service(engine: Eng<'_>, folder_id: String, service: ServiceInput) -> Result<(), String> {
-    let check_url = web_address(service.check_url, "health check")?;
-    let status_page = web_address(service.status_page, "status page")?.map(|p| radar::normal_page(&p));
-    if !radar::RINGS.contains(&service.ring.as_str()) {
-        return Err("Choose a ring".into());
-    }
-    {
-        let mut s = engine.lock();
-        let Some(folder) = s.folders.iter().find(|f| f.id == folder_id) else { return Err("That project is no longer monitored".into()) };
-        let detected = service.id.as_ref().is_some_and(|id| folder.scan.services.iter().any(|d| &d.id == id))
-            && !s.custom_services.iter().any(|c| Some(&c.id) == service.id.as_ref() && c.folder_id == folder_id);
-        if detected {
-            let key = format!("{folder_id}|{}", service.id.unwrap());
-            s.service_edits.insert(
-                key.clone(),
-                ServiceEdit { role: service.role.trim().into(), ring: Some(service.ring), check_url, count_mentions: service.count_mentions },
-            );
-            s.hidden_services.remove(&key);
-        } else {
-            let name = service.name.trim().to_string();
-            if name.is_empty() {
-                return Err("Give the service a name".into());
-            }
-            let category =
-                if radar::CATEGORIES.contains(&service.category.as_str()) { service.category } else { "hosting".to_string() };
-            let id = service.id.clone().unwrap_or_else(|| format!("custom-{}", model::now_millis()));
-            let entry = CustomService {
-                id: id.clone(),
-                folder_id: folder_id.clone(),
-                catalog_id: service.catalog_id.filter(|c| radar::entry(c).is_some()),
-                name,
-                category,
-                ring: service.ring,
-                role: service.role.trim().into(),
-                status_page,
-                check_url,
-                count_mentions: service.count_mentions,
-            };
-            if let Some(i) = s.custom_services.iter().position(|c| c.id == id && c.folder_id == folder_id) {
-                s.custom_services[i] = entry;
-            } else {
-                if s.custom_services.iter().any(|c| c.folder_id == folder_id && c.name.eq_ignore_ascii_case(&entry.name)) {
-                    return Err(format!("{} is already on this radar", entry.name));
-                }
-                s.custom_services.push(entry);
-            }
-        }
-    }
-    engine.commit();
-    engine.check_health().await;
-    Ok(())
-}
-
-/// Added services are deleted; detected ones are hidden until restored.
-#[tauri::command(async)]
-fn remove_service(engine: Eng, folder_id: String, id: String) {
-    {
-        let mut s = engine.lock();
-        let before = s.custom_services.len();
-        s.custom_services.retain(|c| !(c.folder_id == folder_id && c.id == id));
-        if s.custom_services.len() == before {
-            s.hidden_services.insert(format!("{folder_id}|{id}"));
-        }
-    }
-    engine.commit();
-}
-
-#[tauri::command(async)]
-fn restore_services(engine: Eng, folder_id: String) {
-    let prefix = format!("{folder_id}|");
-    engine.lock().hidden_services.retain(|k| !k.starts_with(&prefix));
-    engine.commit();
-}
-
-#[tauri::command]
-async fn check_services(engine: Eng<'_>) -> Result<(), String> {
-    engine.check_health().await;
-    Ok(())
 }
 
 #[tauri::command(async)]
@@ -326,11 +211,6 @@ pub fn run() {
             set_x_token,
             set_settings,
             reveal,
-            catalog,
-            save_service,
-            remove_service,
-            restore_services,
-            check_services,
             mark_seen,
             scan_image,
             summary_models,

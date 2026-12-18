@@ -7,7 +7,7 @@ use crate::board::{PackageRow, Tier};
 use crate::changes::Changes;
 use crate::model::*;
 use crate::threats::Risk;
-use crate::{group, radar};
+use crate::group;
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
@@ -84,11 +84,6 @@ pub fn facts(s: &State, rows: &[PackageRow], risks: &[Risk], changes: &Changes, 
     for r in risks.iter().filter(|r| r.dismissed.is_none() && matches!(r.severity, "critical" | "high")).take(2) {
         let todo = if r.kind == "secret" { " Revoke it at the provider and move it out of the code." } else { "" };
         add(format!("RISK: {}, in project {}.{todo}", r.title, folder(&r.folder_id)), format!("risk:{}", r.key), vec![folder(&r.folder_id)]);
-    }
-    for v in radar::services(s).iter().filter(|v| !v.hidden) {
-        let Some(h) = v.health.as_ref().filter(|h| matches!(h.state.as_str(), "incident" | "degraded")) else { continue };
-        let what = h.incidents.first().map_or(&h.description, |i| &i.name);
-        add(format!("SERVICE: {} has problems: {what}. Project {} relies on it.", v.name, folder(&v.folder_id)), format!("service:{}|{}", v.folder_id, v.id), vec![v.name.clone()]);
     }
     if !changes.resolved.is_empty() {
         let names: Vec<&str> = changes.resolved.iter().take(4).map(|c| c.item.title.as_str()).collect();
@@ -293,7 +288,7 @@ fn check(v: &Value, facts: &[Fact]) -> Result<(String, Vec<SummaryPoint>), Strin
 
 /// Removes the label that tells the model what kind of fact it is.
 fn unlabelled(s: &str) -> String {
-    let rest = ["ACT NOW", "NEWS", "NEW", "RISK", "SERVICE", "FIXED"].iter().find_map(|l| s.strip_prefix(l)?.strip_prefix([':', '.']));
+    let rest = ["ACT NOW", "NEWS", "NEW", "RISK", "FIXED"].iter().find_map(|l| s.strip_prefix(l)?.strip_prefix([':', '.']));
     rest.unwrap_or(s).trim().to_string()
 }
 

@@ -38,17 +38,6 @@ pub struct State {
     pub seeded: bool,
     /// Built-in sources this installation has already been given, so removed ones stay removed.
     pub offered: BTreeSet<String>,
-    /// Services the user put on a folder's radar.
-    pub custom_services: Vec<CustomService>,
-    /// `folder|service` of detected services the user removed from the radar.
-    pub hidden_services: BTreeSet<String>,
-    /// `folder|service` -> the user's notes on a detected service.
-    pub service_edits: HashMap<String, ServiceEdit>,
-    /// Probe key -> latest health.
-    pub health: HashMap<String, Health>,
-    pub last_health: i64,
-    /// Incident links the user has already been notified about.
-    pub incidents_notified: BTreeSet<String>,
     /// `pkg_key` -> release time. 1 means the registry doesn't know it.
     pub releases: HashMap<String, i64>,
     /// endoflife.date product -> release cycles
@@ -114,8 +103,6 @@ pub struct Scan {
     pub imports: HashMap<String, Vec<Import>>,
     /// Manifests whose dependencies could not be resolved because no readable lockfile covers them.
     pub uncovered: Vec<String>,
-    /// Outside services this folder relies on, with the files that show it.
-    pub services: Vec<Detected>,
     pub threats: Threats,
 }
 
@@ -269,68 +256,8 @@ pub struct Summary {
 #[serde(rename_all = "camelCase", default)]
 pub struct SummaryPoint {
     pub text: String,
-    /// What the UI opens: `package:<key>`, `risk:<key>`, `news:<id>`, `service:<folder>|<id>`
+    /// What the UI opens: `package:<key>`, `risk:<key>`, `news:<id>`
     pub link: String,
-}
-
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[serde(default)]
-pub struct Detected {
-    pub id: String,
-    pub evidence: Vec<String>,
-}
-
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-pub struct CustomService {
-    pub id: String,
-    pub folder_id: String,
-    /// Set when the service comes from the built-in catalog.
-    pub catalog_id: Option<String>,
-    pub name: String,
-    pub category: String,
-    /// code | runs | ships
-    pub ring: String,
-    pub role: String,
-    pub status_page: Option<String>,
-    pub check_url: Option<String>,
-    pub count_mentions: bool,
-}
-
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-pub struct ServiceEdit {
-    pub role: String,
-    pub ring: Option<String>,
-    pub check_url: Option<String>,
-    pub count_mentions: bool,
-}
-
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-pub struct Health {
-    /// operational | degraded | incident | unknown
-    pub state: String,
-    pub description: String,
-    pub incidents: Vec<Incident>,
-    pub checked: i64,
-    /// Last time the probe got an answer.
-    pub ok_at: i64,
-    pub error: Option<String>,
-    /// State before the probe stopped answering.
-    pub last_known: Option<String>,
-}
-
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-pub struct Incident {
-    pub name: String,
-    /// investigating | identified | monitoring | ...
-    pub stage: String,
-    pub impact: String,
-    pub started: String,
-    pub url: String,
-    pub components: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

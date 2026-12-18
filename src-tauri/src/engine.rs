@@ -1,7 +1,7 @@
 //! Owns the state: scanning, checking, background refresh, file watching and persistence.
 use crate::board::{self, Tier};
 use crate::model::*;
-use crate::{changes, feeds, fix, group, images, intel, lockfiles, radar, releases, scan, summary, threats};
+use crate::{changes, feeds, fix, group, images, intel, lockfiles, releases, scan, summary, threats};
 use notify::{RecursiveMode, Watcher};
 use reqwest::Client;
 use serde::Serialize;
@@ -15,8 +15,6 @@ use tokio::sync::{mpsc, watch};
 
 const MAX_ADVISORIES: usize = 600;
 const MAX_NEWS: usize = 2000;
-/// Status pages and health checks are polled this often, independently of the vulnerability check.
-const HEALTH_SECONDS: i64 = 300;
 const KEYCHAIN: (&str, &str) = ("ch.fabs.situationboard", "x-api-token");
 
 #[derive(Clone, Serialize)]
@@ -32,8 +30,6 @@ pub struct Engine {
     state: Mutex<State>,
     /// Only one job at a time may scan or fetch.
     job: tokio::sync::Mutex<()>,
-    /// Health polling has its own lock, so a slow status page never delays a scan.
-    health_job: tokio::sync::Mutex<()>,
     watcher: Mutex<Option<notify::RecommendedWatcher>>,
     x_token: Mutex<Option<String>>,
     status: Mutex<board::Status>,
@@ -62,7 +58,6 @@ impl Engine {
             file,
             state: Mutex::new(state),
             job: Default::default(),
-            health_job: Default::default(),
             watcher: Default::default(),
             status: Default::default(),
             image_job: Default::default(),
@@ -71,16 +66,6 @@ impl Engine {
             x_token: Mutex::new(token),
         });
         engine.clone().watch();
-        let h = engine.clone();
-        tauri::async_runtime::spawn(async move {
-            loop {
-                let due = now() - h.lock().last_health >= HEALTH_SECONDS;
-                if due {
-                    h.check_health().await;
-                }
-                tokio::time::sleep(Duration::from_secs(30)).await;
-            }
-        });
         let d = engine.clone();
         tauri::async_runtime::spawn(async move {
             let mut tried: Option<Instant> = None;
@@ -430,59 +415,6 @@ impl Engine {
         }
         self.commit();
         Ok(())
-    }
-
-    /// Polls the status pages and health checks of every service on a radar.
-    pub async fn check_health(&self) {
-        let _job = self.health_job.lock().await;
-        let probes = radar::probes(&self.lock());
-        let results = if probes.is_empty() { Default::default() } else { radar::poll(&self.http, probes).await };
-        {
-            let mut s = self.lock();
-            for (key, mut h) in results {
-                if h.error.is_some()
-                    && let Some(old) = s.health.get(&key)
-                {
-                    h.last_known = old.last_known.clone().or(Some(old.state.clone())).filter(|x| x != "unknown");
-                    h.ok_at = old.ok_at;
-                }
-                s.health.insert(key, h);
-            }
-            let live: HashSet<String> = radar::probes(&s).iter().map(radar::Probe::key).collect();
-            s.health.retain(|k, _| live.contains(k));
-            s.last_health = now();
-        }
-        self.notify_incidents();
-        self.commit();
-    }
-
-    /// Tells the user about outages that started recently on a service they rely on.
-    fn notify_incidents(&self) {
-        let mut s = self.lock();
-        let recent = (chrono::Utc::now() - chrono::Duration::hours(6)).to_rfc3339();
-        let mut current = std::collections::BTreeSet::new();
-        let mut fresh: Vec<String> = vec![];
-        for v in radar::services(&s).into_iter().filter(|v| !v.hidden) {
-            let Some(h) = &v.health else { continue };
-            for i in &h.incidents {
-                let key = if i.url.is_empty() { format!("{}|{}", v.name, i.name) } else { i.url.clone() };
-                if !current.insert(key.clone()) {
-                    continue;
-                }
-                let serious = h.state == "incident" || matches!(i.impact.as_str(), "major" | "critical");
-                if serious && i.started >= recent && !s.incidents_notified.contains(&key) {
-                    fresh.push(format!("{}: {}", v.name, i.name));
-                }
-            }
-        }
-        if s.settings.notifications && !fresh.is_empty() {
-            let title = match fresh.len() {
-                1 => "A service you rely on has an incident".to_string(),
-                n => format!("{n} services you rely on have incidents"),
-            };
-            let _ = self.app.notification().builder().title(title).body(&fresh[0]).show();
-        }
-        s.incidents_notified = current;
     }
 
     fn notify(&self) {

@@ -300,123 +300,151 @@ interface SourceStatus { id: string; label: string; enabled: boolean;
 
 ---
 
-## 16. Service radar (per project)
+## 16. Version 2 · Glass ops (proposed)
 
-Artboards: **Service radar — per project** (`Radar`) and **Add service — sheet** (`AddService`). The header gets a **Board | Radar** view switch; the Radar tab carries a red or amber dot when a service on the current project has an incident or is degraded.
+Canvas page **v2 · Glass ops**. It is a new look for the same app: the data, scoring and behaviour in §4–§15 stay as they are, except where this chapter says otherwise. When v2 is built, this chapter replaces the look in §1–§2 and the layouts of the screens below. The v1 page stays on the canvas for comparison.
 
-### 16.1 Purpose
-
-The radar gives one picture of everything the project depends on outside its own code: SDKs and APIs it calls, where it runs, and how it is built and shipped. It marks which of those are having problems right now.
-
-### 16.2 Layout
-
-- Left: the radar, a square that scales with the window (max ~840 px). Right: the selected service's card, then the services list (flex 1 1 400px). Below ~1100 px the list moves under the radar.
-- **Centre**: the project, an 80 px accent disc labelled with the project name.
-- **Three rings**, inside out, with a small uppercase label on the left horizontal axis:
-  1. **In code**: SDKs and APIs the code calls (Sentry, Stripe, Clerk, Resend, OpenAI…).
-  2. **Runs on**: hosting, edge, data and queues (Vercel, Cloudflare, AWS, Supabase, Upstash…).
-  3. **Builds & ships**: repo, CI, registries (GitHub, GitHub Actions, npm, Docker Hub…).
-- **Sectors** by category, clockwise from 12 o'clock: Observability, Messaging & email, Payments & commerce, Data, Hosting & edge, Code & CI, Auth & identity, AI. Nodes in the same ring and sector spread evenly inside the sector, so their labels never collide.
-- Faint crosshair lines and a slow radar sweep (8 s per turn, 16 % accent at the leading edge). Sweep and incident pings stop under reduced motion.
-
-### 16.3 Node encoding
-
-| Property | Encoding |
+| Artboard | What it defines |
 |---|---|
-| Detected from the code | Circle |
-| Added by the user | Rounded square (12 px radius) |
-| Operational | 2 px accent ring |
-| Degraded | 2 px orange ring, tinted fill, orange label |
-| Incident / outage | 2 px red ring, tinted fill, red bold label, ping animation |
-| Not monitored (no status feed or check URL) | 2 px dashed grey ring, muted label |
-| Selected | 2 px light outline at 4 px offset |
+| Overview — exposure sphere (`V2Overview`) | New start view: the situation across all projects at a glance |
+| Board — exposure and live intel (`V2Board`) | The split view from §4 in the new look |
+| Report detail — sheet (`V2Report`) | §5 in the new look, with the urgency ring and "Apply on a new branch" |
+| Settings — sources (`V2Settings`) | Settings window, Sources tab |
+| First run (`V2FirstRun`) | §8 in the new look |
+| Project setup — sheet (`V2ProjectSetup`) | Per-project sheet: coverage, lockfiles, images, how fixes are made |
+| Components and states (`V2States`) | The gauge at all four levels, sphere hover, focus and calm states, controls, busy and error states |
 
-The node shows a two-letter monogram (no third-party logos), with its name below it. Every node is a `<button>` whose label reads like "Cloudflare, incident, detected". A legend under the radar explains shape and colour.
+### 16.1 Direction
 
-### 16.4 Selected-service card
+- **A control room, not a spreadsheet.** Deep teal-black, frosted panels and light-weight large numbers, so the window reads at a distance on a second monitor.
+- **One hero per screen.** On Overview it is the exposure sphere. Everything else is a supporting panel.
+- **Glow means "look here".** Only the accent and the severity colours glow, and only on things that need attention (act-now dots, the gauge needle, the primary button). Nothing else glows.
+- **Kept from v1:** relevance beats volume, every alert carries its fix, the score is always explained, no emoji, and colour is never the only signal (labels stay).
 
-Header: monogram, name, "{category} · {ring} · detected | added by you", status badge (OPERATIONAL / DEGRADED / INCIDENT / NOT MONITORED). If there is an active incident, a tinted box shows the incident title, its stage (investigating / identified / monitoring), when it started, the affected components, and "From the provider's status page". Then facts: **Found in** (evidence files), **You use** (role text), **Security** (count of news items and advisories from the last 30 days that mention the service, linking to the filtered stream), **Last checked**. Actions: Open status page · Edit · Remove (detected services are hidden, not deleted, and come back with "Show hidden").
+### 16.2 Tokens (replace §2 colour)
 
-### 16.5 Services list
+| Token | Value | Use |
+|---|---|---|
+| `--bg` | `#05090B` | Window. A single soft radial glow (`rgba(15,168,154,.10)`) sits behind the hero; no other gradients |
+| `--glass` | `rgba(13,23,27,.72)` + `backdrop-filter: blur(18px)` | Panels |
+| `--glass-edge` | `1px rgba(125,211,200,.12)` + `inset 0 1px 0 rgba(255,255,255,.05)` | Panel border and top highlight |
+| `--tile` | `rgba(255,255,255,.035)`, border `rgba(125,211,200,.07)` | Cards, rows and KPI tiles inside a panel |
+| `--text` | `#E8F3F1` | Primary text |
+| `--text-2` | `#A7BAB7` | Secondary text |
+| `--muted` | `#7F9592` | Meta and labels (5.5:1 on a panel; don't go darker) |
+| `--accent` | `#45E6D2` | Live, primary buttons (text `#032421`), fix versions, focus ring, healthy packages |
+| `--accent-wash` | `rgba(69,230,210,.12)`, border `.28–.35` | Selected tabs, rail item, scope pill |
 
-Ordered by incident, then degraded, then not monitored, then operational. Operational services collapse into a single summary row. **+ Add service** opens the sheet.
+Severity colours keep their meaning and lightness order: critical `#FF6161` (text `#FF9494`), high `#FF9F45` (text `#FFBE85`), medium `#F4CF4E`, low `#7CC4FF`. Chip backgrounds are the solid colour at 12–14 % alpha.
 
-### 16.6 Auto-detection
+**Type.** Same three families. Big numbers move to **Space Grotesk 300** (KPI 30–36 px, the summary headline 17 px at 400). Panel titles are Space Grotesk 500 at 17 px. Section labels are 11 px uppercase with letter-spacing .12em.
 
-Detection runs as part of the folder scan, reads only files inside the folder, and records each piece of evidence (file path):
+**Shape.** Radius 18 px for panels, 22 px for sheets and dialogs, 12–14 px for tiles, 10 px for buttons and inputs, 6 px for chips, 999 px for band pills. Buttons are 38 px tall (30 px small). Icon buttons are at least 36 px, and rail items 44 px.
 
-| Signal | Examples |
-|---|---|
-| Installed packages | `@sentry/*`, `sentry-sdk` → Sentry; `stripe` → Stripe; `@clerk/*` → Clerk; `@supabase/*` → Supabase; `@upstash/*` → Upstash; `openai` → OpenAI; `@anthropic-ai/sdk`, `anthropic` → Anthropic; `@vercel/*` → Vercel; `wrangler`, `@cloudflare/*` → Cloudflare; `firebase` → Firebase; `aws-sdk`, `@aws-sdk/*`, `boto3` → AWS |
-| Config files | `vercel.json` → Vercel; `wrangler.toml/json/jsonc` → Cloudflare; `netlify.toml` → Netlify; `fly.toml` → Fly.io; `render.yaml` → Render; `railway.json` → Railway; `firebase.json` → Firebase; `supabase/config.toml` → Supabase; `sentry.properties`, `sentry.*.config.*` → Sentry; `.github/workflows/*` → GitHub Actions; `.gitlab-ci.yml` → GitLab CI; `.circleci/config.yml` → CircleCI; `Dockerfile` → Docker Hub (when a base image has no registry host) |
-| Lockfiles | npm/pnpm/yarn/bun lockfile → npm registry; `Cargo.lock` → crates.io; Python lockfiles → PyPI |
-| Git remote | `.git/config` remote host → GitHub, GitLab or Bitbucket |
-| Example env files only | variable names in `.env.example` / `.env.sample` (e.g. `SENTRY_DSN`, `STRIPE_SECRET_KEY`). Real `.env` files are never read. |
+### 16.3 Shell
 
-### 16.7 Add / edit service sheet
+- **Icon rail** (72 px, left): logo, **Overview**, **Board**, **What changed** (opens the changes sheet), and Settings at the bottom. The active item gets the accent wash and a soft glow. Each item has an `aria-label` and a tooltip. On macOS the rail starts below the traffic lights, and the top bar is the drag region.
+- **Top bar**: the view title (Space Grotesk 26/500) with a one-line context under it ("4 projects · 2,850 installed packages · checked 2 min ago"). Then the **project scope** as a segmented pill group (All projects + one pill per project; it replaces the v1 project menu, and with more than 5 projects the overflow goes into a "More" menu). Then LIVE and **Check now**.
+- The rail and top bar are the same on every view.
 
-- Left: search over the built-in catalog, with category filter pills. Results show the monogram, name, category and whether a status feed is available. The last result is always "Add "{query}" as a custom service". Under the results: "Already on the radar from your code: …".
-- Right: **What it does for this project** (free text), **Ring** (three radio cards), **Watch for issues**: the catalog's status page is used automatically; custom services can enter a Statuspage URL. Then **Also check this URL** (optional HTTP health check, every 5 min; anything other than 2xx counts as degraded, and no response as an outage). The last option is the checkbox "Count news and advisories that mention {name} as relevant".
-- Footer: Cancel · **Add to radar** (primary). Editing uses the same sheet titled "Edit {name}", plus Remove.
+### 16.4 Overview (new view)
 
-### 16.8 Health monitoring
+The window opens here. Layout: three columns over a bottom row.
 
-- Statuspage-compatible providers: `GET {page}/api/v2/summary.json` every 5 minutes. `status.indicator` none → operational; minor → degraded; major or critical → incident. Unresolved `incidents[]` give the incident title, stage, start time, components and link.
-- Custom health check URL: `GET` with a 10 s timeout. A 2xx response is operational, any other status is degraded, and a timeout or connection error is an outage.
-- Polling runs separately from the vulnerability check, so a slow status page never delays a scan.
-- A newly started incident on any project's service triggers a desktop notification (when notifications are on) and adds the Radar tab dot.
-- Failed polls (the status page itself unreachable) show "Status unknown · last known {state} {time}"; they are never shown as operational.
+- **Left column (280–320 px)**
+  - **Threat level gauge.** A half-circle of 41 ticks split into four bands: Clear (accent), Guarded, Elevated, Severe. Ticks are lit up to the current level and the rest stay at 22 %. A glowing needle dot marks the level, with "3 of 4" in the centre. Under it come the level word (Space Grotesk 26, in the level colour) and the one-line reason from `threatLevel()`.
+  - **Open findings.** A 2×2 grid of KPI tiles (critical, high, medium, low): the count, a 7-day sparkline in the severity colour, and the change since the board was last marked as seen. Clicking a tile opens the Board filtered to that severity.
+  - **Since you last looked.** New, more urgent and resolved counts, plus Show changes and Mark as seen.
+- **Centre: the exposure sphere** (§16.5). It is the only panel that grows with the window.
+- **Right column (280–360 px)**
+  - **Daily summary.** An "On this computer" pill, the headline, and up to 3 points, each with its band pill and an Open link. The footer says which model wrote it and when.
+  - **Live intel.** The 3 most urgent items that concern you, and "Open stream" (which goes to the Board).
+- **Bottom row**
+  - **Act now.** A table of the top findings that need action, across projects: severity chip, package, the projects it is in, installed → fix, why now, and the fix action. The first row's action is the primary button. "Apply on branch" when a fix plan exists, "Copy fix" or "Copy removal" otherwise.
+  - **Intel, last 24 hours.** One bar per hour, stacked: act-now (critical colour), relevant (accent), other (muted). The big number is how many reports concern your code.
 
-### 16.9 3D view
+With one project, the scope pill shows it and the sphere has a single continent. With no findings, the gauge shows Clear, the sphere has no lit dots, and Act now reads "Nothing needs action. 2,850 packages checked."
 
-A second way to see the same radar, switched with a **2D | 3D** control in the radar's header. The choice is remembered per device. Everything else on the screen (service card, list, add sheet) is identical in both views.
+### 16.5 Exposure sphere
 
-- **Floor:** the three rings and eight sector spokes are drawn on a floor tilted toward the viewer (vertical scale 0.42, about 65° of tilt). Sector names sit just outside the outer ring and turn with the floor; ring names stay fixed at the front edge of each ring. The sweep runs on the floor.
-- **Project:** a short accent-coloured column in the centre with the project name above it.
-- **Services stand on stems.** Each node sits where it would in 2D, raised on a stem. The stem's height shows impact, so trouble literally sticks out:
+A dotted globe whose geography is your code.
 
-  | State | Stem height (× an operational stem) | Stem | Extra |
-  |---|---|---|---|
-  | Incident | 3× | 4 px wide, red, soft glow | A ripple ring spreads on the floor at its foot |
-  | Degraded | 1.8× | 4 px wide, orange, soft glow | — |
-  | Operational | 1× (tall enough to show below the disc) | 2 px, green | — |
-  | Not monitored | 0.75× | 2 px, dashed grey | — |
+- **Mapping**
+  - **Dot:** one installed package. Healthy dots are accent, with size and opacity rising toward the viewer (1.0–1.9 px, 30–90 %).
+  - **Continent:** one project. Continents are laid out on a Fibonacci sphere: each project gets a cap whose area is proportional to its package count, with a slightly wobbly edge so it reads as land. Placement is stable, a hash of the project id, so a project never moves between sessions.
+  - **Ocean dots:** faint dots between continents that carry no data. They give the sphere its shape.
+  - **Lit dot:** a vulnerable package, in its severity colour, with an 11 px glow. Critical dots also pulse with a ring every 2.2 s.
+  - **Dashed arc:** the same vulnerable package in two projects (next in acme-web and docs-site), in the colour of the worse severity.
+- **Callouts.** Up to 2 frosted cards for the act-now findings, pinned to the panel's top-right and bottom-right corners. Each is joined to its dot by a 1.2 px leader line in the critical colour, with an elbow. A card shows the severity, score, flags, package, installed → fix and the projects.
+- **Project labels** sit **outside the sphere's rim**, never on top of the dots. A thin grey leader line runs to a small ring at the continent's centre. Labels go on the side the continent faces (left, right or below), and they move as the sphere turns. A label shows the name, the package count and the findings, on one line.
+- **Filter.** Vulnerable (default) / Act now / New since seen. The filter decides which dots are lit; the rest fall back to healthy.
+- **Interaction**
+  - Drag to turn the sphere.
+  - Scroll or + / − to zoom (0.8–2×).
+  - The third button turns the sphere so the most urgent finding faces the viewer.
+  - Hovering or focusing a lit dot gives it a light ring and shows a tooltip: severity, score, package and version, project, path, and fix. Clicking it, or pressing Enter, opens its detail sheet.
+  - Clicking a project label sets the scope to that project. The other continents drop to 12 % opacity, and the sphere turns to face the project.
+  - All clear: no lit dots and no arcs. A single pill reads "Nothing needs action · 2,850 packages checked".
+  - A project that can't be read stays on the sphere at 40 % opacity with a dashed outline, and the banner says why.
+  - Keyboard: when the sphere has focus, the arrow keys turn it; Tab moves through the callouts, project labels and lit dots in order of urgency.
+  - With Reduce Motion on, nothing spins or pulses, and a turn jumps straight to its end.
+- **Rendering.** Use Canvas 2D: an orthographic projection with a fixed tilt of −18°, with up to ~10 k dots redrawn on turn. Project labels and callouts are HTML on top, so they stay readable and focusable. Keep the sphere at 60 fps while dragging, and stop drawing when the window is hidden.
+- **Accessibility.** The sphere has `role="img"` and a summary label ("2,850 installed packages in 4 projects; 10 are vulnerable, 3 of them critical"). Every lit dot is also in the Act now table and on the Board, so nothing is only on the sphere.
 
-  The disc on top (38 px, slightly smaller than in 2D) keeps the 2D encoding (circle = detected, rounded square = added by you, same fills and borders) plus a drop shadow. A small tinted ellipse marks each stem's foot.
-- **Depth:** nodes nearer the viewer draw on top of those behind them.
-- **Orbit:** drag horizontally to turn the floor; the two rotate buttons turn it by 45°; double-click the floor to face north again (Observability at the back). The arrow keys turn it when the radar has focus. Only rotation around the vertical axis is allowed, the tilt stays fixed, so labels stay readable.
-- **Motion:** with Reduce Motion on, there's no sweep, ripple or animated turning; the buttons jump straight to the new angle.
-- **Implementation:** project each point yourself (rotate around the centre by the orbit angle, then multiply y by 0.42 and subtract `height × 0.91`) and draw the floor in one SVG with HTML buttons for the discs. This avoids CSS 3D transforms, keeps text sharp, and keeps hit areas exact.
+### 16.6 Board (v2)
 
-## 17. Threat map (3D overview of all projects)
+The same content and behaviour as §4, in the new look:
 
-A third view next to **Board** and **Radar** in the header. It always shows every project; the project menu only decides which project is highlighted. It answers "what is coming at us, and which projects does it hit?" at a glance.
+- **Summary strip.** Threat level (a mini gauge, the level word and the reason, on a panel with an orange edge and glow when Elevated or worse), four KPI tiles, and the top action with **Apply on branch** as the primary button.
+- **Changes strip.** A thin accent-tinted bar: "2 new, 1 more urgent, 1 resolved since you last marked the board as seen", with Show changes and Mark as seen.
+- **Exposure panel.** Tabs Packages / Risks / Images with counts, a Relevant / All / Dismissed switch, and then the table. The table has no zebra striping; rows are split by hairlines, and the first act-now row gets a 5 % critical tint.
+- **Live intel panel** (360–440 px). A STREAMING marker, the For you / All switch, search, then cards. A card has a band pill, the time, the title, what it concerns ("next 14.2.3 · direct"), and the sources. The selected card has the accent wash.
+- **The two panels are the same height.** The intel list scrolls inside its panel and ends with a footer: "16 more for you · 140 not about your code", plus Show all.
 
-### 17.1 Layout
-Same split as the radar: the map on the left (about 860 px wide, fluid), a side column on the right with the selected threat, a projects list and a threats list. The map uses the radar's 3D floor (§16.9): same tilt, projection, orbit controls and Reduce Motion rules.
+### 16.7 Report detail (v2)
 
-### 17.2 Projects in the centre
-- Each project is a column standing in a small circle around the centre (one project: dead centre).
-- **Height** = open findings (dismissed ones excluded), from a short stub at zero to a capped maximum.
-- **Top colour** = the project's threat level (§ Board summary): severe red, elevated orange, guarded yellow, clear green. A faint tinted ellipse marks its footprint.
-- The label above the column gives the name and the open-findings count in the level colour.
-- Clicking a column selects that project: its links and threats stay bright, everything else dims, and the project menu switches to it. Clicking it again clears that.
+The sheet keeps the §5 order. These parts change:
 
-### 17.3 Threats on the floor
-- **What counts as a threat:** every intel item ranked Act now, Today or This week for any project (§9), plus every service on any radar with an open incident or degraded status. FYI items are not drawn.
-- **Rings by urgency:** Act now is the inner ring, Today the middle one, This week the outer one. Ring names stay fixed at the front edge, in the band colour.
-- **Sectors by kind** (120° each): **Your dependencies** (advisories that match installed packages), **News & reports** (news, posts and advisories without a package match), **Providers** (service incidents from the radars). By default the floor is turned so Your dependencies faces the viewer.
-- **Pins:** a diamond (32 px rounded square turned 45°) filled with the band colour, showing the severity letter C/H/M/L, on a stem in the same colour. Stem height follows severity (critical tallest, then high, medium, low). Act now and Today stems glow; Act now pins also send a ripple across the floor. Below the pin goes a short id (CVE, provider name or source) in mono.
-- **Links:** a curve on the floor from each threat's foot to every project it hits, in the band colour. It is dashed and faint normally, and solid and bright for the selected threat or project.
-- **Spreading:** within a sector, threats spread evenly by angle in order of publication, and nudge in or out a little within their ring so neighbours don't collide.
+- An **urgency ring** at the top right (76 px, critical colour, the score in its centre) replaces the "Urgency 92 / 100" text.
+- **Why this hits {project}** is one tile, with a check-mark chip per confirmed reason and an "!" chip per unknown.
+- **The urgency breakdown** uses horizontal bars (severity, exploited, exposure) with the points on the right.
+- **The Fix block** is accent-tinted. It holds the command with Copy, the stopgap advice, **Apply on a new branch** (primary) with the "Run the tests afterwards" checkbox, and the line "Creates fix/next-14.2.25 in a separate worktree. Your checkout is not touched and nothing is pushed."
+- **The "AI assessment" block is removed.** The app writes its summary on this computer (Daily summary); it does not send reports to a cloud model.
 
-### 17.4 Side column
-- **Selected threat card:** band badge, severity, source and age, title, the id, then **Hits N projects** with one row per project (installed → fixed version, or the service's role), and the actions **Open report** (opens the report detail sheet, §5) and **Copy fix** when there is a single command. A provider incident shows its incident name and stage instead, with **Open status page**.
-- **Projects:** one row per project with its level colour, level name and `N act · N total`. Clicking a row equals clicking the column.
-- **Threats:** most urgent first, with the severity letter chip, title, which projects (or "N projects") and age. Clicking a row selects the pin.
-- **Filters** in the map header: All / Act now / Today, each with its count.
+### 16.8 Settings and first run (v2)
 
-### 17.5 States
-- **No projects:** the view is not offered; the first-run screen shows instead.
-- **No threats:** the columns stand alone, and a quiet note on the floor says "Nothing needs attention across N projects".
-- **Too many pins in one sector:** show the 12 most urgent per sector and a "+N more" label at the sector's outer edge that switches to the Board filtered to that kind.
+- **Settings** is a dialog with a left tab list: Projects / Sources / Checks. Each source row shows its name, what it is, how often it is read, its status (OK with age, a warning reason, or "Needs an API token") and an on/off switch. Under the list come "Add a source" (an RSS or Atom address, or an X search) and the X API token, which is stored in the Keychain.
+- **First run.** A faint, unlit sphere fills the main panel. In front of it is a dashed drop card: "Link your first project", the body text, Choose folder…, and the privacy line. Three step tiles run along the bottom: Pick the folder · Watch the board · Fix on a branch. Live intel runs unranked on the right.
+
+### 16.9 Project setup (v2)
+
+A sheet that opens from a project pill's menu or from Settings › Projects.
+
+- **Header:** a two-letter tile, the project name, its path, the time of the last scan and the package count, plus Show in Finder and Close.
+- **Coverage banner,** shown only when something can't be checked. It names the file, says what is missing and how to fix it. Example: "14 requirements without an exact version (==) cannot be checked. Pin them, for example with pip freeze."
+- **Lockfiles and manifests:** a table of file, ecosystem, packages and status (Read, or the warning, such as "14 not checked").
+- **Container images:** a table of image, the file it was found in, and the last Trivy scan ("2 high · 1 fixable", "Clean", "Floating tag").
+- **Fixes on a branch:** three read-only tiles (Git branch, package manager, test command) and one line explaining that fixes are made in a separate worktree and never pushed.
+- **Footer:** Stop monitoring (a red-tinted secondary button, confirmed in a dialog), "The folder itself is not touched", and Scan again.
+
+### 16.10 Components and states
+
+The `V2States` artboard is the reference for:
+
+- **The gauge at each level:** Clear, Guarded, Elevated, Severe. Lit ticks stop at the level, and the needle sits in its band.
+- **The sphere:** the hover and focus tooltip, a project in focus, and all clear.
+- **Controls:**
+  - The primary, secondary, focused and disabled buttons. The focus ring is a 2 px accent outline at 2 px offset on every control.
+  - Severity chips, and band pills.
+- **Checking:**
+  - A 3 px accent bar under the top bar, and "Checking mobile-app · 3 of 4 projects" with a count.
+  - Check now becomes "Checking…" and is disabled.
+  - Numbers update only when a project finishes.
+- **Writing the daily summary:** three skeleton lines and "Writing on this computer".
+- **A project that can't be read:** a red-tinted banner that names the project and the likely cause, and says the last scan is shown.
+
+### 16.11 Open questions
+
+- **The sphere's projection.** It is decorative, and the placement of the dots carries no meaning beyond "which project". If that is too much spectacle for a daily tool, the fallback is a flat dot map with the same continents and the same callouts.
+- **Glass on Windows and Linux.** The blur relies on the webview supporting `backdrop-filter`. Where it is not supported, use the solid fallback `#0D171B`.
+- **Overview as the start view.** People who live in the table may want the Board as the default; that could be a setting.

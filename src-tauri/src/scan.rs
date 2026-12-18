@@ -113,7 +113,6 @@ pub fn scan(root: &Path) -> Result<Scan, String> {
         list.sort_by(|a, b| (a.test, &a.path).cmp(&(b.test, &b.path)));
     }
     out.threats = crate::threats::find(root, &out.packages);
-    out.services = crate::radar::detect(root, &out.packages, &out.lockfiles);
     out.packages.extend(crate::threats::as_packages(&out.threats));
     Ok(out)
 }
