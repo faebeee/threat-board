@@ -111,7 +111,17 @@ describe("App", () => {
     await user.keyboard(`{${mod}>}r{/${mod}}`);
     expect(called("refresh")).toHaveLength(2);
     await user.keyboard(`{${mod}>},{/${mod}}`);
-    expect(screen.getByRole("dialog", { name: "Settings" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Settings" })).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "Settings sections" })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("opens settings before the first project, to add a GitHub repository", async () => {
+    const { user } = await start(makeSnapshot({ folders: [] }));
+    await user.click(screen.getByRole("button", { name: "Monitor a GitHub repository…" }));
+    expect(screen.getByRole("textbox", { name: "GitHub repository" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Settings" }));
+    expect(screen.getByRole("button", { name: "Settings" })).toHaveAttribute("aria-current", "page");
   });
 
   it("opens the source settings from the status bar", async () => {

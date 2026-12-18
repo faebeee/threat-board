@@ -316,12 +316,13 @@ dialog.confirm h1 { font-family: var(--display); font-size: 18px; }
 dialog.confirm form { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
 
 /* settings */
-.settings { display: flex; min-height: 560px; }
+.settings { display: flex; flex-direction: row; flex: 1; min-height: 560px; }
 .settings nav { width: 200px; flex: none; padding: 16px 12px; background: rgba(0, 0, 0, 0.2); border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 4px; }
 .settings nav button { padding: 10px; border: 0; border-radius: 8px; background: transparent; color: var(--text-2); text-align: left; }
 .settings nav button[aria-current="page"] { background: var(--hover); color: var(--text); font-weight: 500; }
 .settings .content { flex: 1; min-width: 0; padding: 24px 28px; overflow: auto; display: flex; flex-direction: column; gap: 22px; }
 .settings h2 { font-size: 15px; font-weight: 600; }
+.settings .content > * { max-width: 860px; }
 .list-box { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
 .list-box > li { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border-bottom: 1px solid var(--line-soft); }
 .list-box > li:last-child { border-bottom: 0; }

@@ -1,3 +1,3 @@
-export { SettingsDialog, type SettingsTab } from "./components/SettingsDialog";
+export { SettingsPage, type SettingsTab } from "./components/SettingsPage";
 export { SummarySettings } from "./components/SummarySettings";
 export { describeSource } from "./model/sources";

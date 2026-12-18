@@ -43,7 +43,7 @@ src/
     changes/            What changed since the board was marked as seen
     intel/              Advisories and news, merged, grouped and ranked for your code
     summary/            The daily summary on the board
-    settings/           The settings dialog: projects and GitHub repositories, GitHub sign-in, sources, checks and the summary's settings
+    settings/           The settings screen: projects and GitHub repositories, GitHub sign-in, sources, checks and the summary's settings
     onboarding/         First run, before any folder is added
   shared/
     api/                The boundary to the backend: commands, events, window access, the live snapshot

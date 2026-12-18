@@ -2,9 +2,9 @@ import { isMac } from "@/shared/lib/platform";
 import { Icon, type IconName } from "@/shared/ui";
 
 /** The screens of the window. */
-export type View = "overview" | "board" | "history";
+export type View = "overview" | "board" | "history" | "settings";
 
-const VIEWS: { id: View; label: string; icon: IconName; key: string }[] = [
+const VIEWS: { id: Exclude<View, "settings">; label: string; icon: IconName; key: string }[] = [
   { id: "overview", label: "Overview", icon: "globe", key: "1" },
   { id: "board", label: "Board", icon: "board", key: "2" },
   { id: "history", label: "Exposure history", icon: "branch", key: "3" },
@@ -13,13 +13,12 @@ const VIEWS: { id: View; label: string; icon: IconName; key: string }[] = [
 export interface RailProps {
   view: View;
   onView: (view: View) => void;
-  onSettings: () => void;
-  /** Before the first project there is nothing to switch between. */
+  /** Before the first project there is nothing to switch between; Settings is always there. */
   showViews: boolean;
 }
 
 /** The narrow bar on the left (DESIGN_SPEC.md §16.3): the mark, the screens and settings. */
-export function Rail({ view, onView, onSettings, showViews }: RailProps) {
+export function Rail({ view, onView, showViews }: RailProps) {
   return (
     <nav className={isMac ? "rail mac" : "rail"} aria-label="Screens" data-tauri-drag-region>
       <span className="rail-logo" title="Situation Board">
@@ -40,7 +39,13 @@ export function Rail({ view, onView, onSettings, showViews }: RailProps) {
           </button>
         ))}
       <span className="spacer" />
-      <button className="rail-btn" aria-label="Settings" title="Settings (⌘,)" onClick={onSettings}>
+      <button
+        className="rail-btn"
+        aria-label="Settings"
+        aria-current={view === "settings" ? "page" : undefined}
+        title="Settings (⌘,)"
+        onClick={() => onView("settings")}
+      >
         <Icon name="gear" size={18} width={1.6} />
       </button>
     </nav>

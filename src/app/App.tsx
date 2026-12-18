@@ -5,7 +5,7 @@ import type { Severity } from "@/shared/api";
 import { Board, Overview } from "@/features/board";
 import { HistoryView } from "@/features/history";
 import { FirstRun } from "@/features/onboarding";
-import { SettingsDialog, type SettingsTab } from "@/features/settings";
+import { SettingsPage, type SettingsTab } from "@/features/settings";
 import { ProblemBanner } from "./components/ProblemBanner";
 import { Rail, type View } from "./components/Rail";
 import { StatusBar } from "./components/StatusBar";
@@ -15,7 +15,7 @@ import { useFolderDrop } from "./hooks/useFolderDrop";
 import { useShortcuts } from "./hooks/useShortcuts";
 import { useTicker } from "./hooks/useTicker";
 
-const TITLES: Record<View, string> = { overview: "Situation", board: "Board", history: "Exposure history" };
+const TITLES: Record<View, string> = { overview: "Situation", board: "Board", history: "Exposure history", settings: "Settings" };
 
 /** The root: providers around the window. */
 export function App() {
@@ -37,11 +37,11 @@ function AppShell() {
   );
 }
 
-/** Rail, title bar, problems, the overview, the board or the first-run screen, status bar and settings. */
+/** Rail, title bar, problems, the screen in view (or the first-run screen) and the status bar. */
 export function Workspace({ progress }: { /** What the backend is doing, or empty. */ progress: string }) {
   const snapshot = useSnapshot();
   const [scope, setScope] = useState<string | null>(null);
-  const [settings, setSettings] = useState<SettingsTab | null>(null);
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>("projects");
   const [intelQuery, setIntelQuery] = useState("");
   const [view, setView] = useState<View>("overview");
   const [boardSeverity, setBoardSeverity] = useState<Severity | null>(null);
@@ -53,9 +53,13 @@ export function Workspace({ progress }: { /** What the backend is doing, or empt
     setBoardSeverity(severity);
     setView(next);
   };
+  const openSettings = (tab: SettingsTab) => {
+    setSettingsTab(tab);
+    setView("settings");
+  };
   useShortcuts({
     r: () => run(api.refresh()),
-    ",": () => setSettings("projects"),
+    ",": () => show("settings"),
     "1": () => show("overview"),
     "2": () => show("board"),
     "3": () => show("history"),
@@ -67,22 +71,24 @@ export function Workspace({ progress }: { /** What the backend is doing, or empt
 
   return (
     <div className="app" data-dragging={dragging || undefined}>
-      <Rail view={view} onView={(v) => show(v)} onSettings={() => setSettings("projects")} showViews={snapshot.folders.length > 0} />
+      <Rail view={view} onView={(v) => show(v)} showViews={snapshot.folders.length > 0} />
       <div className="main">
         <TopBar
-          title={snapshot.folders.length === 0 ? "Welcome" : TITLES[view]}
+          title={snapshot.folders.length === 0 && view !== "settings" ? "Welcome" : TITLES[view]}
           folder={folder}
           progress={progress}
           onPick={setScope}
           onAdd={choose}
-          onSettings={() => setSettings("projects")}
+          onSettings={() => openSettings("projects")}
         />
         {progress && <div className="progress-bar" role="status" aria-label={progress} />}
         <ProblemBanner addError={folders.error} errors={snapshot.errors} onDismiss={folders.clearError} />
 
         <div className="workspace">
-          {snapshot.folders.length === 0 ? (
-            <FirstRun onChoose={choose} />
+          {view === "settings" ? (
+            <SettingsPage tab={settingsTab} onTab={setSettingsTab} onAddProject={choose} />
+          ) : snapshot.folders.length === 0 ? (
+            <FirstRun onChoose={choose} onGithub={() => openSettings("projects")} />
           ) : view === "history" ? (
             <HistoryView />
           ) : view === "overview" ? (
@@ -98,9 +104,8 @@ export function Workspace({ progress }: { /** What the backend is doing, or empt
           )}
         </div>
 
-        <StatusBar onOpenSources={() => setSettings("sources")} />
+        <StatusBar onOpenSources={() => openSettings("sources")} />
       </div>
-      {settings && <SettingsDialog tab={settings} onTab={setSettings} onClose={() => setSettings(null)} onAddProject={choose} />}
     </div>
   );
 }

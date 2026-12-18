@@ -1,0 +1,40 @@
+import { ChecksSettings } from "./ChecksSettings";
+import { ProjectsSettings } from "./ProjectsSettings";
+import { SourcesSettings } from "./SourcesSettings";
+
+export type SettingsTab = "projects" | "sources" | "checks";
+
+const TABS: { id: SettingsTab; label: string }[] = [
+  { id: "projects", label: "Projects" },
+  { id: "sources", label: "Sources" },
+  { id: "checks", label: "Checks & alerts" },
+];
+
+export interface SettingsPageProps {
+  tab: SettingsTab;
+  onTab: (tab: SettingsTab) => void;
+  /** Asks for folders to monitor. */
+  onAddProject: () => void;
+}
+
+/** The settings screen: a section list on the left and the chosen section beside it. */
+export function SettingsPage({ tab, onTab, onAddProject }: SettingsPageProps) {
+  return (
+    <div className="board">
+      <div className="settings panel">
+        <nav aria-label="Settings sections">
+          {TABS.map((t) => (
+            <button key={t.id} aria-current={tab === t.id ? "page" : undefined} onClick={() => onTab(t.id)}>
+              {t.label}
+            </button>
+          ))}
+        </nav>
+        <section className="content" aria-label={TABS.find((t) => t.id === tab)?.label}>
+          {tab === "projects" && <ProjectsSettings onAdd={onAddProject} />}
+          {tab === "sources" && <SourcesSettings />}
+          {tab === "checks" && <ChecksSettings />}
+        </section>
+      </div>
+    </div>
+  );
+}

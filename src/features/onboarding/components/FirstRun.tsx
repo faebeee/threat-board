@@ -10,8 +10,14 @@ const STEPS = [
   { title: "Watch", text: "News, advisories and the status of your providers, ranked by how much they concern you." },
 ];
 
+export interface FirstRunProps {
+  onChoose: () => void;
+  /** Opens the settings where a GitHub repository can be added. */
+  onGithub: () => void;
+}
+
 /** The empty board: how to link the first project, what happens next, and which sources are already read. */
-export function FirstRun({ onChoose }: { onChoose: () => void }) {
+export function FirstRun({ onChoose, onGithub }: FirstRunProps) {
   const { sources } = useSnapshot();
   const feeds = sources.filter((s) => s.enabled);
   return (
@@ -22,12 +28,17 @@ export function FirstRun({ onChoose }: { onChoose: () => void }) {
             <Icon name="folder" size={40} color="var(--accent)" width={1.6} />
             <Panel.Title level={1}>Link your first project</Panel.Title>
             <p>
-              Drop a project folder anywhere on this window, or choose one. Situation Board reads its lockfiles, checks every installed version against
-              published advisories, and ranks security news by how much it concerns your code.
+              Drop a project folder anywhere on this window, choose one, or monitor a repository on GitHub. Situation Board reads its lockfiles, checks every
+              installed version against published advisories, and ranks security news by how much it concerns your code.
             </p>
-            <button className="btn primary big" onClick={onChoose}>
-              Choose folder…
-            </button>
+            <span className="inline-form centered">
+              <button className="btn primary big" onClick={onChoose}>
+                Choose folder…
+              </button>
+              <button className="btn big" onClick={onGithub}>
+                Monitor a GitHub repository…
+              </button>
+            </span>
             <span className="hint">{isMac ? "You can add more projects later from the project menu." : "You can add more projects later."}</span>
           </div>
           <ol className="steps">

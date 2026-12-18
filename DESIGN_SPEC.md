@@ -82,7 +82,7 @@ The four levels also differ in lightness, so they stay distinct for colour-blind
 - Secrets (Anthropic API key, X bearer token, GitHub token, NVD key) live in the **OS keychain** (`keyring` crate), never in the config file. The UI only shows "In Keychain".
 - Notifications: `@tauri-apps/plugin-notification` for new ACT NOW items; dock/taskbar badge = count of open ACT NOW items.
 - Tray/menu bar icon (optional, phase 2): dot coloured by threat level.
-- Settings is a separate window (880×880, not resizable). Project setup and report detail are in-window sheets.
+- Settings is a screen in the main window (§16.8). Project setup and report detail are in-window sheets.
 
 ## 4. Main window layout
 
@@ -344,7 +344,7 @@ Severity colours keep their meaning and lightness order: critical `#FF6161` (tex
 
 ### 16.3 Shell
 
-- **Icon rail** (72 px, left): logo, **Overview**, **Board**, **Exposure history** (a search form over the lockfile history, with a results table and how far back each project goes), **What changed** (opens the changes sheet), and Settings at the bottom. The active item gets the accent wash and a soft glow. Each item has an `aria-label` and a tooltip. On macOS the rail starts below the traffic lights, and the top bar is the drag region.
+- **Icon rail** (72 px, left): logo, **Overview**, **Board**, **Exposure history** (a search form over the lockfile history, with a results table and how far back each project goes), **What changed** (opens the changes sheet), and Settings at the bottom, which opens the settings screen. The active item gets the accent wash and a soft glow. Each item has an `aria-label` and a tooltip. On macOS the rail starts below the traffic lights, and the top bar is the drag region.
 - **Top bar**: the view title (Space Grotesk 26/500) with a one-line context under it ("4 projects · 2,850 installed packages · checked 2 min ago"). Then the **project scope** as a segmented pill group (All projects + one pill per project; it replaces the v1 project menu, and with more than 5 projects the overflow goes into a "More" menu). Then LIVE and **Check now**.
 - The rail and top bar are the same on every view.
 
@@ -412,7 +412,7 @@ The sheet keeps the §5 order. These parts change:
 
 ### 16.8 Settings and first run (v2)
 
-- **Settings** is a dialog with a left tab list: Projects / Sources / Checks. Each source row shows its name, what it is, how often it is read, its status (OK with age, a warning reason, or "Needs an API token") and an on/off switch. Under the list come "Add a source" (an RSS or Atom address, or an X search) and the X API token, which is stored in the Keychain.
+- **Settings** is a screen of its own, opened from the gear at the bottom of the rail, `⌘,`, the project menu or the status bar. A panel fills the workspace, with a left section list (Projects / Sources / Checks & alerts) and the chosen section beside it, its text kept to 860 px. It is reachable before the first project, so a GitHub repository can be the first one. Each source row shows its name, what it is, how often it is read, its status (OK with age, a warning reason, or "Needs an API token") and an on/off switch. Under the list come "Add a source" (an RSS or Atom address, or an X search) and the X API token, which is stored in the Keychain.
 - **First run.** A faint, unlit map fills the main panel. In front of it is a dashed drop card: "Link your first project", the body text, Choose folder…, and the privacy line. Three step tiles run along the bottom: Pick the folder · Watch the board · Fix on a branch. Live intel runs unranked on the right.
 
 ### 16.9 Project setup (v2)
