@@ -2,7 +2,7 @@ import { screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api";
 import { makeFolder, makeSnapshot, NOW } from "@/test/fixtures";
-import { saveDialog } from "@/test/tauri";
+import { openUrl, saveDialog } from "@/test/tauri";
 import { renderWithBoard } from "@/test/render";
 import { ProjectsSettings } from "./ProjectsSettings";
 
@@ -20,7 +20,7 @@ describe("ProjectsSettings", () => {
     await user.click(screen.getByRole("button", { name: "Remove broken" }));
     await user.click(screen.getByRole("button", { name: "Stop monitoring" }));
     expect(remove).toHaveBeenCalledWith("b");
-    await user.click(screen.getByRole("button", { name: "Add project…" }));
+    await user.click(screen.getByRole("button", { name: "Add folder…" }));
     expect(onAdd).toHaveBeenCalled();
   });
 
@@ -40,5 +40,23 @@ describe("ProjectsSettings", () => {
     await user.click(screen.getByRole("menuitem", { name: "SBOM with vulnerabilities (CycloneDX)…" }));
     expect(await screen.findByText("Saved shop.cdx.json")).toBeInTheDocument();
     expect(exportReport).toHaveBeenCalledWith("/work/shop", "cyclonedx", "/Users/me/shop.cdx.json");
+  });
+
+  it("shows a GitHub repository by name and branch, opens it on GitHub, and says its copy is deleted", async () => {
+    const remove = vi.spyOn(api, "removeFolder").mockResolvedValue();
+    const repo = makeFolder({
+      id: "github:acme/shop",
+      name: "acme/shop",
+      path: "/data/repos/acme__shop",
+      remote: { repo: "acme/shop", branch: "main", private: true, head: "abc", fetched: NOW },
+    });
+    const { user } = renderWithBoard(<ProjectsSettings onAdd={() => {}} />, { snapshot: makeSnapshot({ folders: [repo] }) });
+    expect(screen.getByText("github.com/acme/shop · main")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Open acme/shop on GitHub" }));
+    expect(openUrl).toHaveBeenCalledWith("https://github.com/acme/shop");
+    await user.click(screen.getByRole("button", { name: "Remove acme/shop" }));
+    expect(screen.getByText(/the app's copy of the repository is deleted/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Stop monitoring" }));
+    expect(remove).toHaveBeenCalledWith("github:acme/shop");
   });
 });

@@ -71,6 +71,6 @@ describe("AdvisoryItem", () => {
     );
     expect(screen.getByText(/Your code calls template, which this advisory names as affected/)).toBeInTheDocument();
     await userEvent.setup().click(screen.getByRole("button", { name: "src/mail.ts:12" }));
-    expect(reveal).toHaveBeenCalledWith("/work/shop", "src/mail.ts");
+    expect(reveal).toHaveBeenCalledWith("/work/shop", "src/mail.ts", 12);
   });
 });

@@ -4,6 +4,7 @@ mod engine;
 mod export;
 mod feeds;
 mod fix;
+mod github;
 mod group;
 mod history;
 mod images;
@@ -65,10 +66,55 @@ async fn add_folder(engine: Eng<'_>, path: String) -> Result<String, String> {
     Ok(path)
 }
 
+/// Starts monitoring a GitHub repository, given as `owner/name` or a link. Returns its id.
+#[tauri::command]
+async fn add_repo(engine: Eng<'_>, repo: String, branch: Option<String>) -> Result<String, String> {
+    let engine = engine.inner().clone();
+    engine.add_repo(&repo, branch).await
+}
+
+#[tauri::command]
+async fn github_use_gh(engine: Eng<'_>) -> Result<(), String> {
+    engine.github_use_gh().await
+}
+
+#[tauri::command]
+async fn github_set_token(engine: Eng<'_>, token: String) -> Result<(), String> {
+    engine.github_set_token(&token).await
+}
+
+/// Starts device sign-in; the code to enter appears in the snapshot.
+#[tauri::command]
+async fn github_device(engine: Eng<'_>) -> Result<(), String> {
+    engine.inner().clone().github_device().await
+}
+
+#[tauri::command]
+fn github_cancel_device(engine: Eng) {
+    engine.github_cancel_device();
+}
+
+#[tauri::command]
+fn github_disconnect(engine: Eng) -> Result<(), String> {
+    engine.github_disconnect()
+}
+
+#[tauri::command]
+async fn github_repos(engine: Eng<'_>) -> Result<Vec<github::RepoInfo>, String> {
+    engine.github_repos().await
+}
+
 #[tauri::command]
 async fn remove_folder(engine: Eng<'_>, id: String) -> Result<(), String> {
     {
         let mut s = engine.lock();
+        // The mirror of a GitHub repository is the app's own copy, so it goes too.
+        if let Some(f) = s.folders.iter().find(|f| f.id == id && f.remote.is_some()) {
+            let mirror = std::path::PathBuf::from(&f.path);
+            if mirror.starts_with(engine.data_dir().join("repos")) {
+                let _ = std::fs::remove_dir_all(mirror);
+            }
+        }
         s.folders.retain(|f| f.id != id);
         let prefix = format!("{id}|");
         s.dismissed.retain(|k, _| !k.starts_with(&prefix));
@@ -209,13 +255,20 @@ fn stop_fix(engine: Eng, id: String) {
     engine.stop_fix(&id);
 }
 
-/// Shows a file of a monitored folder in the file manager.
+/// Shows a file of a monitored folder in the file manager, or on GitHub for a repository monitored from there.
 #[tauri::command(async)]
-fn reveal(engine: Eng, folder_id: String, path: String) -> Result<(), String> {
+fn reveal(engine: Eng, folder_id: String, path: String, line: Option<usize>) -> Result<(), String> {
     if folder_id == MACHINE {
         let known = machine::places(&engine.lock().machine).contains(&path);
         let home = machine::home().filter(|_| known).ok_or("That file was not found by the check of this computer")?;
         return tauri_plugin_opener::reveal_item_in_dir(machine::expand(&home, &path)).map_err(|e| e.to_string());
+    }
+    let remote = engine.lock().folders.iter().find(|f| f.id == folder_id).and_then(|f| f.remote.clone());
+    if let Some(r) = remote {
+        if path.split('/').any(|p| p == "..") {
+            return Err("That file is not in a monitored repository".into());
+        }
+        return tauri_plugin_opener::open_url(github::file_url(&r, &path, line.unwrap_or(0)), None::<&str>).map_err(|e| e.to_string());
     }
     let known = engine.lock().folders.iter().any(|f| f.id == folder_id);
     let file = Path::new(&folder_id).join(path);
@@ -253,7 +306,14 @@ pub fn run() {
             snapshot,
             refresh,
             add_folder,
+            add_repo,
             remove_folder,
+            github_use_gh,
+            github_set_token,
+            github_device,
+            github_cancel_device,
+            github_disconnect,
+            github_repos,
             set_dismissed,
             exposure,
             export_report,

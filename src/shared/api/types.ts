@@ -17,6 +17,49 @@ export interface Folder {
   unchecked: number;
   lockfiles: { path: string; ecosystem: string; packageCount: number; warning: string | null }[];
   uncovered: string[];
+  /** Set when the project is a GitHub repository the app keeps a mirror of; `path` is then that mirror. */
+  remote: Remote | null;
+}
+
+/** A GitHub repository monitored through a mirror. */
+export interface Remote {
+  /** `owner/name` */
+  repo: string;
+  branch: string;
+  private: boolean;
+  /** Commit the last check read. */
+  head: string;
+  /** When the mirror was last confirmed up to date. */
+  fetched: number;
+}
+
+/** The GitHub sign-in. The token stays in the keychain. */
+export interface GithubAccount {
+  login: string | null;
+  method: "gh" | "device" | "token" | null;
+  /** Set when GitHub stopped accepting the sign-in. */
+  error: string | null;
+  /** This build can sign in through GitHub's device flow. */
+  deviceFlow: boolean;
+}
+
+/** A device sign-in that waits for the code to be entered on GitHub. */
+export interface DeviceSignIn {
+  userCode: string;
+  uri: string;
+  expires: number;
+  /** Why it ended without success. */
+  error: string | null;
+}
+
+/** A repository the signed-in account can read. */
+export interface RepoInfo {
+  repo: string;
+  private: boolean;
+  defaultBranch: string;
+  description: string;
+  /** ISO date of the last push. */
+  pushed: string;
 }
 
 export interface Finding {
@@ -296,6 +339,9 @@ export interface Snapshot {
   summary: Summary | null;
   machine: MachineSummary;
   histories: HistoryInfo[];
+  github: GithubAccount;
+  /** A device sign-in to GitHub in progress. */
+  githubDevice: DeviceSignIn | null;
   hasTrivy: boolean;
   writingSummary: boolean;
   summaryError: string | null;

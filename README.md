@@ -15,6 +15,34 @@ pnpm install:app    # build a release and install it
 
 Needs Node, pnpm and Rust.
 
+## GitHub repositories
+
+Besides folders on this computer, Settings, Projects can monitor a GitHub repository by name (`owner/name`) or link, on its default branch or one you name. Public repositories work without signing in; private ones need a GitHub sign-in:
+
+- **Sign in with GitHub**: GitHub's device sign-in. The app shows a code, you enter it on github.com and approve. Only in builds that set `SITUATION_BOARD_GITHUB_CLIENT_ID` (see below).
+- **Use my gh login**: takes the token of the [gh](https://cli.github.com) tool, when it is signed in to github.com.
+- **A token**: a fine-grained token with read-only access to Contents and Metadata.
+
+The token is kept in the system keychain. Once signed in, "Choose from your repositories" lists what the account can read.
+
+The app keeps its own copy of each repository in `repos/` in its data directory: a clone without the contents of old files. At each check it asks GitHub whether the branch moved, which does not count against the rate limit when nothing changed, and fetches only then. Old lockfiles for the exposure history are downloaded in one request when the history is read. The token reaches git through environment variables, so it is not written into the copy's configuration or shown on a command line. Removing the project deletes the copy.
+
+Everything else works as for a folder: ranking, import tracing, affected functions, secrets, history and exports. The differences:
+
+- File links open the file on GitHub, at the commit that was checked.
+- Fixes are not applied: the plan shows the command to run in your own checkout.
+- The copy is not watched for changes; the check interval in Settings sets how soon new commits are seen.
+
+### Building with device sign-in
+
+Register a [GitHub App](https://github.com/settings/apps/new) with "Enable Device Flow" on, no webhook, and the repository permissions Contents and Metadata set to read-only. Turn off "Expire user authorization tokens", as the app cannot refresh them without a client secret. Install the app on the accounts and organisations whose repositories you want to monitor. Then build with its client id:
+
+```sh
+SITUATION_BOARD_GITHUB_CLIENT_ID=Iv23li… pnpm install:app
+```
+
+The client id is public; no client secret is needed or used.
+
 ## How findings are ranked
 
 Every installed version found in a lockfile is checked against [OSV](https://osv.dev). Each match is then placed by how close it is to your code:
@@ -126,14 +154,14 @@ A changed lockfile triggers a new scan. Everything is checked again on the inter
 | FIRST (EPSS) | CVE ids found in your folders |
 | VS Code Marketplace, Open VSX | Ids of your installed editor extensions, at most once a week, when "Look up editor extensions" is on |
 | npm, PyPI, crates.io | Name and version of each installed package and global tool, once, to find its release date. Packages from private registries in `.npmrc` are left out. Can be turned off in Settings |
-| GitHub | Names of the actions you pin with "Apply on a new branch" |
+| GitHub | Names of the actions you pin with "Apply on a new branch". For monitored GitHub repositories: the account's repository list when you open the picker, the branch head at each check, and git fetches of those repositories, signed with your token |
 | Package registries | Whatever your package manager sends when you apply a fix |
 | Image registries | Names of the images you scan with Trivy, which also downloads its vulnerability database |
 | endoflife.date | Nothing about your code |
 | GitHub advisories, CISA | Nothing about your code |
 | Your news sources | Nothing about your code |
 
-Source code stays on your computer. State is kept in `state.json` in the app's data directory, and the X token in the system keychain. Set `SITUATION_BOARD_DATA` to run against another data directory.
+Source code stays on your computer; for GitHub repositories it is downloaded to it, never sent anywhere. State is kept in `state.json` in the app's data directory, copies of GitHub repositories in `repos/` next to it, and the X and GitHub tokens in the system keychain. Set `SITUATION_BOARD_DATA` to run against another data directory.
 
 ## X
 
@@ -157,6 +185,7 @@ X can only be read through its [paid API](https://docs.x.com/x-api/getting-start
 - `src-tauri/src/export.rs`: CycloneDX and OpenVEX files
 - `src-tauri/src/reach.rs`: search for the functions an advisory names as affected
 - `src-tauri/src/marketplace.rs`: listings of editor extensions
+- `src-tauri/src/github.rs`: GitHub sign-in and the copies of monitored repositories
 - `src-tauri/src/group.rs`: groups reports about the same event
 - `src-tauri/src/summary.rs`, `src-tauri/apple/`: daily summary
 - `src-tauri/src/engine.rs`: state, schedule, file watching, notifications

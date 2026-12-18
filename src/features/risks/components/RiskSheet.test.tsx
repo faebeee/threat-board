@@ -28,7 +28,7 @@ describe("RiskSheet", () => {
     expect(screen.getByText("Secrets · shop")).toBeInTheDocument();
     expect(screen.getByText(secret.advice)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: ".env:1" }));
-    expect(reveal).toHaveBeenCalledWith(secret.folderId, ".env");
+    expect(reveal).toHaveBeenCalledWith(secret.folderId, ".env", 1);
     await user.selectOptions(screen.getByRole("combobox", { name: "Dismiss" }), "Already revoked");
     await user.click(screen.getByRole("button", { name: "Dismiss" }));
     expect(dismiss).toHaveBeenCalledWith("/work/shop|risk", ["secret:1"], { reason: "Already revoked", status: "mitigated", reviewDays: 0 });

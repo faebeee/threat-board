@@ -19,6 +19,13 @@ async function callAll() {
   await api.snapshot();
   await api.refresh();
   await api.addFolder("/work/shop");
+  await api.addRepo("acme/shop", null);
+  await api.githubUseGh();
+  await api.githubSetToken("t");
+  await api.githubDevice();
+  await api.githubCancelDevice();
+  await api.githubDisconnect();
+  await api.githubRepos();
   await api.removeFolder("f");
   await api.dismiss("row", ["A"], { reason: "Accepted risk", status: "accepted", reviewDays: 90 });
   await api.restore("row", ["A"]);
@@ -51,8 +58,12 @@ describe("api", () => {
     await api.restore("row", ["A"]);
     await api.exportReport("f", "cyclonedx", "/tmp/x.json");
     await api.startFix("row", false);
+    await api.addRepo("acme/shop", "main");
+    await api.reveal("github:acme/shop", "src/a.ts", 12);
     expect(invokeMock).toHaveBeenCalledWith("set_dismissed", { rowKey: "row", advisories: ["A"], decision: { reason: null } });
     expect(invokeMock).toHaveBeenCalledWith("export_report", { folderId: "f", format: "cyclonedx", path: "/tmp/x.json" });
     expect(invokeMock).toHaveBeenCalledWith("start_fix", { target: "row", tests: false });
+    expect(invokeMock).toHaveBeenCalledWith("add_repo", { repo: "acme/shop", branch: "main" });
+    expect(invokeMock).toHaveBeenCalledWith("reveal", { folderId: "github:acme/shop", path: "src/a.ts", line: 12 });
   });
 });

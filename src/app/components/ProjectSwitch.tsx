@@ -1,5 +1,5 @@
 import type { Folder, PackageRow } from "@/shared/api";
-import { homeRelative } from "@/shared/lib/folders";
+import { folderLocation } from "@/shared/lib/folders";
 import { Icon, Menu } from "@/shared/ui";
 
 export interface ProjectSwitchProps {
@@ -18,9 +18,9 @@ export function ProjectSwitch({ folders, packages, current, onPick, onAdd, onSet
   const actCount = (id: string) => packages.filter((p) => p.tier === "act" && p.folderId === id).length;
   return (
     <Menu className="project-switch">
-      <Menu.Trigger title={folder?.path}>
+      <Menu.Trigger title={folder && (folder.remote ? folderLocation(folder) : folder.path)}>
         <strong className="clip">{folder ? folder.name : "All projects"}</strong>
-        {folder && <span className="path clip">{homeRelative(folder.path)}</span>}
+        {folder && <span className="path clip">{folderLocation(folder)}</span>}
         <Icon name="chevron" size={14} color="var(--muted)" />
       </Menu.Trigger>
       <Menu.List>
@@ -32,7 +32,7 @@ export function ProjectSwitch({ folders, packages, current, onPick, onAdd, onSet
         {folders.map((f) => {
           const act = actCount(f.id);
           return (
-            <Menu.Item key={f.id} current={f.id === current} onSelect={() => onPick(f.id)} title={f.path}>
+            <Menu.Item key={f.id} current={f.id === current} onSelect={() => onPick(f.id)} title={f.remote ? folderLocation(f) : f.path}>
               <span className="clip">{f.name}</span>
               {act > 0 && (
                 <span className="count" aria-label={`${act} need action`}>

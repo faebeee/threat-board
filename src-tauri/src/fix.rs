@@ -76,6 +76,17 @@ pub struct PlanView {
     blocked: Option<String>,
 }
 
+impl Plan {
+    pub fn folder_id(&self) -> &str {
+        &self.folder_id
+    }
+
+    /// Keeps the app from applying it, with the reason; the command is still shown.
+    pub fn block(&mut self, why: String) {
+        self.blocked = Some(why);
+    }
+}
+
 fn join(args: &[String]) -> String {
     args.iter().map(|a| quote(a)).collect::<Vec<_>>().join(" ")
 }

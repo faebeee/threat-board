@@ -59,6 +59,11 @@ pub fn command(tool: &str, args: &[impl AsRef<str>], dir: &Path) -> Result<Comma
 
 /// Runs a quick local tool, such as git, to the end on the current thread, feeding `input` to it.
 pub fn run_blocking(tool: &str, args: &[&str], dir: &Path, input: Option<Vec<u8>>) -> Result<Vec<u8>, String> {
+    run_blocking_env(tool, args, dir, input, &[])
+}
+
+/// Like `run_blocking`, with extra environment variables.
+pub fn run_blocking_env(tool: &str, args: &[&str], dir: &Path, input: Option<Vec<u8>>, env: &[(String, String)]) -> Result<Vec<u8>, String> {
     use std::io::Write;
     let program = find(tool).ok_or_else(|| format!("{tool} is not installed, or not on your PATH"))?;
     let mut child = std::process::Command::new(program)
@@ -66,6 +71,7 @@ pub fn run_blocking(tool: &str, args: &[&str], dir: &Path, input: Option<Vec<u8>
         .current_dir(dir)
         .env("PATH", &*PATH)
         .env("GIT_TERMINAL_PROMPT", "0")
+        .envs(env.iter().map(|(k, v)| (k, v)))
         .stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

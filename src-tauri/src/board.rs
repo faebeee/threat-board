@@ -40,6 +40,7 @@ pub struct Snapshot {
     summary: Option<Summary>,
     machine: MachineView,
     histories: Vec<HistoryView>,
+    github: GithubView,
     #[serde(flatten)]
     status: Status,
 }
@@ -70,10 +71,43 @@ struct HistoryView {
 #[derive(Serialize, Default, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct Status {
+    /// Device sign-in to GitHub that waits for the user to enter the code.
+    pub github_device: Option<DeviceView>,
     pub has_x_token: bool,
     pub has_trivy: bool,
     pub writing_summary: bool,
     pub summary_error: Option<String>,
+}
+
+#[derive(Serialize, Default, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct DeviceView {
+    pub user_code: String,
+    pub uri: String,
+    pub expires: i64,
+    /// Why the sign-in ended without success.
+    pub error: Option<String>,
+}
+
+/// The GitHub sign-in, without the token.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct GithubView {
+    login: Option<String>,
+    method: Option<String>,
+    error: Option<String>,
+    /// This build can sign in through GitHub's device flow.
+    device_flow: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RemoteView {
+    repo: String,
+    branch: String,
+    private: bool,
+    head: String,
+    fetched: i64,
 }
 
 #[derive(Serialize)]
@@ -88,6 +122,7 @@ struct FolderView {
     unchecked: usize,
     lockfiles: Vec<Lockfile>,
     uncovered: Vec<String>,
+    remote: Option<RemoteView>,
 }
 
 #[derive(Debug, Serialize)]
@@ -560,12 +595,25 @@ pub fn snapshot(s: &State, status: Status) -> Snapshot {
                     .count(),
                 lockfiles: f.scan.lockfiles.clone(),
                 uncovered: f.scan.uncovered.clone(),
+                remote: f.remote.as_ref().map(|r| RemoteView {
+                    repo: r.repo.clone(),
+                    branch: r.branch.clone(),
+                    private: r.private,
+                    head: r.head.clone(),
+                    fetched: r.fetched,
+                }),
             })
             .collect(),
         changes: changes::diff(s, &packages, &risks),
         images: threats::images(s),
         fixes: s.fixes.clone(),
         summary: s.summary.clone(),
+        github: GithubView {
+            login: s.github.as_ref().map(|a| a.login.clone()),
+            method: s.github.as_ref().map(|a| a.method.clone()),
+            error: s.github.as_ref().and_then(|a| a.error.clone()),
+            device_flow: crate::github::CLIENT_ID.is_some(),
+        },
         machine: MachineView {
             scanned: if s.settings.machine { s.machine.scanned } else { 0 },
             tools: s.machine.packages.iter().filter(|p| !p.lockfile.ends_with(".json")).count(),

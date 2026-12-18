@@ -29,17 +29,20 @@ pub fn key(root: &Path, lockfiles: &[Lockfile]) -> Result<String, String> {
     Ok(std::iter::once(head).chain(lockfiles.iter().map(|l| l.path.clone())).collect::<Vec<_>>().join("|"))
 }
 
+/// Called with the blobs the history is about to read, so a mirror can download them in one go.
+pub type Prefetch<'a> = &'a dyn Fn(&[String]);
+
 /// Returns a new history when HEAD or the lockfiles changed since `previous` was built.
-pub fn refresh(root: &Path, lockfiles: &[Lockfile], previous: Option<&History>) -> Option<History> {
+pub fn refresh(root: &Path, lockfiles: &[Lockfile], previous: Option<&History>, prefetch: Prefetch) -> Option<History> {
     match key(root, lockfiles) {
         Ok(k) if previous.is_some_and(|p| p.key == k) => None,
-        Ok(k) => Some(build(root, lockfiles, k)),
+        Ok(k) => Some(build(root, lockfiles, k, prefetch)),
         Err(e) if previous.is_some_and(|p| p.error.as_ref() == Some(&e)) => None,
         Err(e) => Some(History { error: Some(e), built: now(), ..Default::default() }),
     }
 }
 
-fn build(root: &Path, lockfiles: &[Lockfile], key: String) -> History {
+fn build(root: &Path, lockfiles: &[Lockfile], key: String, prefetch: Prefetch) -> History {
     let prefix = git(root, &["rev-parse", "--show-prefix"], None).map(line).unwrap_or_default();
     let mut out = History { key, built: now(), ..Default::default() };
     let mut logs = vec![];
@@ -53,6 +56,7 @@ fn build(root: &Path, lockfiles: &[Lockfile], key: String) -> History {
         blobs.extend(changes.iter().map(|(_, b)| b.clone()).filter(|b| b != DELETED));
         logs.push((l, changes));
     }
+    prefetch(&blobs.iter().cloned().collect::<Vec<_>>());
     let contents = cat(root, blobs);
     for (lock, changes) in logs {
         out.commits += changes.len();
@@ -434,7 +438,7 @@ mod tests {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
         let scan = crate::scan::scan(root).unwrap();
         let started = std::time::Instant::now();
-        let h = refresh(root, &scan.lockfiles, None).unwrap();
+        let h = refresh(root, &scan.lockfiles, None, &|_| {}).unwrap();
         println!("{} changes, {} packages, {:?}", h.commits, h.spans.len(), started.elapsed());
         assert!(h.error.is_none());
     }
@@ -452,10 +456,10 @@ mod tests {
             run(&["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", v]);
         }
         let locks = [Lockfile { path: "package-lock.json".into(), ecosystem: "npm".into(), package_count: 1, warning: None }];
-        let h = refresh(root, &locks, None).unwrap();
+        let h = refresh(root, &locks, None, &|_| {}).unwrap();
         assert_eq!(h.commits, 2);
         let spans = &h.spans["npm|evil"];
         assert_eq!(spans.iter().map(|s| (s.version.as_str(), s.until == 0, s.script)).collect::<Vec<_>>(), [("1.0.0", false, true), ("1.1.0", true, true)]);
-        assert!(refresh(root, &locks, Some(&h)).is_none(), "nothing changed");
+        assert!(refresh(root, &locks, Some(&h), &|_| {}).is_none(), "nothing changed");
     }
 }

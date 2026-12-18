@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { Decision, ExposureAnswer, ExposureQuery, FixPlan, ReportFormat, Settings, Snapshot, SummaryModels } from "./types";
+import type { Decision, ExposureAnswer, ExposureQuery, FixPlan, RepoInfo, ReportFormat, Settings, Snapshot, SummaryModels } from "./types";
 
 /**
  * Typed wrappers around the Tauri commands registered in `src-tauri/src/lib.rs`.
@@ -13,6 +13,15 @@ export const api = {
   refresh: () => invoke<void>("refresh"),
   /** Starts monitoring a folder and resolves with its id. */
   addFolder: (path: string) => invoke<string>("add_folder", { path }),
+  /** Starts monitoring a GitHub repository, named `owner/name` or by link; null branch means its default branch. Returns the project id. */
+  addRepo: (repo: string, branch: string | null) => invoke<string>("add_repo", { repo, branch }),
+  githubUseGh: () => invoke<void>("github_use_gh"),
+  githubSetToken: (token: string) => invoke<void>("github_set_token", { token }),
+  /** Starts device sign-in; the code to enter appears as `githubDevice` in the snapshot. */
+  githubDevice: () => invoke<void>("github_device"),
+  githubCancelDevice: () => invoke<void>("github_cancel_device"),
+  githubDisconnect: () => invoke<void>("github_disconnect"),
+  githubRepos: () => invoke<RepoInfo[]>("github_repos"),
   removeFolder: (id: string) => invoke<void>("remove_folder", { id }),
   /** Sets advisories of a row, or one risk (row `<folder>|risk`), aside. The backend records the facts it relied on. */
   dismiss: (rowKey: string, advisories: string[], decision: Decision) => invoke<void>("set_dismissed", { rowKey, advisories, decision }),
@@ -29,7 +38,8 @@ export const api = {
   setXToken: (token: string) => invoke<void>("set_x_token", { token }),
   setSettings: (settings: Settings) => invoke<void>("set_settings", { settings }),
   /** Shows a file of a project in the file manager. An empty path shows the project folder. */
-  reveal: (folderId: string, path: string) => invoke<void>("reveal", { folderId, path }),
+  /** Shows a file in the file manager, or at `line` on GitHub for a repository monitored from there. */
+  reveal: (folderId: string, path: string, line = 0) => invoke<void>("reveal", { folderId, path, line }),
   /** Starts comparing "what changed" from now on. */
   markSeen: () => invoke<void>("mark_seen"),
   scanImage: (image: string) => invoke<void>("scan_image", { image }),

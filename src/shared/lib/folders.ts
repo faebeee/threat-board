@@ -13,6 +13,12 @@ export const coverageGaps = (folder: Folder): number => folder.lockfiles.filter(
 /** Shortens the home directory to "~" for display. */
 export const homeRelative = (path: string): string => path.replace(/^\/Users\/[^/]+/, "~");
 
+/** Where a project lives, for display: its folder, or its repository and branch on GitHub. */
+export const folderLocation = (f: Folder): string => (f.remote ? `github.com/${f.remote.repo} · ${f.remote.branch}` : homeRelative(f.path));
+
+/** The repository's page on GitHub. */
+export const repoUrl = (repo: string): string => `https://github.com/${repo}`;
+
 /** Sums a number over the given folders. */
 export const sumOf = (folders: Folder[], value: (f: Folder) => number): number => folders.reduce((n, f) => n + value(f), 0);
 

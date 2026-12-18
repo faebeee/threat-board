@@ -61,6 +61,34 @@ pub struct State {
     pub past_vulns: HashMap<String, Vuln>,
     /// `marketplace|extension id` -> what the marketplace says about it.
     pub listings: HashMap<String, Listing>,
+    pub github: Option<GithubAccount>,
+}
+
+/// A GitHub repository the app keeps a mirror of.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Remote {
+    /// `owner/name`
+    pub repo: String,
+    pub branch: String,
+    pub private: bool,
+    /// Commit the mirror is at.
+    pub head: String,
+    /// Answer tag of the last branch lookup, so an unchanged branch costs nothing.
+    pub etag: String,
+    /// When the mirror was last brought up to date.
+    pub fetched: i64,
+}
+
+/// The GitHub account the app signed in with. The token itself is in the keychain.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GithubAccount {
+    pub login: String,
+    /// gh | device | token
+    pub method: String,
+    /// Set when GitHub stopped accepting the token.
+    pub error: Option<String>,
 }
 
 /// Where the affected functions of an advisory appear in the code that imports the package.
@@ -309,7 +337,10 @@ impl Default for Settings {
 pub struct Folder {
     pub id: String,
     pub name: String,
+    /// The folder on disk; for a GitHub repository, its mirror in the app's data folder.
     pub path: String,
+    /// Set when the folder is a mirror of a GitHub repository.
+    pub remote: Option<Remote>,
     pub last_scan: i64,
     pub error: Option<String>,
     pub scan: Scan,

@@ -1,4 +1,4 @@
-import { api } from "@/shared/api";
+import { api, useSnapshot } from "@/shared/api";
 import { REVEAL_LABEL } from "@/shared/lib/platform";
 import { useAction } from "./toastContext";
 
@@ -19,14 +19,20 @@ export interface FileLinksProps {
   total?: number;
 }
 
-/** Files of a project, each one revealed in the file manager on click. */
+/** Files of a project, each one revealed in the file manager on click, or opened on GitHub for a repository monitored from there. */
 export function FileLinks({ folderId, files, limit = 20, total = files.length }: FileLinksProps) {
   const run = useAction();
+  const remote = useSnapshot().folders.some((f) => f.id === folderId && f.remote);
   const shown = files.slice(0, limit);
   return (
     <span className="imports">
       {shown.map((f) => (
-        <button key={`${f.path}:${f.line}`} className="link-btn" title={REVEAL_LABEL} onClick={() => run(api.reveal(folderId, f.path))}>
+        <button
+          key={`${f.path}:${f.line}`}
+          className="link-btn"
+          title={remote ? "Open on GitHub" : REVEAL_LABEL}
+          onClick={() => run(api.reveal(folderId, f.path, f.line))}
+        >
           {f.path}
           {f.line > 0 && `:${f.line}`}
           {f.note && ` ${f.note}`}

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeFolder, NOW } from "@/test/fixtures";
-import { coverageGaps, describeFolder, describeHistory, folderName, homeRelative, MACHINE_ID, sumOf } from "./folders";
+import { coverageGaps, describeFolder, describeHistory, folderLocation, folderName, homeRelative, MACHINE_ID, repoUrl, sumOf } from "./folders";
 
 describe("folders", () => {
   beforeEach(() => vi.useFakeTimers({ now: NOW * 1000, toFake: ["Date"] }));
@@ -32,5 +32,14 @@ describe("folders", () => {
     expect(describeHistory(h)).toBe("12 lockfile changes in the git history since Dec 17, 2026");
     expect(describeHistory({ ...h, commits: 0 })).toBe("No lockfile changes in the git history");
     expect(describeHistory({ ...h, error: "Not in a git repository" })).toBe("Not in a git repository");
+  });
+});
+
+describe("folderLocation", () => {
+  it("shows a folder relative to the home folder, and a repository with its branch", () => {
+    expect(folderLocation(makeFolder({ path: "/Users/me/work/shop" }))).toBe("~/work/shop");
+    const remote = { repo: "acme/shop", branch: "main", private: false, head: "", fetched: 0 };
+    expect(folderLocation(makeFolder({ remote }))).toBe("github.com/acme/shop · main");
+    expect(repoUrl("acme/shop")).toBe("https://github.com/acme/shop");
   });
 });

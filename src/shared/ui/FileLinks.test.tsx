@@ -1,6 +1,7 @@
 import { screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api";
+import { makeFolder, makeSnapshot } from "@/test/fixtures";
 import { renderWithBoard } from "@/test/render";
 import { FileLinks } from "./FileLinks";
 
@@ -18,7 +19,17 @@ describe("FileLinks", () => {
     );
     expect(screen.getByRole("button", { name: "Dockerfile" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "src/a.ts:3 (test)" }));
-    expect(reveal).toHaveBeenCalledWith("f", "src/a.ts");
+    expect(reveal).toHaveBeenCalledWith("f", "src/a.ts", 3);
+  });
+
+  it("opens the file on GitHub for a repository monitored from there", async () => {
+    const reveal = vi.spyOn(api, "reveal").mockResolvedValue();
+    const repo = makeFolder({ id: "github:acme/shop", remote: { repo: "acme/shop", branch: "main", private: true, head: "abc", fetched: 1 } });
+    const { user } = renderWithBoard(<FileLinks folderId={repo.id} files={[{ path: "src/a.ts", line: 3 }]} />, { snapshot: makeSnapshot({ folders: [repo] }) });
+    const link = screen.getByRole("button", { name: "src/a.ts:3" });
+    expect(link).toHaveAttribute("title", "Open on GitHub");
+    await user.click(link);
+    expect(reveal).toHaveBeenCalledWith(repo.id, "src/a.ts", 3);
   });
 
   it("counts the files it does not list", () => {

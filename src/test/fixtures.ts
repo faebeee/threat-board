@@ -15,6 +15,7 @@ export const makeFolder = (o: Partial<Folder> = {}): Folder => ({
   unchecked: 0,
   lockfiles: [{ path: "package-lock.json", ecosystem: "npm", packageCount: 120, warning: null }],
   uncovered: [],
+  remote: null,
   ...o,
 });
 
@@ -181,6 +182,8 @@ export const makeSnapshot = (o: Partial<Snapshot> = {}): Snapshot => ({
   summary: null,
   machine: { scanned: 0, tools: 0, extensions: 0, mcpServers: 0, credentials: 0 },
   histories: [],
+  github: { login: null, method: null, error: null, deviceFlow: true },
+  githubDevice: null,
   hasTrivy: false,
   writingSummary: false,
   summaryError: null,
