@@ -9,6 +9,7 @@ The rules are in [AGENTS.md](../AGENTS.md). This document explains them.
 | Command | What it does |
 | --- | --- |
 | `pnpm tauri dev` | Runs the app with hot reload |
+| `pnpm install:app` | Builds a release and installs it: into Applications on macOS, installers elsewhere |
 | `pnpm dev` | Runs only the web part at `localhost:1420`. Backend calls fail there, so use it for layout work only |
 | `pnpm test` | Runs the unit and component tests once |
 | `pnpm test:watch` | Runs the tests again on every change |

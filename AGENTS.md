@@ -15,6 +15,7 @@ Situation Board is a Tauri 2 desktop app. It watches local project folders, matc
 | --- | --- |
 | `pnpm install` | After pulling changes to `package.json` |
 | `pnpm tauri dev` | Run the app |
+| `pnpm install:app` | Build a release and install it on this computer (`scripts/install-app.mjs`) |
 | `pnpm check` | **Before you say you are done**: type check, lint, format check and all tests |
 | `pnpm test:watch` | While working on the frontend |
 | `pnpm format` | Format code and config |

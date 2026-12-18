@@ -8,7 +8,10 @@ A desktop app that tells you which published vulnerabilities reach your code, an
 pnpm install
 pnpm tauri dev      # development
 pnpm tauri build    # installable app
+pnpm install:app    # build a release and install it
 ```
+
+`pnpm install:app` puts the app in `/Applications` on macOS (or `~/Applications` when that is not writable), replacing the copy there. A running copy is quit first and started again afterwards. On Windows and Linux it builds the installers and prints where they are.
 
 Needs Node, pnpm and Rust.
 
