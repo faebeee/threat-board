@@ -1,0 +1,74 @@
+import { useEffect, useState } from "react";
+import { api, type Settings, type SummaryModels } from "@/shared/api";
+import { useUpdateSettings } from "../hooks/useUpdateSettings";
+
+/** Where the summary is written, when, and with which Ollama model. Shows whether each model is available. */
+export function SummarySettings({ settings }: { settings: Settings }) {
+  const [models, setModels] = useState<SummaryModels | null>(null);
+  useEffect(() => {
+    let current = true;
+    api.summaryModels().then(
+      (m) => current && setModels(m),
+      () => current && setModels({ appleProblem: "could not be checked", ollamaRunning: false, ollama: [] }),
+    );
+    return () => {
+      current = false;
+    };
+  }, []);
+  const set = useUpdateSettings(settings);
+  const ollama = settings.summaryProvider === "ollama" || (settings.summaryProvider === "auto" && !!models?.appleProblem);
+  return (
+    <div className="stack tight">
+      <h2>Daily summary</h2>
+      <p className="hint">
+        A short briefing about what affects your projects. The model runs on this computer, and nothing is sent anywhere. Ollama's cloud models are left out for
+        that reason.
+      </p>
+      <div className="two-col">
+        <label className="field">
+          <span>Written by</span>
+          <select value={settings.summaryProvider} onChange={(e) => set({ summaryProvider: e.target.value as Settings["summaryProvider"] })}>
+            <option value="auto">Automatic: Apple Intelligence, or else Ollama</option>
+            <option value="apple">Apple Intelligence</option>
+            <option value="ollama">Ollama</option>
+            <option value="off">Off</option>
+          </select>
+        </label>
+        {settings.summaryProvider !== "off" && (
+          <label className="field">
+            <span>Not before</span>
+            <select value={settings.summaryHour} onChange={(e) => set({ summaryHour: Number(e.target.value) })}>
+              {Array.from({ length: 24 }, (_, h) => (
+                <option key={h} value={h}>
+                  {h}:00
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {ollama && models && models.ollama.length > 0 && (
+          <label className="field">
+            <span>Ollama model</span>
+            <select value={settings.summaryModel} onChange={(e) => set({ summaryModel: e.target.value })}>
+              <option value="">First one ({models.ollama[0]})</option>
+              {models.ollama.map((m) => (
+                <option key={m}>{m}</option>
+              ))}
+            </select>
+          </label>
+        )}
+      </div>
+      {models && settings.summaryProvider !== "off" && (
+        <p className="hint">
+          Apple Intelligence: {models.appleProblem ?? "ready"}. Ollama:{" "}
+          {!models.ollamaRunning
+            ? "not running"
+            : models.ollama.length === 0
+              ? "running, but without a local model"
+              : `${models.ollama.length} local model${models.ollama.length === 1 ? "" : "s"}`}
+          .
+        </p>
+      )}
+    </div>
+  );
+}

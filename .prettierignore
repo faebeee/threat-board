@@ -1,0 +1,9 @@
+# Prettier formats code and config. Stylesheets and docs keep their hand-made layout.
+*.css
+*.md
+dist
+coverage
+node_modules
+pnpm-lock.yaml
+src-tauri
+preview-tmp

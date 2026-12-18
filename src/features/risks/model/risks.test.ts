@@ -1,0 +1,38 @@
+import { describe, expect, it } from "vitest";
+import { makeRisk } from "@/test/fixtures";
+import { describePlaces, filterRisks, openRisks, riskDismissKey } from "./risks";
+
+describe("risks", () => {
+  const secret = makeRisk({ key: "s", kind: "secret", title: "Stripe key", places: [{ path: ".env", line: 1 }] });
+  const script = makeRisk({ key: "n", kind: "script", severity: "note", title: "esbuild runs a script" });
+  const gone = makeRisk({ key: "d", kind: "action", title: "Unpinned action", dismissed: "Accepted risk" });
+  const all = [secret, script, gone];
+
+  it("counts open risks without install scripts", () => {
+    expect(openRisks(all)).toEqual([secret]);
+  });
+
+  it("filters by kind, dismissal and search", () => {
+    expect(filterRisks(all, "all", "")).toEqual([secret]);
+    expect(filterRisks(all, "script", "")).toEqual([script]);
+    expect(filterRisks(all, "dismissed", "")).toEqual([gone]);
+    expect(filterRisks(all, "all", ".ENV")).toEqual([secret]);
+    expect(filterRisks(all, "all", "nothing")).toEqual([]);
+  });
+
+  it("describes where a risk was found", () => {
+    expect(describePlaces([])).toBe("");
+    expect(describePlaces([{ path: "Dockerfile", line: 0 }])).toBe("Dockerfile");
+    expect(
+      describePlaces([
+        { path: ".env", line: 2 },
+        { path: "a", line: 0 },
+        { path: "b", line: 0 },
+      ]),
+    ).toBe(".env:2 +2");
+  });
+
+  it("dismisses through the folder's risk row", () => {
+    expect(riskDismissKey(secret)).toBe("/work/shop|risk");
+  });
+});

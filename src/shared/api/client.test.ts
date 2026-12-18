@@ -1,0 +1,53 @@
+import { describe, expect, it } from "vitest";
+// The backend's command list: the frontend must only call commands that exist.
+// eslint-disable-next-line no-restricted-imports -- reads the Rust source as text, outside src/
+import libRs from "../../../src-tauri/src/lib.rs?raw";
+import { invokeMock } from "@/test/tauri";
+import { api } from "./client";
+import { makeSettings } from "@/test/fixtures";
+
+const registered = new Set(
+  /generate_handler!\[([^\]]*)\]/
+    .exec(libRs)?.[1]
+    .split(",")
+    .map((name) => name.trim().split("::").pop())
+    .filter(Boolean),
+);
+
+/** Calls every api function once with sample arguments. */
+async function callAll() {
+  await api.snapshot();
+  await api.refresh();
+  await api.addFolder("/work/shop");
+  await api.removeFolder("f");
+  await api.setDismissed("row", ["A"], "Accepted risk");
+  await api.addSource("example.com");
+  await api.removeSource("s");
+  await api.toggleSource("s", false);
+  await api.setXToken("t");
+  await api.setSettings(makeSettings());
+  await api.reveal("f", "a.ts");
+  await api.markSeen();
+  await api.scanImage("node:16");
+  await api.summaryModels();
+  await api.writeSummary();
+  await api.fixPlan("row");
+  await api.startFix("row", true);
+  await api.stopFix("run");
+}
+
+describe("api", () => {
+  it("calls only commands the backend registers", async () => {
+    await callAll();
+    const used = invokeMock.mock.calls.map(([command]) => command);
+    expect(used).toHaveLength(Object.keys(api).length);
+    expect(used.filter((c) => !registered.has(c))).toEqual([]);
+  });
+
+  it("passes arguments with the names the Rust handlers expect", async () => {
+    await api.setDismissed("row", ["A"], null);
+    await api.startFix("row", false);
+    expect(invokeMock).toHaveBeenCalledWith("set_dismissed", { rowKey: "row", advisories: ["A"], reason: null });
+    expect(invokeMock).toHaveBeenCalledWith("start_fix", { target: "row", tests: false });
+  });
+});

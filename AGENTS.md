@@ -1,0 +1,115 @@
+# AGENTS.md
+
+Rules for anyone changing this repository, people and coding agents alike. They are binding: follow them without being asked, and keep this file up to date when a rule changes. [docs/frontend.md](docs/frontend.md) explains the reasons behind them; [DESIGN_SPEC.md](DESIGN_SPEC.md) defines the look.
+
+## The project
+
+Situation Board is a Tauri 2 desktop app. It watches local project folders, matches their lockfiles against published vulnerabilities, and ranks security news by how much it concerns that code. Everything stays on the user's computer.
+
+- `src-tauri/`: Rust backend. It scans, ranks and stores; it is the single source of truth.
+- `src/`: React 19 + TypeScript (strict) frontend, built by Vite. It shows the backend's snapshot and sends commands back. It ranks and stores nothing.
+
+## Commands
+
+| Command | When |
+| --- | --- |
+| `pnpm install` | After pulling changes to `package.json` |
+| `pnpm tauri dev` | Run the app |
+| `pnpm check` | **Before you say you are done**: type check, lint, format check and all tests |
+| `pnpm test:watch` | While working on the frontend |
+| `pnpm format` | Format code and config |
+| `cd src-tauri && cargo test` | After changing Rust |
+
+Work is done when `pnpm check` passes (and `cargo test` when Rust changed), with no new lint warnings, and docs match the change.
+
+## Frontend architecture
+
+```
+src/
+  app/                The window shell: providers, title bar, status bar, shortcuts. Only main.tsx imports it
+  features/<name>/    One vertical slice per part of the board
+    index.ts          The slice's public API. Nothing else of the slice may be imported from outside it
+    components/       React components of the slice
+    hooks/            Hooks of the slice
+    model/            Pure logic and types of the slice: no React, no I/O
+  shared/
+    api/              The only code that talks to Tauri. Import it as @/shared/api
+    ui/               The design system. Import it as @/shared/ui
+    lib/              Pure helpers used by several slices. Import each module, as @/shared/lib/format
+  styles/             Global CSS
+  test/               Test setup, Tauri mocks, fixtures, render helpers
+```
+
+Dependency rules, enforced by `pnpm lint`:
+
+1. `shared` never imports from `features` or `app`. `features` never import from `app`.
+2. A slice imports another slice only through its index: `@/features/packages`, never `@/features/packages/model/packages`.
+3. Inside a slice, use relative imports (`./`, `../model/x`). Anything else uses the `@/` alias; never climb two folders up with `../../`.
+4. Only `src/shared/api` imports `@tauri-apps/*`.
+5. No cycles between slices. If two slices need the same thing, move it to `shared/`.
+
+Where code goes:
+
+- Logic that one slice uses goes in that slice's `model/`. Logic that several slices use goes in `shared/lib/`.
+- A UI pattern that two slices need goes in `shared/ui/`. It must not know about the board's data types.
+- Export from a slice's `index.ts` only what other slices use.
+
+## Components
+
+- Function components with named exports; no default exports, no classes.
+- One component per `.tsx` file, named after the file. A file that exports components exports nothing else (Fast Refresh).
+- Props are a TypeScript `interface`, exported when other files use them. Every exported component, hook and function has a TSDoc comment saying what it is for.
+- **Compound components** for UI with parts: `Sheet`, `Dialog`, `Panel`, `Tabs`, `ToggleGroup`, `Table`, `Menu`, `EmptyState`. Compose with their parts (`<Sheet.Header>`, `<Tabs.Tab>`) instead of adding props for every slot. To build a new one:
+  - Write the root and each part as a plain function component in one file.
+  - Share state between them through a context that is not exported.
+  - Make each part throw a clear error when it is used outside its root: `"<Tabs.Tab> must be inside <Tabs>"`.
+  - Export `Object.assign(Root, { Part })`.
+  - Put a usage example in the root's TSDoc.
+- Read the board with `useSnapshot()`. Do not pass the snapshot down through props.
+- Call the backend through `api.*` inside `useAction()` from `@/shared/ui`, so a failure is shown as a toast. Never leave a rejected promise unhandled. Do not update local state optimistically: the backend emits `changed` and the new snapshot flows down.
+- Keep state as low as possible. Derived data is computed during render, or with `useMemo` in a hook when it is expensive.
+- No inline styles. Use classes and the CSS custom properties from `styles/global.css`; add variants to `styles/components.css`. No new hex colors.
+- Accessibility:
+  - Use real elements (`button`, `dialog`, `table`, `a`).
+  - Every control has an accessible name, and icon-only buttons have an `aria-label`.
+  - Everything works from the keyboard.
+  - `jsx-a11y` must pass without disabling rules, unless the line explains why.
+- Copy follows DESIGN_SPEC.md §15:
+  - Sentence case.
+  - Buttons say what happens ("Apply on a new branch").
+  - Errors say what went wrong and what to do.
+  - Counts use `plural()`, and times use `ago()` and `short()`.
+
+## TypeScript
+
+- `strict` is on; do not weaken `tsconfig.json`. No `any`; use `unknown` and narrow it.
+- `import type` for types (lint fixes this).
+- The types in `src/shared/api/types.ts` mirror the Rust `serde` structs. When a Rust struct or command changes, change `types.ts` and `client.ts` in the same change; `client.test.ts` fails when a command is not registered in `src-tauri/src/lib.rs`.
+
+## Tests
+
+- Vitest + Testing Library + jsdom. A test sits next to the file it tests: `Foo.tsx` → `Foo.test.tsx`, `foo.ts` → `foo.test.ts`.
+- **Every module that exports a function has its own test file.** That covers components, hooks and logic. `src/test/conventions.test.ts` enforces it, together with the feature index and file naming rules.
+- Test behaviour the way a person uses it:
+  - Find elements by role and accessible name, act with `userEvent`, and check what is on screen or which `api` call was made.
+  - Don't assert on internal state.
+  - Assert on class names only when the class is the component's contract, as in the design system.
+  - No snapshot tests.
+- Use the helpers in `src/test/`:
+  - `renderWithBoard(ui, { snapshot })` renders inside the providers and freezes the clock at `NOW`.
+  - The factories in `fixtures.ts`, such as `makePackage({ tier: "act" })`, take overrides: override only what the test is about.
+  - Mock commands with `vi.spyOn(api, "fixPlan")`, or fire backend events with `emit("changed")`.
+- Tests must be deterministic: no real timers, network or randomness. When a test waits for an effect, wait for its result (`findBy…`, `waitFor`), not for time.
+- Hooks are tested with `renderHook`. Model functions are tested with plain inputs and outputs, including edge cases.
+
+## Documentation
+
+- TSDoc on every export: one or two sentences on purpose and behaviour, not on implementation.
+- When the architecture, a convention or a script changes, update this file and docs/frontend.md in the same change.
+- User-visible behaviour (what is read, what is sent where, how findings are ranked) is documented in README.md.
+
+## Backend (Rust)
+
+- Commands are registered in `src-tauri/src/lib.rs` (`generate_handler!`) and called from `src/shared/api/client.ts`.
+- `cargo test` must pass. Tests that need the network are marked `#[ignore]` and run with `cargo test live -- --ignored`.
+- Source code never leaves the computer. A new outbound request must be listed in README.md under "Services contacted".

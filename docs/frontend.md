@@ -1,0 +1,226 @@
+# Frontend
+
+The window is a React 19 app written in strict TypeScript and built by Vite. Tauri hosts it, and everything it shows comes from the Rust backend in `src-tauri/`. The frontend ranks nothing and stores only one view preference: whether the daily summary is collapsed. It shows the snapshot the backend sends, and sends commands back.
+
+The rules are in [AGENTS.md](../AGENTS.md). This document explains them.
+
+## Scripts
+
+| Command | What it does |
+| --- | --- |
+| `pnpm tauri dev` | Runs the app with hot reload |
+| `pnpm dev` | Runs only the web part at `localhost:1420`. Backend calls fail there, so use it for layout work only |
+| `pnpm test` | Runs the unit and component tests once |
+| `pnpm test:watch` | Runs the tests again on every change |
+| `pnpm test:coverage` | Writes a coverage report to `coverage/` |
+| `pnpm typecheck` | Type-checks without building |
+| `pnpm lint` | ESLint: type-aware rules, React hooks, accessibility, and the architecture rules below |
+| `pnpm format` | Formats code and config with Prettier. Stylesheets and Markdown are left as written |
+| `pnpm check` | Type check, lint, format check and tests, as CI would run them |
+
+## Architecture
+
+The code is cut by feature, not by kind of file. Everything about vulnerable packages lives in `features/packages`: its table, its sheet, its hooks and its ranking rules. A change to one part of the board then stays in one folder, and a folder can be read on its own.
+
+```
+src/
+  main.tsx              Mounts the app and loads fonts and styles
+  app/                  The window shell
+    App.tsx             Providers, loading, and the layout of the window
+    components/         TopBar, ProjectSwitch, ScanMeta, LiveIndicator, StatusBar, ProblemBanner
+    hooks/              Adding folders, drag and drop, shortcuts, the clock tick
+    model/              The LIVE mark and source health
+  features/             One slice per part of the board
+    board/              The board itself: threat level, counters, top action, and which sheet is open
+    packages/           Vulnerable packages: table, details, ranking and filters
+    fix/                "Apply on a new branch" and the progress of a fix run
+    risks/              Secrets, workflows, new releases, end of life, install scripts
+    containers/         Container images and their Trivy scans
+    changes/            What changed since the board was marked as seen
+    intel/              Advisories and news, merged, grouped and ranked for your code
+    summary/            The daily summary on the board
+    settings/           The settings dialog: projects, sources, checks and the summary's settings
+    onboarding/         First run, before any folder is added
+  shared/
+    api/                The boundary to the backend: commands, events, window access, the live snapshot
+    ui/                 The design system
+    lib/                Helpers several slices use: formatting, severity, folders, links, urgency
+  styles/               global.css (tokens and base), features.css, components.css
+  test/                 Test setup, Tauri mocks, fixtures, render helpers, convention checks
+```
+
+Each slice has the same shape:
+
+```
+features/packages/
+  index.ts              The public API: what other slices may use
+  components/           PackageSheet.tsx, PackageTableRow.tsx, … each with its .test.tsx
+  hooks/                (when the slice has hooks)
+  model/                packages.ts: pure functions and types, with packages.test.ts
+```
+
+### Dependencies
+
+```
+            app
+             │
+          features ──▶ other features, through their index only
+             │
+    shared/ui ─▶ shared/lib
+        │           ▲
+        └─▶ shared/api
+```
+
+- `shared` knows nothing about features, so the design system and the helpers can be used anywhere and tested alone.
+- A slice uses another one only through its `index.ts`. The board, for example, shows `VulnerabilityList` and `PackageSheet` from `@/features/packages`. A slice can then rearrange its inside freely, as long as its index stays the same.
+- Slices must not depend on each other in a cycle. The board depends on most slices; packages depends on fix; intel depends on packages for its fix commands.
+- Inside a slice, imports are relative. Everything else uses the `@/` alias for `src/`, which is set in `tsconfig.json` and read by Vite.
+
+`pnpm lint` enforces the import rules: one block per slice in `eslint.config.js`, generated from the folders. `src/test/conventions.test.ts` checks the rest:
+
+- every module with a function has a test;
+- every slice has an index;
+- component files are named after their component;
+- slices don't depend on each other in a cycle.
+
+## Data flow
+
+```
+Rust backend ──snapshot──▶ useLiveSnapshot ──▶ SnapshotProvider ──▶ useSnapshot() in any component
+     ▲                          ▲
+     │                     "changed" event
+     └──────── api.* commands ◀─────── components (through useAction)
+```
+
+1. `useLiveSnapshot` subscribes to the `changed` and `progress` events, then loads the snapshot. Subscribing first means no change can slip in between.
+2. `App` puts the snapshot in `SnapshotProvider`. Components read it with `useSnapshot()` instead of passing it down through props.
+3. A component that changes something calls `api.*`. It does not update local state. The backend saves the change and emits `changed`, and the new snapshot flows down the same way. There is one source of truth and no optimistic updates to undo.
+4. Fix runs report progress through the `fix` event. `useFixRun` follows one run.
+
+Derived data is computed in hooks next to the view that needs it. `useBoardView` filters the snapshot to the chosen project, ranks the intel stream and works out the threat level. The functions it calls live in the slices' `model/` folders and are tested on their own.
+
+## The API boundary
+
+`src/shared/api` is the only folder that may import `@tauri-apps/*`. Everything is imported from its index, `@/shared/api`.
+
+- `client.ts`: `api`, one typed function per Tauri command. `client.test.ts` checks every command against `generate_handler!` in `src-tauri/src/lib.rs`, so a renamed command fails a test instead of failing at runtime.
+- `events.ts`: typed listeners for `changed`, `progress` and `fix`.
+- `system.ts`: opening links, picking folders, dropping folders on the window, dragging the window.
+- `types.ts`: the shapes the backend sends. They mirror the `serde` structs in Rust. When a Rust struct changes, change it here too.
+- `useLiveSnapshot`, `SnapshotProvider`, `useSnapshot`: the live board.
+
+So a component never sees a command name or an event string. In tests, `src/test/setup.ts` mocks the Tauri modules once for every test.
+
+## Errors
+
+Every command rejects with the backend's message as a string. Wrap calls in `useAction()` from `@/shared/ui`. It shows the message as an error toast with `role="alert"`, so no failure is silent:
+
+```tsx
+const run = useAction();
+<button onClick={() => run(api.markSeen())}>Mark as seen</button>;
+```
+
+Where the error belongs next to a field, as when adding a source, catch it and show it there with `errorText()` from `@/shared/lib/format`.
+
+## Compound components
+
+UI with parts is built as compound components. The parent owns the state and the ids, and the parts read them from a context, so the caller composes exactly the markup it needs without a prop for every slot:
+
+```tsx
+<Tabs value={tab} onChange={setTab}>
+  <Panel className="exposure">
+    <Panel.Header>
+      <Panel.Title>Exposure</Panel.Title>
+      <Tabs.List label="Kind of finding">
+        <Tabs.Tab value="packages">Vulnerabilities {count}</Tabs.Tab>
+        <Tabs.Tab value="risks">Other risks {risks}</Tabs.Tab>
+      </Tabs.List>
+    </Panel.Header>
+    <Tabs.Panel className="tab-panel">{tab === "packages" ? <VulnerabilityList … /> : <RiskList … />}</Tabs.Panel>
+  </Panel>
+</Tabs>
+```
+
+The parts handle what is easy to get wrong:
+
+- `Panel.Title` names its panel.
+- `Tabs.Panel` is labelled by the selected tab, and each tab points at the panel.
+- `Sheet.Title` names its sheet.
+- Arrow keys move between tabs and menu items.
+
+A part used outside its parent throws an error that says so.
+
+| Component | Parts | Use it for |
+| --- | --- | --- |
+| `Sheet` | `Header`, `Title`, `Body`, `Section`, `Footer`, `Actions`, `Close` | Details that slide in from the right. A native `<dialog>`: focus stays inside, and Esc, × or the backdrop close it |
+| `Dialog` | `Header`, `Title`, `Actions`, `Close` | Other modal dialogs. A button in `Actions` closes the dialog and passes its `value` to `onClose` |
+| `Confirm` | | Asking before something that can't be undone. Cancel gets the focus |
+| `Panel` | `Header` (with `sub`), `Title`, `Body` | The bordered sections of the board |
+| `Tabs` | `List`, `Tab`, `Panel` | Switching what is shown below (ARIA tabs: one tab stop, arrow keys, Home, End) |
+| `ToggleGroup` | `Item` | Pressed buttons that filter the same content |
+| `Table` | `Head`, `Column`, `Body`, `Row`, `RowHeader`, `Cell` | Data tables. `Row` with `onOpen` opens details on click, Enter or Space, and leaves controls inside the row alone |
+| `Menu` | `Trigger`, `List`, `Item`, `Separator` | A button with a list of actions. Esc or a press outside closes it. From the keyboard it opens on the first item, and arrows move |
+| `EmptyState` | `Title`, `Text` | What a list shows when it is empty; `allClear` adds a check |
+
+Single-part components:
+
+- `DismissSelect`: dismiss a finding with a reason.
+- `FileLinks`: `path:line` links that show the file in Finder or Explorer.
+- `CommandBox`: a shell command with a Copy button.
+- `ExternalLink`: opens in the browser.
+- `SeverityChip`, `Badge`, `NewBadge`, `StatusDot`, `Icon`: small pieces of the visual language.
+
+`ToastProvider` with `useToast`, `useCopy` and `useAction` shows short messages.
+
+To build a new compound component:
+
+1. Write the root and each part as plain function components in one file.
+2. Share state through a context that the file does not export.
+3. Make each part throw when there is no parent.
+4. Export `Object.assign(Root, { Part })`, and give the root's TSDoc an example.
+
+The lint rule for Fast Refresh knows this pattern, through `extraHOCs: ["assign"]`.
+
+## Conventions
+
+- **Components** are named function exports, one per file, named like the file. Props are an exported `interface` when other files use them. Every export has a TSDoc comment that says what it is for, not how it works.
+- **Hooks** start with `use` and live in the slice's `hooks/` folder. A file that exports components exports nothing else, so Fast Refresh keeps working.
+- **State** stays as low as it can. The board owns which sheet is open and the severity filter. `ExposurePanel` owns its tab and search. Nothing else is global. The only preference that survives a restart, whether the daily summary is collapsed, is kept in `localStorage` through `useStoredToggle`.
+- **Text** is sentence case and says what happens, as in "Apply on a new branch". Counts use `plural()`. Times use `ago()` and `short()`, which take the backend's Unix seconds.
+- **Accessibility**: use real elements first (`button`, `dialog`, `table`). Every control has an accessible name, and icon-only buttons have an `aria-label`. The `jsx-a11y` lint rules catch most mistakes.
+- **No inline styles.** Add a class to `styles/components.css` instead.
+
+## Adding a feature
+
+1. If the backend needs to do something new, add the command to `shared/api/client.ts` and its types to `shared/api/types.ts`.
+2. Make a slice: `features/<name>/` with `components/`, `model/` (and `hooks/` if needed) and an `index.ts` that exports what others use.
+3. Put the logic that does not need React in `model/` as plain functions.
+4. Build the UI from `@/shared/ui`. Read the board with `useSnapshot()` and call the backend through `useAction()`.
+5. If the feature opens details, add a case to `SheetTarget` in `shared/lib/links.ts` and render it in `features/board/components/BoardSheet.tsx`. Opening and closing then work like every other sheet, including links from the daily summary.
+6. Add a test next to every new file, then run `pnpm check`.
+
+## Testing
+
+Tests run in Vitest with jsdom and Testing Library, next to the code they test (`Foo.tsx` and `Foo.test.tsx`). There is one test file per module, and the conventions test fails when one is missing.
+
+- **Model and lib functions** are tested with plain inputs and outputs.
+- **Hooks** are tested with `renderHook`.
+- **Components** are tested the way a person uses them:
+  - Find elements by role and name, act with `userEvent`, and check what is on screen or which `api` function was called.
+  - The design system also checks the classes and attributes that are its contract, such as `data-level` on a chip.
+- `renderWithBoard(ui, { snapshot })` from `test/render.tsx` wraps the component in the toast and snapshot providers, freezes the clock at `NOW`, and returns `user` and `rerenderWith(snapshot)`.
+- `test/fixtures.ts` has a factory for every backend type, such as `makePackage({ tier: "act" })`, with realistic defaults. Override only what the test is about.
+- Mock commands with `vi.spyOn(api, "startFix").mockResolvedValue("run-1")`. For the whole app, `invokeMock` in `test/tauri.ts` answers every command, and `emit("changed")` fires a backend event.
+- jsdom has no `<dialog>`, so `test/setup.ts` adds one that behaves like the browser's: it opens, focuses the first control, closes on `method="dialog"` forms and fires `close`.
+
+`app/App.test.tsx` covers the window end to end: first run, live reload, progress, project switch, shortcuts, drag and drop, and cleaning up listeners. `features/board/components/Board.test.tsx` does the same for the board.
+
+## Styling
+
+The look is defined in [DESIGN_SPEC.md](../DESIGN_SPEC.md). Its tokens (colors, type, spacing) are CSS custom properties at the top of `styles/global.css`.
+
+- `global.css`: tokens, layout and the base components
+- `features.css`: risks, containers, fixes, changes and the daily summary
+- `components.css`: small variants, such as `.panel-body.padded`, and `.tab-panel` for a tab panel that keeps the panel's layout
+
+Use the tokens, as in `var(--crit-text)`, not new hex values. Fonts are bundled through `@fontsource`, so the app never loads anything from the network.

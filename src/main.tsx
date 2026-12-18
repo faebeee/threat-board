@@ -9,10 +9,16 @@ import "@fontsource/jetbrains-mono/400.css";
 import "@fontsource/jetbrains-mono/600.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import App from "./App";
-import "./styles.css";
+import { App } from "@/app/App";
+// Order matters: tokens and base components, then feature styles, then variants.
+import "./styles/global.css";
+import "./styles/features.css";
+import "./styles/components.css";
 
-createRoot(document.getElementById("root")!).render(
+const root = document.getElementById("root");
+if (!root) throw new Error("index.html needs an element with the id root");
+
+createRoot(root).render(
   <StrictMode>
     <App />
   </StrictMode>,

@@ -1,0 +1,31 @@
+import { screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { api } from "@/shared/api";
+import { makeSettings, makeSnapshot } from "@/test/fixtures";
+import { renderWithBoard } from "@/test/render";
+import { ChecksSettings } from "./ChecksSettings";
+
+describe("ChecksSettings", () => {
+  it("saves each change on top of the other settings", async () => {
+    vi.spyOn(api, "summaryModels").mockResolvedValue({ appleProblem: null, ollamaRunning: false, ollama: [] });
+    const save = vi.spyOn(api, "setSettings").mockResolvedValue();
+    const settings = makeSettings();
+    const { user } = renderWithBoard(<ChecksSettings />, { snapshot: makeSnapshot({ settings }) });
+    await user.selectOptions(screen.getByRole("combobox", { name: "Projects, advisories and feeds" }), "Every 6 hours");
+    expect(save).toHaveBeenLastCalledWith({ ...settings, intervalMinutes: 360 });
+    await user.selectOptions(screen.getByRole("combobox", { name: "X searches" }), "Once a day");
+    expect(save).toHaveBeenLastCalledWith({ ...settings, xIntervalMinutes: 1440 });
+    await user.click(screen.getByRole("checkbox", { name: /Warn about packages released/ }));
+    expect(save).toHaveBeenLastCalledWith({ ...settings, releaseDates: false });
+    await user.click(screen.getByRole("checkbox", { name: "Notify me when something new needs action" }));
+    expect(save).toHaveBeenLastCalledWith({ ...settings, notifications: false });
+  });
+
+  it("reports a failed save", async () => {
+    vi.spyOn(api, "summaryModels").mockResolvedValue({ appleProblem: null, ollamaRunning: false, ollama: [] });
+    vi.spyOn(api, "setSettings").mockRejectedValue("The settings could not be saved");
+    const { user } = renderWithBoard(<ChecksSettings />);
+    await user.click(screen.getByRole("checkbox", { name: "Notify me when something new needs action" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("The settings could not be saved");
+  });
+});

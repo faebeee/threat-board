@@ -95,9 +95,10 @@ X can only be read through its [paid API](https://docs.x.com/x-api/getting-start
 - `src-tauri/src/group.rs`: groups reports about the same event
 - `src-tauri/src/summary.rs`, `src-tauri/apple/`: daily summary
 - `src-tauri/src/engine.rs`: state, schedule, file watching, notifications
-- `src/`: React UI
+- `src/`: React UI, cut into feature slices. [docs/frontend.md](docs/frontend.md) describes it; [AGENTS.md](AGENTS.md) lists the coding rules for people and agents
 
 ```sh
+pnpm check                         # frontend: types, lint, format and tests
 cd src-tauri
 cargo test                         # offline tests
 cargo test live -- --ignored       # needs network access

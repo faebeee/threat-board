@@ -1,0 +1,71 @@
+import { useSnapshot } from "@/shared/api";
+import { SummarySettings } from "./SummarySettings";
+import { useUpdateSettings } from "../hooks/useUpdateSettings";
+
+const CHECK_INTERVALS = [
+  { minutes: 15, label: "Every 15 minutes" },
+  { minutes: 60, label: "Every hour" },
+  { minutes: 360, label: "Every 6 hours" },
+  { minutes: 1440, label: "Once a day" },
+];
+
+/** X bills every post, so it is read less often. */
+const X_INTERVALS = [
+  { minutes: 60, label: "Every hour" },
+  { minutes: 180, label: "Every 3 hours" },
+  { minutes: 720, label: "Every 12 hours" },
+  { minutes: 1440, label: "Once a day" },
+];
+
+/** How often to check, release-date lookups, the daily summary and notifications. */
+export function ChecksSettings() {
+  const { settings } = useSnapshot();
+  const set = useUpdateSettings(settings);
+  return (
+    <>
+      <div className="stack tight">
+        <h2>Checks</h2>
+        <p className="hint">Lockfile changes are picked up right away. Everything else is checked on a schedule.</p>
+      </div>
+      <div className="two-col">
+        <label className="field">
+          <span>Projects, advisories and feeds</span>
+          <select value={settings.intervalMinutes} onChange={(e) => set({ intervalMinutes: Number(e.target.value) })}>
+            {CHECK_INTERVALS.map((i) => (
+              <option key={i.minutes} value={i.minutes}>
+                {i.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          <span>X searches</span>
+          <select value={settings.xIntervalMinutes} onChange={(e) => set({ xIntervalMinutes: Number(e.target.value) })}>
+            {X_INTERVALS.map((i) => (
+              <option key={i.minutes} value={i.minutes}>
+                {i.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <label className="check-row top">
+        <input type="checkbox" checked={settings.releaseDates} onChange={(e) => set({ releaseDates: e.target.checked })} />
+        <span>
+          Warn about packages released in the last 7 days
+          <span className="hint block">
+            Looks up each installed version once at npm, PyPI or crates.io. Packages from private registries in your .npmrc are left out.
+          </span>
+        </span>
+      </label>
+      <SummarySettings settings={settings} />
+      <div className="stack tight">
+        <h2>Alerts</h2>
+        <label className="check-row">
+          <input type="checkbox" checked={settings.notifications} onChange={(e) => set({ notifications: e.target.checked })} />
+          Notify me when something new needs action
+        </label>
+      </div>
+    </>
+  );
+}

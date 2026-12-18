@@ -1,0 +1,46 @@
+/* Variants that used to be inline styles. Selectors are specific enough to win over the base rules in global.css. */
+
+/* board */
+.threat .section-label { color: inherit; }
+.banner.inline { margin: 0; }
+.panel-head.sub-head { padding-top: 8px; padding-bottom: 8px; }
+input.panel-search { height: 32px; width: 220px; }
+input.intel-search { height: 32px; flex: 1; }
+.section-label.band-label { padding: 8px 4px 0; }
+.empty-state strong { color: var(--text); }
+
+/* tables */
+.t .cell-version { font-size: 12px; white-space: nowrap; }
+.t .cell-advisory { max-width: 280px; }
+.t .cell-small { font-size: 12px; }
+.t .cell-place { font-size: 12px; overflow-wrap: anywhere; }
+.ver-remove { color: var(--crit-text); }
+.sub.sans { font-family: var(--sans); }
+.sub.risk-detail { max-width: 460px; }
+.sub.image-notes { color: var(--med-text); }
+.wrap-anywhere { overflow-wrap: anywhere; }
+
+/* sheets */
+.sheet-meta { color: var(--muted); font-size: 12px; }
+.meta { color: var(--muted); font-size: 12px; }
+.lead { color: var(--text-2); }
+.pre-line { white-space: pre-line; }
+.sheet-body h1.code-title { font-family: var(--mono); font-size: 20px; }
+
+/* settings and first run */
+.btn.tall { height: 40px; }
+.inline-form.centered { align-items: center; }
+.grow-1 { flex: 1; }
+.status-text.source-status { max-width: 240px; }
+.check-row.top { align-items: flex-start; }
+.hint.block { display: block; }
+.hint.narrow { max-width: 480px; }
+.panel.stretch { align-self: stretch; }
+.panel-body.padded { padding: 16px; }
+.gap-below { margin-bottom: 12px; }
+
+/* Errors stay on screen longer, and look like one. */
+.toast[data-tone="error"] { border-color: rgba(255, 92, 92, 0.5); color: var(--crit-text); }
+
+/* Tabs.Panel around content that was laid out by the panel itself: keep that layout. */
+.tab-panel { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
