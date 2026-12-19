@@ -17,6 +17,7 @@ const pkg = (name: string, o: Partial<Inventory["packages"][number]> = {}) => ({
   direct: false,
   dev: false,
   imported: false,
+  via: [],
   ...o,
 });
 const inventory: Inventory[] = [

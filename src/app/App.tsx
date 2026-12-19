@@ -2,7 +2,7 @@ import { useState } from "react";
 import { api, SnapshotProvider, useLiveSnapshot, useSnapshot } from "@/shared/api";
 import { ToastProvider, useAction } from "@/shared/ui";
 import type { Severity } from "@/shared/api";
-import { Board, Overview } from "@/features/board";
+import { Board, Overview, ProjectPage } from "@/features/board";
 import { BriefingsPage } from "@/features/briefings";
 import { HistoryView } from "@/features/history";
 import { FirstRun } from "@/features/onboarding";
@@ -16,7 +16,14 @@ import { useFolderDrop } from "./hooks/useFolderDrop";
 import { useShortcuts } from "./hooks/useShortcuts";
 import { useTicker } from "./hooks/useTicker";
 
-const TITLES: Record<View, string> = { overview: "Situation", board: "Board", history: "Exposure history", briefings: "Briefings", settings: "Settings" };
+const TITLES: Record<View, string> = {
+  overview: "Situation",
+  board: "Board",
+  history: "Exposure history",
+  briefings: "Briefings",
+  settings: "Settings",
+  project: "Project",
+};
 
 /** The root: providers around the window. */
 export function App() {
@@ -77,9 +84,10 @@ export function Workspace({ progress }: { /** What the backend is doing, or empt
       <div className="main">
         <TopBar
           title={snapshot.folders.length === 0 && view !== "settings" ? "Welcome" : TITLES[view]}
-          folder={folder}
+          // The overview always shows every project, so it has no project menu.
+          folder={view === "overview" ? null : folder}
           progress={progress}
-          onPick={setScope}
+          onPick={view === "overview" ? undefined : setScope}
           onAdd={choose}
           onSettings={() => openSettings("projects")}
         />
@@ -95,13 +103,24 @@ export function Workspace({ progress }: { /** What the backend is doing, or empt
             <HistoryView />
           ) : view === "briefings" ? (
             <BriefingsPage />
+          ) : view === "project" ? (
+            <ProjectPage
+              folder={folder}
+              onScope={setScope}
+              onBack={() => show("overview")}
+              onOpenBoard={(severity) => show("board", severity ?? null)}
+              onSettings={() => openSettings("projects")}
+            />
           ) : view === "overview" ? (
             <Overview
-              folder={folder}
               busy={!!progress}
-              onScope={setScope}
               onOpenBoard={(severity) => show("board", severity ?? null)}
               onOpenBriefings={() => show("briefings")}
+              onOpenProject={(id) => {
+                setScope(id);
+                show("project");
+              }}
+              onAddProject={choose}
             />
           ) : (
             <Board

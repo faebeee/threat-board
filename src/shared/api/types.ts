@@ -399,7 +399,7 @@ export interface Snapshot {
   summaryError: string | null;
 }
 
-/** One installed package, for the exposure globe's detail. */
+/** One installed package, for the exposure globe and the dependency rings. */
 export interface InstalledPackage {
   ecosystem: string;
   name: string;
@@ -410,6 +410,39 @@ export interface InstalledPackage {
   dev: boolean;
   /** The project's code imports it. */
   imported: boolean;
+  /**
+   * The shortest chain of packages that pulls it in, from one the project declares down to its parent. Empty for a
+   * direct package, and where the lockfile has no dependency graph.
+   */
+  via: string[];
+}
+
+/** How many vulnerable packages a project had open, day by day, worked back from the event log. */
+export interface Trend {
+  folderId: string;
+  /** One count per day, oldest first; the last is now. */
+  counts: number[];
+}
+
+/** A project's threat level from one check on, until the next point. Mirrors `levels::LevelPoint`. */
+export interface LevelPoint {
+  at: number;
+  level: "severe" | "elevated" | "guarded" | "clear";
+  /** The reason for the level, as the gauge writes it. */
+  why: string;
+  /** Open vulnerable packages to act on now. */
+  act: number;
+  critical: number;
+  high: number;
+  moderate: number;
+  /** Low and unknown. */
+  low: number;
+}
+
+/** A project's recorded threat levels, oldest first: a point is kept whenever the level or the counts change. */
+export interface LevelHistory {
+  folderId: string;
+  points: LevelPoint[];
 }
 
 /** What one project, or this computer, has installed: direct packages first, then by name. */

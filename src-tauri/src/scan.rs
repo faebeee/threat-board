@@ -89,6 +89,7 @@ pub fn scan(root: &Path) -> Result<Scan, String> {
                     direct: p.direct,
                     dev: p.dev,
                     lockfile: rel.clone(),
+                    via: p.via,
                 }));
             }
             Err(e) => out.lockfiles.push(Lockfile {
@@ -296,6 +297,7 @@ mod tests {
                     direct: true,
                     dev: false,
                     lockfile: String::new(),
+                    via: vec![],
                 })
                 .collect::<Vec<_>>(),
         )

@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { Snapshot } from "@/shared/api";
@@ -14,6 +14,7 @@ function backend(snapshot: Snapshot, answers: Record<string, unknown> = {}) {
   let current = snapshot;
   invokeMock.mockImplementation((command: string) => {
     if (command === "snapshot") return Promise.resolve(current);
+    if (command === "threat_history" && !(command in answers)) return Promise.resolve([]);
     if (command in answers) {
       const answer = answers[command];
       // Tauri rejects with the backend's message as a plain string.
@@ -67,9 +68,11 @@ describe("App", () => {
     expect(screen.getByRole("button", { name: "Check now" })).toBeEnabled();
   });
 
-  it("switches between projects in the project menu", async () => {
+  it("has no project menu on the overview, which shows every project, and switches projects on the other screens", async () => {
     const snapshot = makeSnapshot({ folders: [shop, panel], packages: [makePackage({ tier: "act" })] });
     const { user } = await start(snapshot);
+    expect(screen.queryByRole("button", { name: /All projects/ })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Board" }));
     await user.click(screen.getByRole("button", { name: /All projects/ }));
     expect(screen.getByRole("menuitem", { name: /shop/ })).toHaveTextContent("shop1");
     await user.click(screen.getByRole("menuitem", { name: "panel" }));
@@ -96,8 +99,19 @@ describe("App", () => {
     expect(screen.getByRole("searchbox", { name: "Search briefings" })).toBeInTheDocument();
   });
 
+  it("opens a project's detail from the overview, and goes back", async () => {
+    const { user } = await start(makeSnapshot({ folders: [shop], packages: [makePackage({ tier: "act" })] }));
+    await user.click(screen.getByRole("button", { name: `Open ${shop.name}` }));
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Project");
+    expect(screen.getByRole("heading", { level: 2, name: shop.name })).toBeInTheDocument();
+    expect(within(screen.getByRole("navigation", { name: "Screens" })).getByRole("button", { name: "Overview" })).toHaveAttribute("aria-current", "page");
+    await user.click(within(screen.getByRole("navigation", { name: "Breadcrumb" })).getByRole("button", { name: "Overview" }));
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Situation");
+  });
+
   it("closes the project menu with Esc or a click outside", async () => {
     const { user } = await start();
+    await user.click(screen.getByRole("button", { name: "Board" }));
     await user.click(screen.getByRole("button", { name: /All projects/ }));
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("menu")).toBeNull();

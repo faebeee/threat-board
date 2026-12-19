@@ -58,6 +58,8 @@ pub struct State {
     pub machine: Machine,
     /// Folder id -> versions its lockfiles held over the git history.
     pub history: HashMap<String, History>,
+    /// Folder id -> its threat level over time, oldest first.
+    pub levels: BTreeMap<String, Vec<crate::levels::LevelPoint>>,
     /// `folder|ecosystem|name|advisory` -> whether the files that import the package name an affected function.
     pub reach: HashMap<String, Reach>,
     /// `pkg_key` of versions that left a lockfile recently -> ids of OSV's malicious package reports for them.
@@ -532,7 +534,7 @@ pub struct Lockfile {
     pub warning: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Installed {
     pub ecosystem: String,
     pub name: String,
@@ -540,6 +542,9 @@ pub struct Installed {
     pub direct: bool,
     pub dev: bool,
     pub lockfile: String,
+    /// The shortest chain of packages that pulls it in (`lockfiles::Pkg::via`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub via: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

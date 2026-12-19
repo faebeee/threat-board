@@ -32,8 +32,9 @@ src/
     hooks/              Adding folders, drag and drop, shortcuts, the clock tick
     model/              The LIVE mark and source health
   features/             One slice per part of the board
-    board/              The two screens: the overview (threat gauge, exposure globe, act now, intel volume) and the
-                        board (counters, top action, lists), and which sheet is open
+    board/              The overview (status band, project cards and shared fixes; or threat gauge, exposure globe
+                        or flat map, act now, intel volume), the board (counters, top action, lists), a project's
+                        detail (dependency rings, findings with their chains, threat level over time), and which sheet is open
     packages/           Vulnerable packages: table, details, ranking and filters
     fix/                "Apply on a new branch" and the progress of a fix run
     risks/              Secrets, workflows, new releases, end of life, install scripts, past exposure, and what
@@ -218,14 +219,14 @@ Tests run in Vitest with jsdom and Testing Library, next to the code they test (
 - Mock commands with `vi.spyOn(api, "startFix").mockResolvedValue("run-1")`. For the whole app, `invokeMock` in `test/tauri.ts` answers every command, and `emit("changed")` fires a backend event.
 - jsdom has no `<dialog>`, so `test/setup.ts` adds one that behaves like the browser's: it opens, focuses the first control, closes on `method="dialog"` forms and fires `close`.
 
-`app/App.test.tsx` covers the window end to end: first run, live reload, progress, switching screens, project switch, shortcuts, drag and drop, and cleaning up listeners. `features/board/components/Overview.test.tsx`, `Board.test.tsx` and `features/history/components/HistoryView.test.tsx` and `features/briefings/components/BriefingsPage.test.tsx` do the same for the other screens.
+`app/App.test.tsx` covers the window end to end: first run, live reload, progress, switching screens, the project menu (absent on the overview), shortcuts, drag and drop, and cleaning up listeners. `features/board/components/Overview.test.tsx`, `Board.test.tsx`, `ProjectPage.test.tsx` and `features/history/components/HistoryView.test.tsx` and `features/briefings/components/BriefingsPage.test.tsx` do the same for the other screens.
 
 ## Styling
 
 The look is defined in [DESIGN_SPEC.md](../DESIGN_SPEC.md). Its tokens (colors, type, spacing) are CSS custom properties at the top of `styles/global.css`.
 
 - `global.css`: tokens, layout and the base components
-- `features.css`: risks, containers, fixes, changes, the daily summary, and the v2 shell: rail, overview grid, threat gauge, exposure globe, intel volume and the motion classes (`.arrive`, `.breathe`)
+- `features.css`: risks, containers, fixes, changes, the daily summary, and the v2 shell: rail, overview grid, threat gauge, exposure globe and its flat layout, intel volume and the motion classes (`.arrive`, `.breathe`)
 - `components.css`: small variants, such as `.panel-body.padded`, and `.tab-panel` for a tab panel that keeps the panel's layout
 
 Use the tokens, as in `var(--crit-text)`, not new hex values. Motion uses the `--t-*` durations and `--ease-*` curves, and stops when the system asks for reduced motion: CSS through the media query in `global.css`, script through `useReducedMotion()` from `@/shared/ui` (which `CountUp` uses). Fonts are bundled through `@fontsource`, so the app never loads anything from the network.

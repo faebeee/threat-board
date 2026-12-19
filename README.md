@@ -2,6 +2,22 @@
 
 A desktop app that tells you which published vulnerabilities reach your code, and keeps the security news next to it.
 
+![The overview: threat level, open findings, the exposure map as a globe with four projects, the daily summary, live intel and the findings to act on now](docs/screenshot.png)
+
+## The overview
+
+The start screen always shows the situation across all your projects; it has no project menu. The Board and the project detail narrow to one project.
+
+- **Threat level** and **open findings** by severity, with what changed since you last looked.
+- **Projects** (the default): a card per project, most at risk first, with its worst finding, its open findings by severity, how their number moved over the last two weeks, and the one thing to do next. Beside them, the vulnerable packages that several projects share, with the version that fixes all of them. The two-week trend is worked back from the log of findings that appeared or were resolved, which the briefings use too.
+- **Exposure map**, under Projects · Map. Every dot is an installed package. The farther it sits from its project, the deeper the dependency. Vulnerable packages are lit in their severity colour, and one that several projects share is joined to each of them. Two layouts, remembered between restarts:
+  - **Globe:** drag to turn it, and scroll to zoom in. The closer you look, the more it names: first findings, then direct packages, then every package with its version. Clicking a project morphs the globe into one of that project alone, and "Open <project>" opens its detail; the rest of the screen stays on all projects.
+  - **Flat:** one radar of dependency rings for all projects, with their emblems clustered in the middle. A package that several projects share is drawn once, with a line to each of them.
+- **Daily summary** and **live intel**: the latest briefing, and the news that concerns your code.
+- **Act now**: the most urgent findings, with their fix.
+
+The rail on the left leads to the Board (every finding in lists), Exposure history, Briefings and Settings.
+
 ## Run it
 
 ```sh
@@ -124,6 +140,12 @@ The files are written only where you save them.
 ## Applying a fix
 
 The details of a finding show the command. "Apply on a new branch" runs it in a temporary git worktree, checks in the lockfile that the vulnerable version is gone, and commits to `situation-board/<name>`. Your files and current branch are not touched, nothing is pushed, and git hooks and package install scripts do not run. Running your tests is optional. They run your project's code as usual.
+
+## Project detail
+
+Open a project from the overview to see it in depth. Its installed packages are drawn as rings: the ones the project declares, what those pull in, deeper dependencies, and the ones only needed for development. Each vulnerable package is marked on its ring with the chain of packages that brings it in, such as `tailwindcss › fast-glob › micromatch`, so you can see which dependency to update when you do not use the vulnerable one directly. The chain is the shortest one in the lockfile's dependency graph, following runtime dependencies before development ones. It is read from npm, yarn, pnpm and bun lockfiles, `Cargo.lock`, `uv.lock`, `poetry.lock`, `pdm.lock` and `packages.lock.json`; other formats give no chain.
+
+The project detail also charts the project's **threat level over time**. After every check the app works out each project's level (Severe, Elevated, Guarded or Clear) from its open findings and other risks and keeps a point whenever the level or the counts change, in its state on this computer. The chart shows the last 30 days, 90 days or year: how long the project spent at each level, and under it the number of open vulnerable packages by severity and how many needed action, with how many are open now, the most in the range and how that moved. The latest changes of level are listed with their reasons and counts. News reports raise the overview's gauge but are not counted here. The history starts with the first check after you update; older levels can't be worked out from what was kept.
 
 ## Daily briefings
 

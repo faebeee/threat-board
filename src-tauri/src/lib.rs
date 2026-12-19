@@ -10,6 +10,7 @@ mod group;
 mod history;
 mod images;
 mod intel;
+mod levels;
 mod lockfiles;
 mod machine;
 mod marketplace;
@@ -245,6 +246,18 @@ fn inventory(engine: Eng) -> Vec<board::Inventory> {
     board::inventory(&engine.lock())
 }
 
+/// Open vulnerable packages per project, one count per day for the last two weeks.
+#[tauri::command(async)]
+fn trends(engine: Eng) -> Vec<briefing::Trend> {
+    briefing::trends(&engine.lock(), model::now(), 14)
+}
+
+/// Every project's threat level over time.
+#[tauri::command(async)]
+fn threat_history(engine: Eng) -> Vec<levels::LevelHistory> {
+    levels::list(&engine.lock())
+}
+
 /// Kept briefings that contain every word of the query, newest first.
 #[tauri::command(async)]
 fn briefings(engine: Eng, query: String) -> Vec<briefing::Meta> {
@@ -348,6 +361,8 @@ pub fn run() {
             write_summary,
             briefings,
             briefing,
+            trends,
+            threat_history,
             inventory,
             fix_plan,
             start_fix,

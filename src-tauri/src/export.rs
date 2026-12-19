@@ -197,7 +197,7 @@ mod tests {
     }
 
     fn state() -> State {
-        let pkg = |name: &str, dev| Installed { ecosystem: "npm".into(), name: name.into(), version: "1.0.0".into(), direct: true, dev, lockfile: "package-lock.json".into() };
+        let pkg = |name: &str, dev| Installed { ecosystem: "npm".into(), name: name.into(), version: "1.0.0".into(), direct: true, dev, lockfile: "package-lock.json".into(), via: vec![] };
         let vuln = |id: &str, name: &str, cve: &str| Vuln {
             id: id.into(),
             aliases: vec![cve.into()],

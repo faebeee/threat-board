@@ -45,7 +45,7 @@ pub fn scan(home: &Path) -> Machine {
             "uvx" | "pipx run" => "PyPI",
             _ => return None,
         };
-        Some(Installed { ecosystem: ecosystem.into(), name: m.package.clone(), version: m.version.clone()?, direct: true, dev: false, lockfile: m.path.clone() })
+        Some(Installed { ecosystem: ecosystem.into(), name: m.package.clone(), version: m.version.clone()?, direct: true, dev: false, lockfile: m.path.clone(), via: vec![] })
     });
     let mut seen = HashSet::new();
     let pinned: Vec<Installed> = pinned.filter(|p| seen.insert((p.name.clone(), p.version.clone(), p.lockfile.clone()))).collect();
@@ -229,6 +229,7 @@ fn npm_globals(root: &Path, shown: &str) -> Vec<Installed> {
                 direct: true,
                 dev: false,
                 lockfile: shown.into(),
+                via: vec![],
             })
         })
         .collect()
@@ -247,7 +248,7 @@ fn python_tool(venv: &Path, shown: &str) -> Option<Installed> {
             let name = e.file_name().to_string_lossy().into_owned();
             let Some((pkg, ver)) = name.strip_suffix(".dist-info").and_then(|n| n.rsplit_once('-')) else { continue };
             if py_name(pkg) == tool {
-                return Some(Installed { ecosystem: "PyPI".into(), name: tool, version: ver.into(), direct: true, dev: false, lockfile: shown.into() });
+                return Some(Installed { ecosystem: "PyPI".into(), name: tool, version: ver.into(), direct: true, dev: false, lockfile: shown.into(), via: vec![] });
             }
         }
     }
@@ -270,6 +271,7 @@ fn cargo_installs(text: &str) -> Vec<Installed> {
                 direct: true,
                 dev: false,
                 lockfile: "~/.cargo/bin".into(),
+                via: vec![],
             })
         })
         .collect();

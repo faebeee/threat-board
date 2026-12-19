@@ -10,10 +10,12 @@ import { ScanMeta } from "./ScanMeta";
 export interface TopBarProps {
   /** The name of the screen in view. */
   title: string;
+  /** The project in view, or null for all of them. */
   folder: Folder | null;
   /** What the backend is doing, or empty. */
   progress: string;
-  onPick: (id: string | null) => void;
+  /** Picks a project in the project menu. Without it there is no menu: the screen always shows every project. */
+  onPick?: (id: string | null) => void;
   onAdd: () => void;
   onSettings: () => void;
 }
@@ -23,7 +25,7 @@ function onTitleBarMouseDown(e: MouseEvent) {
   if (e.button === 0 && (e.target as HTMLElement).hasAttribute("data-tauri-drag-region")) void dragWindow(e.detail === 2);
 }
 
-/** The title bar: screen name, project menu, scan status, LIVE mark and Check now. */
+/** The title bar: screen name, project menu (on screens that have one), scan status, LIVE mark and Check now. */
 export function TopBar({ title, folder, progress, onPick, onAdd, onSettings }: TopBarProps) {
   const snapshot = useSnapshot();
   const run = useAction();
@@ -36,14 +38,16 @@ export function TopBar({ title, folder, progress, onPick, onAdd, onSettings }: T
       </h1>
       {snapshot.folders.length > 0 && (
         <>
-          <ProjectSwitch
-            folders={snapshot.folders}
-            packages={snapshot.packages}
-            current={folder?.id ?? null}
-            onPick={onPick}
-            onAdd={onAdd}
-            onSettings={onSettings}
-          />
+          {onPick && (
+            <ProjectSwitch
+              folders={snapshot.folders}
+              packages={snapshot.packages}
+              current={folder?.id ?? null}
+              onPick={onPick}
+              onAdd={onAdd}
+              onSettings={onSettings}
+            />
+          )}
           <ScanMeta folders={folder ? [folder] : snapshot.folders} />
         </>
       )}

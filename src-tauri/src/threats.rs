@@ -262,6 +262,7 @@ pub fn as_packages(t: &Threats) -> Vec<Installed> {
             direct: true,
             dev: false,
             lockfile: a.path.clone(),
+            via: vec![],
         })
         .collect()
 }
@@ -1257,12 +1258,12 @@ mod tests {
         put("node_modules/x/index.js", &token);
         put(".github/workflows/ci.yml", "- uses: acme/own@main\n- uses: other/thing@main\n");
         put("node_modules/.pnpm/@s+a@1.0.0_peer/node_modules/@s/a/package.json", r#"{"version":"1.0.0","scripts":{"postinstall":"node x.js"}}"#);
-        let pkg = Installed { ecosystem: "npm".into(), name: "@s/a".into(), version: "1.0.0".into(), direct: true, dev: false, lockfile: "pnpm-lock.yaml".into() };
+        let pkg = Installed { ecosystem: "npm".into(), name: "@s/a".into(), version: "1.0.0".into(), direct: true, dev: false, lockfile: "pnpm-lock.yaml".into(), via: vec![] };
         let t = find(r, &[pkg]);
         assert_eq!(t.owner, "acme");
         assert_eq!(t.secrets.iter().map(|s| s.path.as_str()).collect::<Vec<_>>(), [".env"]);
         assert_eq!(t.scripts[0].command, "node x.js");
-        let package = Installed { ecosystem: "npm".into(), name: "@s/a".into(), version: "1.0.0".into(), direct: true, dev: false, lockfile: "pnpm-lock.yaml".into() };
+        let package = Installed { ecosystem: "npm".into(), name: "@s/a".into(), version: "1.0.0".into(), direct: true, dev: false, lockfile: "pnpm-lock.yaml".into(), via: vec![] };
         let old = Installed { name: "old".into(), ..package.clone() };
         let releases = HashMap::from([("npm|@s/a|1.0.0".to_string(), now() - 2 * 86_400), ("npm|old|1.0.0".to_string(), now() - 9 * 86_400)]);
         let state = State { releases, folders: vec![Folder { id: "f".into(), scan: Scan { threats: t, packages: vec![package, old], ..Default::default() }, ..Default::default() }], ..Default::default() };

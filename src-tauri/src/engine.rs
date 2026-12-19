@@ -1,7 +1,7 @@
 //! Owns the state: scanning, checking, background refresh, file watching and persistence.
 use crate::board::{self, Tier};
 use crate::model::*;
-use crate::{briefing, changes, feeds, fix, github, group, history, images, intel, lockfiles, machine, marketplace, reach, releases, scan, summary, threats};
+use crate::{briefing, changes, feeds, fix, github, group, history, images, intel, levels, lockfiles, machine, marketplace, reach, releases, scan, summary, threats};
 use notify::{RecursiveMode, Watcher};
 use reqwest::Client;
 use serde::Serialize;
@@ -796,6 +796,7 @@ impl Engine {
             quiet.insert(MACHINE.into());
         }
         briefing::record(&mut s, &rows, &risks, &quiet, now());
+        levels::record(&mut s, &rows, &risks, now());
         let fresh: Vec<&(String, String, String)> =
             urgent.iter().filter(|(key, folder, _)| !s.notified.contains(key) && !quiet.contains(folder)).collect();
         if s.settings.notifications && !fresh.is_empty() && !upgraded {

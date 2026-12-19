@@ -17,6 +17,7 @@ export { Menu } from "./Menu";
 export { Panel } from "./Panel";
 export { SeverityChip } from "./SeverityChip";
 export { Sheet } from "./Sheet";
+export { Sparkline, type SparklineProps } from "./Sparkline";
 export { StatusDot, type DotState } from "./StatusDot";
 export { Table, type TableRowProps } from "./Table";
 export { Tabs } from "./Tabs";

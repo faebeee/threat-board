@@ -62,7 +62,9 @@ function recorder() {
 const shop = makeFolder({ packageCount: 40 });
 const panel = makeFolder({ id: "/work/panel", name: "panel", packageCount: 20 });
 const packages = [makePackage({ name: "lodash", tier: "act", severity: "critical" }), makePackage({ name: "qs", severity: "low" })];
-const inventory = [{ folderId: shop.id, packages: [{ ecosystem: "npm", name: "react", version: "18.0.0", direct: true, dev: false, imported: true }] }];
+const inventory = [
+  { folderId: shop.id, packages: [{ ecosystem: "npm", name: "react", version: "18.0.0", direct: true, dev: false, imported: true, via: [] }] },
+];
 
 const frameOf = (g: Globe): GlobeFrame => ({
   projects: blend([], g.projects, (p) => p.id, 1),

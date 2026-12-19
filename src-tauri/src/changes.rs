@@ -133,7 +133,7 @@ mod tests {
         assert_eq!((d.since, d.new.len(), d.resolved.len(), d.resolved[0].item.title.as_str()), (5, 0, 1, "a"));
 
         // The new version is installed but not checked yet.
-        s.folders[0].scan.packages = vec![Installed { ecosystem: "npm".into(), name: "a".into(), version: "2".into(), direct: true, dev: false, lockfile: "l".into() }];
+        s.folders[0].scan.packages = vec![Installed { ecosystem: "npm".into(), name: "a".into(), version: "2".into(), direct: true, dev: false, lockfile: "l".into(), via: vec![] }];
         assert!(diff(&s, &[], &[]).resolved.is_empty());
         s.matches.insert("npm|a|2".into(), vec![]);
         assert_eq!(diff(&s, &[], &[]).resolved.len(), 1);

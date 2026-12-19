@@ -3,15 +3,18 @@
 //! Where the format allows it we walk the dependency graph, so a package is only marked `dev`
 //! when nothing but development dependencies lead to it. When in doubt it counts as runtime.
 use serde_json::Value;
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Pkg {
     pub name: String,
     pub version: String,
     pub direct: bool,
     pub dev: bool,
+    /// The shortest chain of packages that pulls it in, from one the project declares down to its parent. Empty for
+    /// a direct package, and where the format gives no graph.
+    pub via: Vec<String>,
 }
 
 pub struct Parsed {
@@ -145,18 +148,53 @@ impl Graph {
         seen
     }
 
+    /// For each node, the node it is first reached from, walking breadth first from the runtime roots and then the
+    /// development ones, so the chain to it is as short as it can be and goes through runtime packages where it can.
+    fn parents(&self) -> Vec<Option<usize>> {
+        let mut parent = vec![None; self.nodes.len()];
+        let mut seen: HashSet<usize> = HashSet::new();
+        for roots in [&self.prod, &self.dev] {
+            let mut queue: VecDeque<usize> = roots.iter().copied().filter(|&r| seen.insert(r)).collect();
+            while let Some(n) = queue.pop_front() {
+                for &d in &self.edges[n] {
+                    if seen.insert(d) {
+                        parent[d] = Some(n);
+                        queue.push_back(d);
+                    }
+                }
+            }
+        }
+        parent
+    }
+
+    /// The names on the way from a root down to node `i`'s parent.
+    fn via(&self, parent: &[Option<usize>], i: usize) -> Vec<String> {
+        let mut chain = vec![];
+        let mut at = parent[i];
+        while let Some(p) = at {
+            chain.push(self.nodes[p].0.clone());
+            at = parent[p];
+        }
+        chain.reverse();
+        chain
+    }
+
     fn finish(self) -> Vec<Pkg> {
         let prod = self.reach(&self.prod);
         let dev = self.reach(&self.dev);
         let direct: HashSet<usize> = self.prod.iter().chain(&self.dev).copied().collect();
+        let parent = self.parents();
+        let via: Vec<Vec<String>> = (0..self.nodes.len()).map(|i| if direct.contains(&i) { vec![] } else { self.via(&parent, i) }).collect();
         self.nodes
             .into_iter()
+            .zip(via)
             .enumerate()
-            .map(|(i, (name, version))| Pkg {
+            .map(|(i, ((name, version), via))| Pkg {
                 name,
                 version,
                 direct: direct.contains(&i),
                 dev: dev.contains(&i) && !prod.contains(&i),
+                via,
             })
             .collect()
     }
@@ -208,6 +246,66 @@ fn split_at_sign(s: &str) -> Option<(&str, &str)> {
 
 // ---------------------------------------------------------------- JavaScript
 
+/// For each package of an npm lockfile (v2 and v3), the shortest chain of package names that pulls it in, found by
+/// resolving each dependency the way Node does: in the nearest `node_modules` going up. Runtime dependencies are
+/// followed before development ones, so a chain goes through runtime packages where it can.
+fn npm_chains(packages: &serde_json::Map<String, Value>) -> HashMap<&str, Vec<String>> {
+    let name_of = |key: &str| -> String {
+        let p = &packages[key];
+        p.get("name").and_then(Value::as_str).map(str::to_string).unwrap_or_else(|| key.rsplit("node_modules/").next().unwrap_or(key).to_string())
+    };
+    // Where `name`, needed by the package at `from`, is installed; links lead to the workspace they point at.
+    let resolve = |from: &str, name: &str| -> Option<&str> {
+        let mut base = Some(from);
+        while let Some(b) = base {
+            let candidate = if b.is_empty() { format!("node_modules/{name}") } else { format!("{b}/node_modules/{name}") };
+            if let Some((key, p)) = packages.get_key_value(&candidate) {
+                return match p.get("resolved").and_then(Value::as_str).filter(|_| p.get("link").and_then(Value::as_bool) == Some(true)) {
+                    Some(target) => packages.get_key_value(target).map(|(k, _)| k.as_str()),
+                    None => Some(key.as_str()),
+                };
+            }
+            base = match b.rfind("/node_modules/") {
+                Some(i) => Some(&b[..i]),
+                None if b.is_empty() => None,
+                None => Some(""),
+            };
+        }
+        None
+    };
+    let deps = |key: &str, sections: &[&str]| -> Vec<String> {
+        sections.iter().flat_map(|s| packages[key].get(*s).and_then(Value::as_object).into_iter().flat_map(|o| o.keys().cloned())).collect()
+    };
+    let importers: Vec<&str> = packages.keys().map(String::as_str).filter(|k| !k.contains("node_modules/")).collect();
+    let mut chains: HashMap<&str, Vec<String>> = HashMap::new();
+    for sections in [&["dependencies", "optionalDependencies"][..], &["devDependencies"][..]] {
+        let mut queue: VecDeque<&str> = VecDeque::new();
+        for &root in &importers {
+            for name in deps(root, sections) {
+                if let Some(key) = resolve(root, &name).filter(|k| k.contains("node_modules/")) {
+                    if !chains.contains_key(key) {
+                        chains.insert(key, vec![]);
+                        queue.push_back(key);
+                    }
+                }
+            }
+        }
+        while let Some(at) = queue.pop_front() {
+            let mut via = chains[at].clone();
+            via.push(name_of(at));
+            for name in deps(at, &["dependencies", "optionalDependencies"]) {
+                if let Some(key) = resolve(at, &name).filter(|k| k.contains("node_modules/")) {
+                    if !chains.contains_key(key) {
+                        chains.insert(key, via.clone());
+                        queue.push_back(key);
+                    }
+                }
+            }
+        }
+    }
+    chains
+}
+
 fn npm(text: &str, manifest_roots: &Roots) -> Res<Vec<Pkg>> {
     let v = json(text)?;
     let mut out = vec![];
@@ -224,6 +322,7 @@ fn npm(text: &str, manifest_roots: &Roots) -> Res<Vec<Pkg>> {
                 roots.insert(format!("node_modules/{name}"));
             }
         }
+        let chains = npm_chains(packages);
         for (key, p) in packages {
             let Some(i) = key.rfind("node_modules/") else { continue };
             if p.get("link").and_then(Value::as_bool) == Some(true) {
@@ -235,6 +334,7 @@ fn npm(text: &str, manifest_roots: &Roots) -> Res<Vec<Pkg>> {
                 version: version.into(),
                 direct: roots.contains(key),
                 dev: p.get("dev").and_then(Value::as_bool).unwrap_or(false),
+                via: chains.get(key.as_str()).cloned().unwrap_or_default(),
             });
         }
     } else if let Some(deps) = v.get("dependencies") {
@@ -253,6 +353,7 @@ fn npm(text: &str, manifest_roots: &Roots) -> Res<Vec<Pkg>> {
                             version: version.into(),
                             direct: top.is_some_and(|d| d.contains(name)),
                             dev: p.get("dev").and_then(Value::as_bool).unwrap_or(false),
+                            via: vec![],
                         });
                     }
                 }
@@ -580,7 +681,7 @@ fn pipfile(text: &str, manifests: &[PathBuf]) -> Res<Vec<Pkg>> {
             if let Some(version) = p["version"].as_str().and_then(|v| v.strip_prefix("==")) {
                 let name = py_name(name);
                 let direct = prod.contains(&name) || dev_roots.contains(&name);
-                out.push(Pkg { name, version: version.into(), direct, dev });
+                out.push(Pkg { name, version: version.into(), direct, dev, via: vec![] });
             }
         }
     }
@@ -602,6 +703,7 @@ fn requirements(text: &str, file: &str) -> (Vec<Pkg>, usize) {
                 version: version.trim_start_matches('=').split(',').next().unwrap_or(version).split("--hash").next().unwrap_or(version).into(),
                 direct: true,
                 dev,
+                via: vec![],
             }),
             _ if !spec.contains("://") => loose += 1,
             _ => {}
@@ -636,6 +738,7 @@ fn go_mod(text: &str) -> Vec<Pkg> {
                 version: version.trim_end_matches("+incompatible").into(),
                 direct: !body.contains("// indirect"),
                 dev: false,
+                via: vec![],
             });
         }
     }
@@ -651,7 +754,7 @@ fn gemfile(text: &str) -> Vec<Pkg> {
             if let Some((name, v)) = line.trim().split_once(" (") {
                 // Platform gems look like `nokogiri (1.15.0-x86_64-darwin)`.
                 let version = v.trim_end_matches(')').split('-').next().unwrap_or(v);
-                out.push(Pkg { name: name.into(), version: version.into(), direct: false, dev: false });
+                out.push(Pkg { name: name.into(), version: version.into(), direct: false, dev: false, via: vec![] });
             }
         } else if section == "DEPENDENCIES" {
             direct.insert(line.trim().split([' ', '!']).next().unwrap_or_default().to_string());
@@ -680,7 +783,7 @@ fn composer(text: &str, manifests: &[PathBuf]) -> Res<Vec<Pkg>> {
             let version = version.trim_start_matches('v');
             if is_version(version) {
                 let name = name.to_lowercase();
-                out.push(Pkg { direct: direct.contains(&name), name, version: version.into(), dev });
+                out.push(Pkg { direct: direct.contains(&name), name, version: version.into(), dev, via: vec![] });
             }
         }
     }
@@ -699,6 +802,7 @@ fn gradle(text: &str, manifests: &[PathBuf]) -> Vec<Pkg> {
                 version: version.into(),
                 direct: declared.contains(name),
                 dev: !confs.is_empty() && confs.split(',').all(|c| c.to_lowercase().contains("test")),
+                via: vec![],
             })
         })
         .collect()
@@ -710,7 +814,7 @@ fn nuget(text: &str) -> Res<Vec<Pkg>> {
     for (_, framework) in v["dependencies"].as_object().into_iter().flatten() {
         for (name, p) in framework.as_object().into_iter().flatten() {
             if let Some(version) = p["resolved"].as_str() {
-                out.push(Pkg { name: name.clone(), version: version.into(), direct: p["type"] == "Direct", dev: false });
+                out.push(Pkg { name: name.clone(), version: version.into(), direct: p["type"] == "Direct", dev: false, via: vec![] });
             }
         }
     }
@@ -754,6 +858,30 @@ mod tests {
     }
 
     #[test]
+    fn npm_chains_follow_node_resolution() {
+        let p = npm(
+            r#"{"lockfileVersion":3,"packages":{
+            "":{"dependencies":{"a":"^1"},"devDependencies":{"d":"^2"}},
+            "node_modules/a":{"version":"1.0.0","dependencies":{"b":"^3","c":"^1"}},
+            "node_modules/a/node_modules/b":{"version":"3.0.0","dependencies":{"c":"^1"}},
+            "node_modules/b":{"version":"2.0.0","dev":true},
+            "node_modules/c":{"version":"1.0.0"},
+            "node_modules/d":{"version":"2.0.0","dev":true,"dependencies":{"b":"^2","e":"^1"}},
+            "node_modules/e":{"version":"1.0.0","dev":true}}}"#,
+            &Roots::default(),
+        )
+        .unwrap();
+        let via = |name: &str, version: &str| p.iter().find(|x| x.name == name && x.version == version).unwrap().via.clone();
+        assert!(via("a", "1.0.0").is_empty());
+        // The copy nested under a is the one a gets; the top-level one comes through the dev dependency.
+        assert_eq!(via("b", "3.0.0"), ["a"]);
+        assert_eq!(via("b", "2.0.0"), ["d"]);
+        // Reached from a directly, which is shorter than through a's b.
+        assert_eq!(via("c", "1.0.0"), ["a"]);
+        assert_eq!(via("e", "1.0.0"), ["d"]);
+    }
+
+    #[test]
     fn npm_v1() {
         let p = npm(
             r#"{"lockfileVersion":1,"dependencies":{"a":{"version":"1.0.0","dependencies":{"b":{"version":"3.0.0"}}},"@s/d":{"version":"2.0.0","dev":true}}}"#,
@@ -789,7 +917,28 @@ mod tests {
             check(&p, "b", "3.0.0", false, false);
             check(&p, "@s/d", "2.0.0", true, true);
             check(&p, "c", "4.0.0", false, true);
+            // The chain that pulls each package in, from what the project declares down to its parent.
+            assert!(get(&p, "a").via.is_empty());
+            assert_eq!(get(&p, "b").via, ["a"]);
+            assert_eq!(get(&p, "c").via, ["@s/d"]);
         }
+    }
+
+    #[test]
+    fn shortest_chain_through_runtime_packages() {
+        let mut g = Graph::default();
+        let [a, b, c, d, dev] = ["a", "b", "c", "d", "dev"].map(|n| g.add(n, "1.0.0"));
+        // a → b → c → d, and a → d directly; dev → c as well.
+        g.edges[a] = vec![b, d];
+        g.edges[b] = vec![c];
+        g.edges[c] = vec![d];
+        g.edges[dev] = vec![c];
+        g.prod = vec![a];
+        g.dev = vec![dev];
+        let p = g.finish();
+        assert_eq!(get(&p, "d").via, ["a"]);
+        assert_eq!(get(&p, "c").via, ["a", "b"]);
+        assert!(get(&p, "dev").via.is_empty());
     }
 
     #[test]

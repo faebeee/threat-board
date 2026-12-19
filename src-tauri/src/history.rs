@@ -350,7 +350,7 @@ mod tests {
     fn lists_versions_that_left_recently() {
         let span = |v: &str, until| Span { version: v.into(), lockfile: "l".into(), from: 1, until, script: false };
         let mut s = State::default();
-        let now = Installed { ecosystem: "npm".into(), name: "a".into(), version: "3".into(), direct: true, dev: false, lockfile: "l".into() };
+        let now = Installed { ecosystem: "npm".into(), name: "a".into(), version: "3".into(), direct: true, dev: false, lockfile: "l".into(), via: vec![] };
         s.folders.push(Folder { id: "f".into(), scan: Scan { packages: vec![now], ..Default::default() }, ..Default::default() });
         let spans = vec![span("1", 50), span("2", 500), span("3", 600), span("4", 0)];
         s.history.insert("f".into(), History { spans: [("npm|a".to_string(), spans)].into(), ..Default::default() });
@@ -395,7 +395,7 @@ mod tests {
     fn state() -> State {
         let span = |v: &str, from, until| Span { version: v.into(), lockfile: "package-lock.json".into(), from, until, script: false };
         let history = History { spans: [("npm|evil".to_string(), vec![span("1.0.0", 100, 200), span("1.1.0", 200, 0)])].into(), commits: 2, since: 100, ..Default::default() };
-        let pkg = Installed { ecosystem: "npm".into(), name: "evil".into(), version: "1.1.0".into(), direct: true, dev: false, lockfile: "package-lock.json".into() };
+        let pkg = Installed { ecosystem: "npm".into(), name: "evil".into(), version: "1.1.0".into(), direct: true, dev: false, lockfile: "package-lock.json".into(), via: vec![] };
         State {
             folders: vec![Folder { id: "f".into(), last_scan: 500, scan: Scan { packages: vec![pkg], ..Default::default() }, ..Default::default() }],
             history: [("f".to_string(), history)].into(),

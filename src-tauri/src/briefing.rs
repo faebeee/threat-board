@@ -427,6 +427,46 @@ pub fn due(s: &State, list: &[Briefing], now: i64) -> Option<i64> {
     (!s.folders.is_empty() && !written && s.last_check >= end).then_some(end)
 }
 
+// ---------------------------------------------------------------- trends
+
+/// How many vulnerable packages a project had open, day by day.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Trend {
+    pub folder_id: String,
+    /// One count per day, oldest first; the last is now.
+    pub counts: Vec<u32>,
+}
+
+/// The open vulnerable packages of every project over the last `days` days, worked back from what is open now
+/// through the event log: a package that appeared since a day was not open then, and one resolved since was. Before
+/// the log begins, a project keeps the count it had then. Other risks and dismissals are not counted.
+pub fn trends(s: &State, now: i64, days: usize) -> Vec<Trend> {
+    let package = |key: &str| !key.contains("|risk|");
+    let open = s.open.as_ref();
+    s.folders
+        .iter()
+        .map(|f| {
+            let current = open.map_or(0, |o| o.iter().filter(|(k, i)| i.folder_id == f.id && package(k)).count() as i64);
+            let counts = (0..days)
+                .map(|d| {
+                    let at = now - (days - 1 - d) as i64 * 86_400;
+                    let mut n = current;
+                    for e in s.events.iter().filter(|e| e.at > at && e.item.folder_id == f.id && package(&e.key)) {
+                        match e.kind.as_str() {
+                            "new" => n -= 1,
+                            "resolved" => n += 1,
+                            _ => {}
+                        }
+                    }
+                    n.max(0) as u32
+                })
+                .collect();
+            Trend { folder_id: f.id.clone(), counts }
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -567,4 +607,18 @@ mod tests {
         assert_eq!(headline(&Counts::default()), "A quiet day: nothing new about your projects.");
         assert_eq!(headline(&Counts { resolved: 2, ..Default::default() }), "2 resolved.");
     }
+
+    #[test]
+    fn trends_work_back_from_what_is_open() {
+        let day = 86_400;
+        let now = 10 * day;
+        let mut s = State { folders: vec![Folder { id: "f".into(), ..Default::default() }, Folder { id: "g".into(), ..Default::default() }], ..Default::default() };
+        s.open = Some([("f|npm|a", "f"), ("f|npm|b", "f"), ("f|risk|secret:x", "f"), ("g|npm|c", "g")].iter().map(|(k, f)| (k.to_string(), item(f, k, 1))).collect());
+        let ev = |at, kind: &str, key: &str| Event { at, kind: kind.into(), key: key.into(), item: item(&key[..1], key, 1) };
+        s.events = vec![ev(now - day / 2, "new", "f|npm|b"), ev(now - 2 * day - 10, "resolved", "f|npm|old"), ev(now - day / 2, "new", "f|risk|secret:x"), ev(now - day / 2, "worse", "f|npm|a")];
+        let t = trends(&s, now, 4);
+        assert_eq!(t[0], Trend { folder_id: "f".into(), counts: vec![2, 1, 1, 2] });
+        assert_eq!(t[1].counts, vec![1, 1, 1, 1]);
+    }
+
 }

@@ -345,12 +345,26 @@ Severity colours keep their meaning and lightness order: critical `#FF6161` (tex
 ### 16.3 Shell
 
 - **Icon rail** (72 px, left): logo, **Overview**, **Board**, **Exposure history** (a search form over the lockfile history, with a results table and how far back each project goes), **What changed** (opens the changes sheet), and Settings at the bottom, which opens the settings screen. The active item gets the accent wash and a soft glow. Each item has an `aria-label` and a tooltip. On macOS the rail starts below the traffic lights, and the top bar is the drag region.
-- **Top bar**: the view title (Space Grotesk 26/500) with a one-line context under it ("4 projects · 2,850 installed packages · checked 2 min ago"). Then the **project scope** as a segmented pill group (All projects + one pill per project; it replaces the v1 project menu, and with more than 5 projects the overflow goes into a "More" menu). Then LIVE and **Check now**.
+- **Top bar**: the view title (Space Grotesk 26/500) with a one-line context under it ("4 projects · 2,850 installed packages · checked 2 min ago"). Then the project switcher (§4.1) on every screen but Overview, which always shows all projects and has none. Then LIVE and **Check now**.
 - The rail and top bar are the same on every view.
 
 ### 16.4 Overview (new view)
 
-The window opens here. Layout: three columns over a bottom row.
+The window opens here, in one of two modes chosen with Projects · Map and remembered between restarts (`overview-mode` in local storage). Projects is the default.
+
+**Projects.** The overview leads with the projects themselves, so it answers which project needs you and what to do there.
+
+- **Status band** (full width): the threat gauge in its compact form, the four severity counters in one row ("Open findings · 21 packages in 4 projects"; a counter opens the Board filtered to it), and Since you last looked.
+- **Projects** (grows with the window): a header with the count filter All · Act now · All clear, a Sort menu (Most at risk, Name, Most packages, Last checked) and the Projects · Map switch. Then one card per project, at least 400 px wide, two side by side on a wide window. A dashed "Add a project" tile closes the grid.
+  - **Card.** The project's emblem ringed in the colour of its worst open finding, its name with "n new", where it lives (path or `github.com/owner/repo · branch`), and a chip for its worst finding with the highest CVSS score of its most urgent one. Then its dependency rings in small (112 px, a picture; the full rings are on the project's detail), a bar of open findings by severity with "7 open · 1 critical · 2 high …", the last 14 days as a sparkline with "+1 this week" (warm when up, accent when down), and "packages · lockfiles · checked ago". Then the one thing to do next: an Act now or Next pill, `actionTitle()` ("Update next to 14.2.25"), its reason and "also fixes docs-site" when the same update fixes another project; Copy fix when there is a command, Show the fix (the package sheet) otherwise. With nothing open the card says every installed package was checked and none is vulnerable. "Open <project>" leads to its detail (§16.13).
+  - **Most at risk** orders by the most urgent finding of each project (`urgency()`, as Act now does), then by how many are open.
+  - **The trend** is worked back by the backend (`trends`) from what is open now and the event log the briefings use: a package that appeared since a day was not open then, and one resolved since was. Before the log begins a project keeps its count. Other risks and dismissals are not counted.
+- **Right column (300–360 px)**
+  - **One fix, several projects.** A grid of the vulnerable packages that more than one project has, most urgent first, against the projects that have them (columns are emblems). Each row has the severity chip, the package (opens its sheet) and "14.2.25 fixes 2 projects", the highest fixed version among them, or "No fix yet in every project".
+  - **Daily summary** and **Live intel**, as below.
+- Below 1,180 px everything stacks: status, projects, then the right column.
+
+**Map.** The layout before the projects came first: three columns over a bottom row.
 
 - **Left column (280–320 px)**
   - **Threat level gauge.** A half-circle of 41 ticks split into four bands: Clear (accent), Guarded, Elevated, Severe. Ticks are lit up to the current level and the rest stay at 22 %. A glowing needle dot marks the level, with "3 of 4" in the centre. Under it come the level word (Space Grotesk 26, in the level colour) and the one-line reason from `threatLevel()`.
@@ -364,7 +378,7 @@ The window opens here. Layout: three columns over a bottom row.
   - **Act now.** A table of the top findings that need action, across projects: severity chip, package, the projects it is in, installed → fix, why now, and the fix action. The first row's action is the primary button. "Apply on branch" when a fix plan exists, "Copy fix" or "Copy removal" otherwise.
   - **Intel, last 24 hours.** One bar per hour, stacked: act-now (critical colour), relevant (accent), other (muted). The big number is how many reports concern your code.
 
-With one project, the scope pill shows it and the map has a single hub in the middle. With no findings, the gauge shows Clear, the map has no lit dots, and Act now reads "Nothing needs action. 2,850 packages checked."
+With one project, the map has a single hub in the middle. With no findings, the gauge shows Clear, the map has no lit dots, and Act now reads "Nothing needs action. 2,850 packages checked."
 
 ### 16.5 Exposure globe
 
@@ -386,12 +400,17 @@ A globe you can turn and zoom. Each project holds a region of it, and its instal
   - From 6×: the names of all packages. From 9×: their versions too.
   - Labels never overlap. A label that does not fit tries the other side of its dot, then above and below; findings go first, then direct packages.
 - **Callouts.** Up to 2 frosted cards for the act-now findings, pinned to the top-right and bottom-right corners. A line in the critical colour joins each card to its dot, with an elbow, while the dot faces you.
+- **Flat.** A second layout, chosen with Globe · Flat in the card's header and remembered between restarts (`map-layout` in local storage). One set of dependency rings for every project, the same rings as the project detail (§16.13), with findings lit by the same filter.
+  - **Cluster.** The projects' emblems sit together in the middle: one alone at full size, up to seven in a circle, more packed in a disc, each smaller as there are more, never reaching the Direct ring. Each emblem is ringed in the colour of its worst lit finding; This computer shows "PC". Above the chart a legend names each emblem's letters, with its package count and findings.
+  - **Packages.** A package installed in several projects is one dot, on the ring where it sits shallowest; the ring counts count it once. At most 1,400 dots in all.
+  - **Findings.** A vulnerable package in several projects is one finding. Its chain is drawn from the project where it sits shallowest; every other project that has it joins the chain's first package (or the dot) with a dashed line. Its name says where it is: "qs 6.0.0, medium, pulled in by express › qs, in shop, panel".
+  - **Focus.** An emblem is a button: it focuses on its project, which is then drawn alone in the middle, and again goes back; so does "All projects". This computer's emblem is a picture.
 - **Filter.** Vulnerable (default) / Act now / New since seen. The filter decides which dots are lit. A callout whose finding the filter leaves out is hidden, and with nothing lit the pill says so: "Nothing to act on now" or "No new findings since you last looked".
 - **Interaction**
   - Drag to turn the globe; it drifts on a little after you let go. Scroll or pinch to zoom (1–16×) towards the pointer. Double-click empty space to zoom in on it. + and − zoom, and the third button turns it back to the front at 1×.
   - Left alone for 8 s at less than 1.3×, with nothing pointed at, the whole globe slowly turns (one turn in 4 minutes).
   - Pointing at a lit dot grows it and shows where it is used: its lines turn solid and glow, the projects that have it are ringed, and everything else fades to 18 %. A tooltip opens to the right of it (to the left near the right edge) with the severity, package and version, projects, whether it is direct, and the fix. It follows the dot while the globe turns. Clicking opens its detail sheet.
-  - Clicking a project focuses on it, which sets the board's scope. This computer is not a project: it cannot be chosen.
+  - Clicking a project focuses the map on it, and "Open <project>" appears in the card's header to open its detail (§16.13). The rest of the overview stays on all projects, and the Board keeps its own project. This computer is not a project: it cannot be chosen.
   - Keyboard: the globe takes focus; arrow keys turn it, + and − zoom, 0 resets. Tab then moves through a list of the findings in order of urgency and the projects (visually hidden). Focusing one turns the globe to bring it to the front and shows its tooltip; Enter or Space opens a finding or focuses on a project.
   - With Reduce Motion on, nothing spins, drifts, flows or pulses, and morphs and camera moves jump to their end.
 - **Rendering.** The whole globe is one canvas, drawn in a single loop that runs only while something moves and stops while the globe is off screen or the window hidden. Orthographic projection; parts on the back are left out, apart from package dots, which show faintly through. Dots are filled in a few batches by opacity. The camera lives outside React: turning or zooming the globe renders no component. The tooltip, callouts, buttons and the list for the keyboard are HTML on top. The card has no height of its own; it fills the overview's row and is at least 520 px tall stacked on a narrow window. The globe's radius is 42 % of the shorter side of the card.
@@ -501,7 +520,19 @@ One briefing a day about what happened in the 24 hours up to a set time (06:00 u
 - **Empty.** Before the first briefing: "No briefing yet", the time it will be written, and the button to write it now.
 - The overview's daily summary is the latest briefing's narrative, with "Open the briefing".
 
-### 16.13 Open questions
+### 16.13 Project detail
+
+One project in depth, opened with "Open <project>" in the exposure map's header once a project is in focus. It has no button in the rail; Overview stays marked while it is open, and the breadcrumb "Overview / <project>" leads back. With no project in focus it asks which one to show.
+
+- **Layout.** A header with the project's name and a chip for its worst open finding, where it lives, its lockfiles and package count and when it was checked, plus Show in Finder (Open on GitHub for a monitored repository) and Project settings. Below it three columns like the overview: threat level, open findings, lockfiles and "Since you last looked" on the left (250 to 290 px); the dependency rings in the middle; the findings on the right (300 to 360 px). Under them, "By depth" and "Intel about <project>" side by side. Below 1,180 px the rings go first and the columns stack in pairs.
+- **Dependency rings.** The project's emblem in a shield in the middle, then four rings from the inside out: Direct (what the project declares), Indirect (what those pull in), Deep (three levels or more) and Development only. Each ring is a faint band with one dot per installed package, its name and count above it; a crowded ring leaves dots out evenly, past 1,400 in all. Around them a degree scale (a tick every 5°, a longer one every 30°) and a slow sweep. Each vulnerable package is a dot in its severity colour on its ring, with its name and version, a coloured mark on the outer scale at the same angle, and a line from the middle through the packages that pull it in (all of a short chain, the first and last of a long one with "+n" between). Act-now findings pulse and their line flows. The filter (Vulnerable · Act now · New since seen) dims what it does not light. Pointing at a finding, or focusing it, brightens its line and names the packages on it; with six findings or fewer they are always named. Pointing at a ring shows its count. A finding opens its details.
+- **Findings.** The panel is as tall as the row the rings and the left column make (at least 360 px), and its list scrolls inside it under a fixed header, so many findings do not make the page longer. One card per finding, most urgent first: severity chip with the highest CVSS score, name, installed → fixed version, the path from the project to the package ("acme-web › tailwindcss › fast-glob › micromatch"), and why it is ranked as it is. A card opens the details, where the fix is. A direct dependency with an upgrade command also has Copy fix; a package another one pulls in has none, since the fix is an update of the package that pulls it in. Each lockfile says how many of its packages are vulnerable.
+- **Threat level over time.** A full-width panel above "By depth": one lane per level (Severe at the top, Clear at the bottom) with a bar for each stretch at that level, in its gauge colour, joined by thin steps, over the last 30 days, 90 days or year (30 days by default). Under the lanes, on the same time axis, the open findings: one step per recorded point, stacked by severity from critical at the bottom (low and unknown on top), scaled to the most in the range, with the number to act on now as a dashed line; pointing at a step gives its dates and counts ("7 open: 2 crit · 3 high · 2 low, 2 to act on now"). Before the first recorded point both are shaded. Above the chart, the time at each level in the range ("Elevated 5 days"), and the findings now, at most (with when), and how they moved in the range ("+1 finding in 30 days", or "no change"); pointing at a level bar names its level, dates and reason. Below it, a key for the colours, and the six latest changes of level, newest first, each with its reason and counts ("Guarded → Severe · next: exploited in attacks, used directly · 5 open: 1 crit · 2 high · 2 low · Dec 3"). With nothing recorded yet: "No level recorded yet. It is recorded at every check from now on."
+  - **Where the points come from.** After every check the backend works out each checked project's level from its open findings and risks, as the gauge does but without the news, and keeps a point whenever the level or the counts change (at most 2,000 per project, for 400 days, in the app's state). The event log keeps too little to work out older levels, so the history starts with the first check after this was added.
+- **By depth.** One bar per ring with its package count and how many are vulnerable.
+- **Where the chain comes from.** The backend keeps, for every installed package, the shortest chain of packages that pulls it in, from the lockfile's dependency graph (npm, yarn, pnpm, bun, Cargo, uv, Poetry, PDM, NuGet). Formats without a graph give no chain: their packages count as indirect, and their findings get no line.
+
+### 16.14 Open questions
 
 - **Glass on Windows and Linux.** The blur relies on the webview supporting `backdrop-filter`. Where it is not supported, use the solid fallback `#0D171B`.
 - **Overview as the start view.** People who live in the table may want the Board as the default; that could be a setting.

@@ -22,6 +22,12 @@ describe("TopBar", () => {
     expect(screen.getByText("LIVE")).toBeInTheDocument();
   });
 
+  it("has no project menu on a screen that always shows every project", () => {
+    setup(undefined, { onPick: undefined });
+    expect(screen.queryByRole("button", { name: /All projects/ })).toBeNull();
+    expect(screen.getByRole("banner")).toHaveTextContent("Scanned 5 minutes ago");
+  });
+
   it("has no project menu before the first project", () => {
     setup(makeSnapshot({ folders: [] }));
     expect(screen.queryByRole("button", { name: /All projects/ })).toBeNull();

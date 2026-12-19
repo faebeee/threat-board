@@ -44,6 +44,8 @@ async function callAll() {
   await api.briefings("lodash");
   await api.briefing("2026-12-18");
   await api.inventory();
+  await api.trends();
+  await api.threatHistory();
   await api.fixPlan("row");
   await api.startFix("row", true);
   await api.stopFix("run");

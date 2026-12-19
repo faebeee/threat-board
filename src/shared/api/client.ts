@@ -12,6 +12,8 @@ import type {
   Settings,
   Snapshot,
   SummaryModels,
+  Trend,
+  LevelHistory,
 } from "./types";
 
 /**
@@ -63,6 +65,9 @@ export const api = {
   briefings: (query: string) => invoke<BriefingMeta[]>("briefings", { query }),
   /** Every installed package of every project and of this computer. */
   inventory: () => invoke<Inventory[]>("inventory"),
+  /** Open vulnerable packages per project, one count per day for the last 14 days, oldest first. */
+  trends: () => invoke<Trend[]>("trends"),
+  threatHistory: () => invoke<LevelHistory[]>("threat_history"),
   /** One kept briefing; null if there is none with that id. */
   briefing: (id: string) => invoke<Briefing | null>("briefing", { id }),
   fixPlan: (target: string) => invoke<FixPlan>("fix_plan", { target }),

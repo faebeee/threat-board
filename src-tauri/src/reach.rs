@@ -137,7 +137,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("a.rs"), "use smallvec::SmallVec;\nfn f() { v.insert_many(0, []); }\n").unwrap();
         std::fs::write(dir.path().join("b.rs"), "use smallvec::SmallVec;\n").unwrap();
-        let pkg = Installed { ecosystem: "crates.io".into(), name: "smallvec".into(), version: "1.6.0".into(), direct: true, dev: false, lockfile: "Cargo.lock".into() };
+        let pkg = Installed { ecosystem: "crates.io".into(), name: "smallvec".into(), version: "1.6.0".into(), direct: true, dev: false, lockfile: "Cargo.lock".into(), via: vec![] };
         let import = |p: &str, test| Import { path: p.into(), line: 1, test };
         let mut s = State::default();
         s.folders.push(Folder {

@@ -1,10 +1,10 @@
 import { isMac } from "@/shared/lib/platform";
 import { Icon, type IconName } from "@/shared/ui";
 
-/** The screens of the window. */
-export type View = "overview" | "board" | "history" | "briefings" | "settings";
+/** The screens of the window. A project's detail has no button of its own: it is reached from the overview. */
+export type View = "overview" | "board" | "history" | "briefings" | "settings" | "project";
 
-const VIEWS: { id: Exclude<View, "settings">; label: string; icon: IconName; key: string }[] = [
+const VIEWS: { id: Exclude<View, "settings" | "project">; label: string; icon: IconName; key: string }[] = [
   { id: "overview", label: "Overview", icon: "globe", key: "1" },
   { id: "board", label: "Board", icon: "board", key: "2" },
   { id: "history", label: "Exposure history", icon: "branch", key: "3" },
@@ -32,7 +32,7 @@ export function Rail({ view, onView, showViews }: RailProps) {
             key={v.id}
             className="rail-btn"
             aria-label={v.label}
-            aria-current={view === v.id ? "page" : undefined}
+            aria-current={view === v.id || (view === "project" && v.id === "overview") ? "page" : undefined}
             title={`${v.label} (⌘${v.key})`}
             onClick={() => onView(v.id)}
           >
