@@ -17,6 +17,8 @@ describe("ChecksSettings", () => {
     expect(save).toHaveBeenLastCalledWith({ ...settings, xIntervalMinutes: 1440 });
     await user.click(screen.getByRole("checkbox", { name: /Warn about packages released/ }));
     expect(save).toHaveBeenLastCalledWith({ ...settings, releaseDates: false });
+    await user.click(screen.getByRole("checkbox", { name: /Check your code for risky patterns/ }));
+    expect(save).toHaveBeenLastCalledWith({ ...settings, codeScan: false });
     await user.click(screen.getByRole("checkbox", { name: /Check this computer/ }));
     expect(save).toHaveBeenLastCalledWith({ ...settings, machine: false });
     await user.click(screen.getByRole("checkbox", { name: /Look up editor extensions/ }));
@@ -30,6 +32,15 @@ describe("ChecksSettings", () => {
     const machine = { scanned: 1, tools: 12, extensions: 1, mcpServers: 0, credentials: 2 };
     renderWithBoard(<ChecksSettings />, { snapshot: makeSnapshot({ machine }) });
     expect(screen.getByText(/Last check: 12 tools, 1 extension, 0 MCP servers, 2 stored credentials\./)).toBeInTheDocument();
+  });
+
+  it("says whether Opengrep adds deeper code checks", () => {
+    vi.spyOn(api, "summaryModels").mockResolvedValue({ appleProblem: null, ollamaRunning: false, ollama: [] });
+    const { unmount } = renderWithBoard(<ChecksSettings />);
+    expect(screen.getByRole("link", { name: "Opengrep" })).toBeInTheDocument();
+    unmount();
+    renderWithBoard(<ChecksSettings />, { snapshot: makeSnapshot({ hasOpengrep: true }) });
+    expect(screen.getByText(/Opengrep is installed, so it also checks each project once a day/)).toBeInTheDocument();
   });
 
   it("only looks up extensions while this computer is checked", () => {

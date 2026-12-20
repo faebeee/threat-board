@@ -19,7 +19,7 @@ Situation Board is a Tauri 2 desktop app. It watches local project folders, matc
 | `pnpm check` | **Before you say you are done**: type check, lint, format check and all tests |
 | `pnpm test:watch` | While working on the frontend |
 | `pnpm format` | Format code and config |
-| `cd src-tauri && cargo test` | After changing Rust |
+| `cd src-tauri && cargo test` | After changing Rust; includes the layout checks in `conventions.rs` |
 
 Work is done when `pnpm check` passes (and `cargo test` when Rust changed), with no new lint warnings, and docs match the change.
 
@@ -106,11 +106,37 @@ Where code goes:
 ## Documentation
 
 - TSDoc on every export: one or two sentences on purpose and behaviour, not on implementation.
-- When the architecture, a convention or a script changes, update this file and docs/frontend.md in the same change.
+- When the architecture, a convention or a script changes, update this file and docs/frontend.md or docs/backend.md in the same change.
 - User-visible behaviour (what is read, what is sent where, how findings are ranked) is documented in README.md.
 
 ## Backend (Rust)
 
+The backend is cut the same way as the frontend. [docs/backend.md](docs/backend.md) explains it.
+
+```
+src-tauri/src/
+  lib.rs              Declares the layers, registers plugins and commands (generate_handler!)
+  app/                The engine (owns the state, runs checks in order), storage, and the Tauri commands
+  features/<name>/    One vertical slice per part of the board
+    mod.rs            The slice's public API: private `mod` parts and explicit `pub use` lists
+  shared/             The saved model, HTTP, tool runner and helpers that several features use
+  conventions.rs      Tests that enforce the rules below
+```
+
+Rules, enforced by `cargo test` (`src-tauri/src/conventions.rs`):
+
+1. `shared` never uses `features` or `app`. Features never use `app`.
+2. A feature's parts are private (`mod`, not `pub mod`); other code uses what its `mod.rs` exports.
+3. No cycles between features. If two features need the same thing, move it to `shared/`.
+4. Every file starts with a `//!` comment saying what it is for, and every `pub` item has a `///` comment.
+5. Every file with code has a `#[cfg(test)]` module. Exceptions are listed in `UNTESTED` with the reason.
+
+Where code goes:
+
+- Decisions go in a feature as plain functions over `State`, so they can be tested without Tauri: what is due, how answers are merged, what to notify about. The engine only puts their steps in order, does the I/O and saves.
+- Commands in `app/commands.rs` stay thin: they read their arguments and call the engine or a feature.
+- The engine is generic over the Tauri runtime. Tests build it with `tauri::test::mock_app()` (see `app/engine/mod.rs`); `Engine::new` starts no background work.
 - Commands are registered in `src-tauri/src/lib.rs` (`generate_handler!`) and called from `src/shared/api/client.ts`.
-- `cargo test` must pass. Tests that need the network are marked `#[ignore]` and run with `cargo test live -- --ignored`.
+- Format Rust with `cargo fmt`; `src-tauri/rustfmt.toml` keeps the long-line style.
+- `cargo test` and `cargo clippy --all-targets` must pass without warnings. Tests that need the network are marked `#[ignore]` and run with `cargo test live -- --ignored`.
 - Source code never leaves the computer. A new outbound request must be listed in README.md under "Services contacted".

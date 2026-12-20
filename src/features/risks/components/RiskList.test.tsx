@@ -35,6 +35,7 @@ describe("RiskList", () => {
     expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual([
       "To review 2",
       "Secrets 1",
+      "Code 0",
       "Workflows 1",
       "New releases 0",
       "End of life 0",

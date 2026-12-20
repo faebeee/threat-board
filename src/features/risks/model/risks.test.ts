@@ -9,7 +9,7 @@ describe("risks", () => {
   const all = [secret, script, gone];
 
   it("offers tabs for unusual kinds only when there is something of that kind", () => {
-    expect(visibleKinds(all).map((k) => k.id)).toEqual(["secret", "action", "release", "eol", "script"]);
+    expect(visibleKinds(all).map((k) => k.id)).toEqual(["secret", "code", "action", "release", "eol", "script"]);
     const mcp = makeRisk({ kind: "mcp", dismissed: "Accepted risk" });
     expect(visibleKinds([mcp]).map((k) => k.id)).toContain("mcp");
   });

@@ -2,7 +2,7 @@
 
 The window is a React 19 app written in strict TypeScript and built by Vite. Tauri hosts it, and everything it shows comes from the Rust backend in `src-tauri/`. The frontend ranks nothing and stores only one view preference: whether the daily summary is collapsed. It shows the snapshot the backend sends, and sends commands back.
 
-The rules are in [AGENTS.md](../AGENTS.md). This document explains them.
+The rules are in [AGENTS.md](../AGENTS.md). This document explains them. The backend has its own: [backend.md](backend.md).
 
 ## Scripts
 

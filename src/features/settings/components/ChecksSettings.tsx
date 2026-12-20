@@ -1,4 +1,5 @@
 import { useSnapshot } from "@/shared/api";
+import { ExternalLink } from "@/shared/ui";
 import { plural } from "@/shared/lib/format";
 import { SummarySettings } from "./SummarySettings";
 import { useUpdateSettings } from "../hooks/useUpdateSettings";
@@ -20,7 +21,7 @@ const X_INTERVALS = [
 
 /** How often to check, release-date lookups, the daily summary and notifications. */
 export function ChecksSettings() {
-  const { settings, machine } = useSnapshot();
+  const { settings, machine, hasOpengrep } = useSnapshot();
   const set = useUpdateSettings(settings);
   return (
     <>
@@ -70,6 +71,27 @@ export function ChecksSettings() {
           </span>
         </span>
       </label>
+      <label className="check-row top">
+        <input type="checkbox" checked={settings.codeScan} onChange={(e) => set({ codeScan: e.target.checked })} />
+        <span>
+          Check your code for risky patterns
+          <span className="hint block">
+            Looks for commands and SQL built from strings, HTML from variables, TLS checks turned off and unsafe deserialization, on this computer.
+          </span>
+        </span>
+      </label>
+      {settings.codeScan && (
+        <p className="hint">
+          {hasOpengrep ? (
+            <>Opengrep is installed, so it also checks each project once a day with the community rules, which the app downloads from GitHub once a week.</>
+          ) : (
+            <>
+              For checks that follow how values move through the code, install the free scanner{" "}
+              <ExternalLink href="https://github.com/opengrep/opengrep#installation">Opengrep</ExternalLink>, then press Check now. It runs on this computer.
+            </>
+          )}
+        </p>
+      )}
       <label className="check-row top">
         <input type="checkbox" checked={settings.machine} onChange={(e) => set({ machine: e.target.checked })} />
         <span>

@@ -427,6 +427,7 @@ The same content and behaviour as §4, in the new look:
 - **Changes strip.** A thin accent-tinted bar: "2 new, 1 more urgent, 1 resolved since you last marked the board as seen", with Show changes and Mark as seen.
 - **Exposure panel.** Tabs Packages / Risks / Images with counts, a Relevant / All / Dismissed switch, and then the table. The table has no zebra striping; rows are split by hairlines, and the first act-now row gets a 5 % critical tint.
 - **Live intel panel** (360–440 px). A STREAMING marker, the For you / All switch, search, then cards. A card has a band pill, the time, the title, what it concerns ("next 14.2.3 · direct"), and the sources. The selected card has the accent wash.
+- **Risks tab kinds.** Secrets, Code, Workflows, New releases, End of life and Install scripts are always offered; the others appear when something of their kind is found. A Code entry is one rule in one project: "Shell command built from variables in deploy.ts", the places as `path:line` (up to 25), the CWE in the detail, and "More about this" opening the CWE or the Opengrep rule. Dismiss reasons: Nothing from outside reaches it, Wrong match, Fix is planned (30 days), Accepted risk. Settings, Checks & alerts has "Check your code for risky patterns", and under it either that Opengrep is installed and runs once a day, or a link to install it.
 - **The two panels are the same height.** The intel list scrolls inside its panel and ends with a footer: "16 more for you · 140 not about your code", plus Show all.
 
 ### 16.7 Report detail (v2)

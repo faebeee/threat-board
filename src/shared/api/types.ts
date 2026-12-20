@@ -187,6 +187,7 @@ export interface Settings {
   releaseDates: boolean;
   /** Ask deps.dev about direct dependencies: deprecations, releases and OpenSSF Scorecard. */
   packageHealth: boolean;
+  codeScan: boolean;
   summaryProvider: "off" | "auto" | "apple" | "ollama";
   summaryModel: string;
   /** Time of day, in minutes after midnight, at which a briefing's 24 hours end. 360 is 06:00. */
@@ -198,7 +199,7 @@ export interface Settings {
 }
 
 export type RiskKind =
-  "secret" | "action" | "release" | "eol" | "script" | "mcp" | "credential" | "extension" | "exposure" | "lookalike" | "deprecated" | "unmaintained";
+  "secret" | "action" | "release" | "eol" | "script" | "mcp" | "credential" | "extension" | "exposure" | "lookalike" | "deprecated" | "unmaintained" | "code";
 
 export interface Place {
   path: string;
@@ -413,6 +414,7 @@ export interface Snapshot {
   /** A device sign-in to GitHub in progress. */
   githubDevice: DeviceSignIn | null;
   hasTrivy: boolean;
+  hasOpengrep: boolean;
   writingSummary: boolean;
   summaryError: string | null;
 }

@@ -4,6 +4,7 @@ import type { TriageReason } from "@/shared/lib/triage";
 /** Kinds of risk in tab order. `always` ones are shown even when empty, as every project is checked for them. */
 export const RISK_KINDS: { id: RiskKind; label: string; always?: boolean }[] = [
   { id: "secret", label: "Secrets", always: true },
+  { id: "code", label: "Code", always: true },
   { id: "action", label: "Workflows", always: true },
   { id: "release", label: "New releases", always: true },
   { id: "eol", label: "End of life", always: true },
@@ -37,6 +38,7 @@ export const RISK_DISMISS_REASONS: Record<RiskKind, TriageReason[]> = {
   mcp: [reason("We trust the publisher", "accepted", 90), reason("Not in use", "other", 0), ACCEPTED],
   extension: [reason("Reviewed", "other", 0), reason("We trust the publisher", "accepted", 0)],
   lookalike: [reason("It is the package we meant", "wrong_match", 0), ACCEPTED],
+  code: [reason("Nothing from outside reaches it", "mitigated", 0), reason("Wrong match", "wrong_match", 0), reason("Fix is planned", "planned", 30), ACCEPTED],
   deprecated: [reason("Upgrade is planned", "planned", 90), ACCEPTED],
   unmaintained: [reason("Replacement is planned", "planned", 180), reason("Small and stable", "accepted", 365), ACCEPTED],
 };

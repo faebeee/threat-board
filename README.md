@@ -87,6 +87,7 @@ The search goes by name, not by type: an unrelated method with the same name cou
 | Risk | How it is found |
 | --- | --- |
 | Leaked secrets | Known key formats in files git does not ignore. Checked on your computer; only a short, masked prefix is kept. Git history is not searched |
+| Code | Lines of your own code that often lead to vulnerabilities: shell commands and SQL built from strings, HTML from variables, TLS certificate checks turned off, unsafe deserialization, request data passed to `eval` or `system`, debug mode on. See [Code scanning](#code-scanning) |
 | Workflows | GitHub Actions that follow a branch or tag instead of a commit. Known vulnerabilities in actions are listed with the packages |
 | New releases | Installed versions published in the last 7 days, because most malicious releases are found within days |
 | End of life | Node.js, Python, Debian, Django and others that no longer get security fixes, from [endoflife.date](https://endoflife.date) |
@@ -97,6 +98,14 @@ The search goes by name, not by type: an unrelated method with the same name cou
 | Lookalike names | A direct dependency whose name is one typo from a widely used package (`lodahs`, `reqeusts`, `reactdom`), checked on your computer against a built-in list. High when deps.dev says it was first published in the last 180 days, medium otherwise |
 | Deprecated | A direct dependency whose installed version, or whole package, its maintainers deprecated, from deps.dev |
 | Unmaintained | A direct dependency without a release for over two years, or whose source repository scores below 3 of 10 on [OpenSSF Scorecard](https://scorecard.dev), from deps.dev |
+
+### Code scanning
+
+Every scan also reads each project's own source files (JavaScript and TypeScript, Python, Go, Rust, Java, Kotlin, Ruby and PHP) with 33 rules built into the app. They look at one line at a time, so they cannot tell whether outside data reaches the line: each finding is a place to check, not proof. `dangerouslySetInnerHTML` and `v-html` only count as low unless a sanitiser is called next to them, and anything found only in tests or examples counts as low. Folders such as `node_modules`, `dist` and `vendor`, minified files and comments are skipped.
+
+When [Opengrep](https://github.com/opengrep/opengrep), the open-source fork of Semgrep, is installed, the app also runs it on each project once a day, or at most every 15 minutes when you press Check now, with the community rules from [opengrep-rules](https://github.com/opengrep/opengrep-rules). It understands the code's structure and covers more languages and frameworks. The rules are downloaded from GitHub once a week into the app's data folder; Opengrep itself never contacts a server. Results rated informational or low confidence are left out, and where Opengrep flags a line, the app's own rule for that line is not shown twice. All findings of one rule in a project form one entry that lists each place, up to 25.
+
+Turn code scanning off under Settings, Checks & alerts.
 
 ### Package health
 
@@ -164,7 +173,7 @@ The overview closes with **Threat over time**: every project's recorded level an
 
 ## News sources
 
-The app comes with 42 security news sources, listed in `src-tauri/src/feeds.rs`: supply chain research (Socket, Aikido, StepSecurity, Snyk, Sonatype, Endor Labs, OpenSSF and others), advisories from vendors and projects (CISA, RustSec, the Kubernetes CVE feed, GitLab security releases, Node.js and PyPI), vulnerability research (oss-security and Full Disclosure, Project Zero, watchTowr, Trail of Bits, Rapid7 and others) and reporting (Krebs on Security, BleepingComputer, Dark Reading, The Record and others). Sources added in an update are offered once: removing one keeps it removed. Add your own under Settings, Sources: a feed or page address, a Mastodon account, a subreddit or an X account or search.
+The app comes with 42 security news sources, listed in `src-tauri/src/features/intel/feeds.rs`: supply chain research (Socket, Aikido, StepSecurity, Snyk, Sonatype, Endor Labs, OpenSSF and others), advisories from vendors and projects (CISA, RustSec, the Kubernetes CVE feed, GitLab security releases, Node.js and PyPI), vulnerability research (oss-security and Full Disclosure, Project Zero, watchTowr, Trail of Bits, Rapid7 and others) and reporting (Krebs on Security, BleepingComputer, Dark Reading, The Record and others). Sources added in an update are offered once: removing one keeps it removed. Add your own under Settings, Sources: a feed or page address, a Mastodon account, a subreddit or an X account or search.
 
 ## Daily briefings
 
@@ -207,6 +216,7 @@ A changed lockfile triggers a new scan. Everything is checked again on the inter
 | Image registries | Names of the images you scan with Trivy, which also downloads its vulnerability database |
 | endoflife.date | Nothing about your code |
 | GitHub advisories, CISA | Nothing about your code |
+| GitHub (codeload.github.com) | Only when Opengrep is installed and code scanning is on: a download of the opengrep-rules repository, at most once a week. Nothing about your code |
 | Your news sources | Nothing about your code |
 
 Source code stays on your computer; for GitHub repositories it is downloaded to it, never sent anywhere. State is kept in `state.json` in the app's data directory, copies of GitHub repositories in `repos/` next to it, and the X and GitHub tokens in the system keychain. Set `SITUATION_BOARD_DATA` to run against another data directory.
@@ -217,27 +227,24 @@ X can only be read through its [paid API](https://docs.x.com/x-api/getting-start
 
 ## Code
 
-- `src-tauri/src/lockfiles.rs`: lockfile parsers and the runtime/dev split
-- `src-tauri/src/scan.rs`: folder walk and import tracing
-- `src-tauri/src/intel.rs`: OSV, EPSS, CISA and GitHub clients
-- `src-tauri/src/feeds.rs`: RSS, Atom and X
-- `src-tauri/src/board.rs`: ranking
-- `src-tauri/src/threats.rs`: secrets, workflows, images, end of life and install scripts
-- `src-tauri/src/releases.rs`: release dates
-- `src-tauri/src/images.rs`: Trivy
-- `src-tauri/src/fix.rs`: fixes on a new branch
-- `src-tauri/src/changes.rs`: what is new or resolved since you last looked
-- `src-tauri/src/history.rs`: versions the lockfiles held over the git history
-- `src-tauri/src/machine.rs`: credentials, global tools, editor extensions and MCP servers of this computer
-- `src-tauri/src/triage.rs`: when a dismissal stops holding
-- `src-tauri/src/export.rs`: CycloneDX and OpenVEX files
-- `src-tauri/src/reach.rs`: search for the functions an advisory names as affected
-- `src-tauri/src/marketplace.rs`: listings of editor extensions
-- `src-tauri/src/github.rs`: GitHub sign-in and the copies of monitored repositories
-- `src-tauri/src/group.rs`: groups reports about the same event
-- `src-tauri/src/briefing.rs`: daily briefings: the event log, the 24-hour period, sections, storage and search
-- `src-tauri/src/summary.rs`, `src-tauri/apple/`: the model that words a briefing's summary
-- `src-tauri/src/engine.rs`: state, schedule, file watching, notifications
+The backend in `src-tauri/src/` is cut into feature modules the same way as the UI. [docs/backend.md](docs/backend.md) describes it.
+
+- `features/projects`: lockfile parsers, the runtime/dev split, the folder walk and import tracing
+- `features/packages`: OSV, EPSS, CISA and GitHub advisory clients, ranking, dismissals, the inventory, and CycloneDX and OpenVEX files
+- `features/intel`: news feeds (RSS, Atom and X), grouping reports about the same event, and which news names your packages
+- `features/risks`: the risks of a folder: workflows, install scripts and new versions, put together with the features below
+- `features/secrets`, `features/containers`, `features/eol`: credentials in files, container images (and Trivy), end of support
+- `features/code`: code scanning, with the app's own rules and Opengrep
+- `features/machine`: credentials, global tools, editor extensions, their marketplace listings and MCP servers of this computer
+- `features/history`: versions the lockfiles held over the git history
+- `features/health`, `features/releases`, `features/reach`: package health, release dates, and calls to the functions an advisory names
+- `features/changes`: what is new or resolved since you last looked
+- `features/fix`: fixes on a new branch
+- `features/github`: GitHub sign-in and the copies of monitored repositories
+- `features/briefings`, `features/summary`, `src-tauri/apple/`: daily briefings, and the model that words their summary
+- `features/board`: the snapshot the UI shows, threat levels over time and the weekly report
+- `shared/`: the saved state, HTTP, tool runner, version comparison, triage, naming and text helpers
+- `app/`: the engine (state, schedule, file watching, notifications) and the commands the window calls
 - `src/`: React UI, cut into feature slices. [docs/frontend.md](docs/frontend.md) describes it; [AGENTS.md](AGENTS.md) lists the coding rules for people and agents
 
 ```sh
