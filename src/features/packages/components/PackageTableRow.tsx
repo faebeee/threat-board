@@ -3,6 +3,7 @@ import { NewBadge, SeverityChip, Table } from "@/shared/ui";
 import { plural } from "@/shared/lib/format";
 import { leadAdvisory, mustRemove, openAdvisories, versionsOf } from "../model/packages";
 import { SEVERITY_SHORT } from "@/shared/lib/severity";
+import { UpgradeNote } from "./UpgradeNote";
 
 export interface PackageTableRowProps {
   row: PackageRow;
@@ -36,6 +37,7 @@ export function PackageTableRow({ row, folderName, isNew, selected, onOpen }: Pa
         ) : (
           <span className="muted">no fix</span>
         )}
+        {row.upgrade && !mustRemove(row) && <UpgradeNote upgrade={row.upgrade} compact />}
       </Table.Cell>
       <Table.Cell>
         <SeverityChip level={row.severity}>

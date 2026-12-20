@@ -94,6 +94,17 @@ The search goes by name, not by type: an unrelated method with the same name cou
 | Containers | Images in Dockerfiles and compose files. System packages are checked when [Trivy](https://trivy.dev) is installed |
 | MCP servers | Servers in `.mcp.json`, `.cursor/mcp.json` and `.vscode/mcp.json` that are fetched without a pinned version (`npx pkg`, `uvx pkg`, a Docker tag), or reached over plain `http://` |
 | Past exposure | A version that GitHub or OSV lists as malicious and that a lockfile held earlier in the git history, even if it is gone now |
+| Lookalike names | A direct dependency whose name is one typo from a widely used package (`lodahs`, `reqeusts`, `reactdom`), checked on your computer against a built-in list. High when deps.dev says it was first published in the last 180 days, medium otherwise |
+| Deprecated | A direct dependency whose installed version, or whole package, its maintainers deprecated, from deps.dev |
+| Unmaintained | A direct dependency without a release for over two years, or whose source repository scores below 3 of 10 on [OpenSSF Scorecard](https://scorecard.dev), from deps.dev |
+
+### Package health
+
+Lookalike names, deprecations, release dates and Scorecard scores are signs of trouble before any advisory exists. The app asks [deps.dev](https://deps.dev) about each direct dependency and each vulnerable package at most once a week: the package's versions and release dates, its latest version and source repository, and that repository's OpenSSF Scorecard. deps.dev does not say who publishes a package, so a change of maintainer is not detected. Turn it off under Settings, Checks & alerts; lookalike names are still checked on your computer.
+
+### Upgrade risk
+
+Each fix says how big the step is: a patch, minor or major upgrade from the highest installed version, and whether semver allows it to break things (a new major, or any step before 1.0). It links the release notes, on GitHub when deps.dev knows the source repository, and names the newest release when it is further than the fix.
 
 ## Exposure history
 
@@ -147,6 +158,14 @@ Open a project from the overview to see it in depth. Its installed packages are 
 
 The project detail also charts the project's **threat level over time**. After every check the app works out each project's level (Severe, Elevated, Guarded or Clear) from its open findings and other risks and keeps a point whenever the level or the counts change, in its state on this computer. The chart shows the last 30 days, 90 days or year: how long the project spent at each level, and under it the number of open vulnerable packages by severity and how many needed action, with how many are open now, the most in the range and how that moved. The latest changes of level are listed with their reasons and counts. News reports raise the overview's gauge but are not counted here. The history starts with the first check after you update; older levels can't be worked out from what was kept.
 
+## Weekly report
+
+The overview closes with **Threat over time**: every project's recorded level and open findings together, the worst level of any project at each change. "Save weekly report" writes the last seven days as Markdown, for people who do not run the app: the threat level now and a week ago, open findings and how they moved, new, more urgent and resolved findings, fixes applied, a table of the projects, what to act on now with the size of each upgrade, and package health. It is written only to the file you choose.
+
+## News sources
+
+The app comes with 42 security news sources, listed in `src-tauri/src/feeds.rs`: supply chain research (Socket, Aikido, StepSecurity, Snyk, Sonatype, Endor Labs, OpenSSF and others), advisories from vendors and projects (CISA, RustSec, the Kubernetes CVE feed, GitLab security releases, Node.js and PyPI), vulnerability research (oss-security and Full Disclosure, Project Zero, watchTowr, Trail of Bits, Rapid7 and others) and reporting (Krebs on Security, BleepingComputer, Dark Reading, The Record and others). Sources added in an update are offered once: removing one keeps it removed. Add your own under Settings, Sources: a feed or page address, a Mastodon account, a subreddit or an X account or search.
+
 ## Daily briefings
 
 Every day the app writes a briefing about the 24 hours up to a set time (06:00 unless you change it in Settings): findings that appeared, got more urgent or were resolved, what still needs action, lockfile changes in the git history, fixes that were applied, and the news of those hours, the reports about your packages first. Every check logs which findings appeared or were resolved, and the briefing is put together from that log. It is written once your projects were checked after that time, so if the app was closed overnight, it is written soon after you open it. What changed while the app was closed counts at the time it was first noticed. Briefings are kept on this computer in `briefings.json`, next to the app's state, and can be browsed and searched under Briefings. Up to 1,000 are kept, and the event log keeps 90 days.
@@ -182,6 +201,7 @@ A changed lockfile triggers a new scan. Everything is checked again on the inter
 | FIRST (EPSS) | CVE ids found in your folders |
 | VS Code Marketplace, Open VSX | Ids of your installed editor extensions, at most once a week, when "Look up editor extensions" is on |
 | npm, PyPI, crates.io | Name and version of each installed package and global tool, once, to find its release date. Packages from private registries in `.npmrc` are left out. Can be turned off in Settings |
+| deps.dev | Names of direct dependencies and vulnerable packages (npm, PyPI, crates.io, Go, Maven, NuGet, RubyGems), at most once a week each, and their source repositories, for package health and release notes. Packages from private registries in `.npmrc` are left out. Can be turned off in Settings |
 | GitHub | Names of the actions you pin with "Apply on a new branch". For monitored GitHub repositories: the account's repository list when you open the picker, the branch head at each check, and git fetches of those repositories, signed with your token |
 | Package registries | Whatever your package manager sends when you apply a fix |
 | Image registries | Names of the images you scan with Trivy, which also downloads its vulnerability database |

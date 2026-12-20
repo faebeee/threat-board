@@ -8,6 +8,7 @@ import { isSerious, SEVERITY_LABEL } from "@/shared/lib/severity";
 import { decision } from "@/shared/lib/triage";
 import { FixPanel } from "@/features/fix";
 import { AdvisoryItem } from "./AdvisoryItem";
+import { UpgradeNote } from "./UpgradeNote";
 
 export interface PackageSheetProps {
   row: PackageRow;
@@ -74,6 +75,11 @@ export function PackageSheet({ row, onClose }: PackageSheetProps) {
             {row.fix && row.unfixed > 0 && <span className="muted">. {plural(row.unfixed, "advisory has", "advisories have")} no fix yet</span>}
             {row.fix && !row.direct && !row.malware && (
               <span className="muted">. You don't depend on it directly, so update the package that brings it in or override the version</span>
+            )}
+            {row.upgrade && !mustRemove(row) && (
+              <span className="upgrade-line">
+                <UpgradeNote upgrade={row.upgrade} />
+              </span>
             )}
           </dd>
           <dt>Imported</dt>

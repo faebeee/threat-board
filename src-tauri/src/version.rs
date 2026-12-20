@@ -124,6 +124,35 @@ pub fn in_range(version: &str, range: &str) -> bool {
     any
 }
 
+/// How big a step from `from` to `to` is: "major", "minor" or "patch", by the first number that changes, and whether
+/// semver allows it to break things (a new major, or any change before 1.0). None when `to` is not newer.
+pub fn jump(from: &str, to: &str) -> Option<(&'static str, bool)> {
+    if compare(to, from) != Ordering::Greater {
+        return None;
+    }
+    let nums = |v: &str| -> [u64; 3] {
+        let mut out = [0; 3];
+        let numbers = parts(v).into_iter().take_while(|p| matches!(p, Part::Num(_)));
+        for (slot, p) in out.iter_mut().zip(numbers) {
+            if let Part::Num(n) = p {
+                *slot = n;
+            }
+        }
+        out
+    };
+    let (a, b) = (nums(from), nums(to));
+    let kind = if a[0] != b[0] {
+        "major"
+    } else if a[1] != b[1] {
+        "minor"
+    } else {
+        "patch"
+    };
+    // Before 1.0 semver promises nothing, so a minor step may break, and so may a patch step before 0.1.
+    let breaking = kind == "major" || (a[0] == 0 && (kind == "minor" || a[1] == 0));
+    Some((kind, breaking))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -157,5 +186,18 @@ mod tests {
         assert!(!in_range("0.9.0", ">= 1.0, < 1.4.2"));
         assert!(in_range("0.5.36", "= 0.5.36"));
         assert!(!in_range("1.0.0", ""));
+    }
+
+    #[test]
+    fn sizes_an_upgrade_by_the_first_number_that_changes() {
+        assert_eq!(jump("4.17.15", "4.17.21"), Some(("patch", false)));
+        assert_eq!(jump("1.7.2", "1.8.2"), Some(("minor", false)));
+        assert_eq!(jump("14.1.0", "15.0.3"), Some(("major", true)));
+        assert_eq!(jump("0.4.1", "0.5.0"), Some(("minor", true)), "before 1.0 a minor step may break");
+        assert_eq!(jump("0.0.3", "0.0.4"), Some(("patch", true)));
+        assert_eq!(jump("0.4.1", "0.4.2"), Some(("patch", false)));
+        assert_eq!(jump("v2", "2.1"), Some(("minor", false)));
+        assert_eq!(jump("1.0.0-rc.1", "1.0.0"), Some(("patch", false)));
+        assert_eq!(jump("2.0.0", "1.9.0"), None);
     }
 }

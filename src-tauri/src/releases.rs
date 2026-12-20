@@ -69,7 +69,7 @@ impl Private {
         }
     }
 
-    fn contains(&self, ecosystem: &str, name: &str) -> bool {
+    pub fn contains(&self, ecosystem: &str, name: &str) -> bool {
         ecosystem == "npm" && (self.all_npm || name.split_once('/').is_some_and(|(scope, _)| self.scopes.contains(scope)))
     }
 }

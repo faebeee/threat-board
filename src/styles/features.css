@@ -46,13 +46,14 @@
 .overview {
   display: grid; gap: 14px; padding: 16px; min-height: 100%;
   grid-template-columns: minmax(250px, 300px) minmax(0, 1fr) minmax(280px, 340px);
-  grid-template-areas: "left map right" "bottom bottom bottom";
-  grid-template-rows: minmax(520px, auto) auto;
+  grid-template-areas: "left map right" "bottom bottom bottom" "trend trend trend";
+  grid-template-rows: minmax(520px, auto) auto auto;
 }
 .ov-left { grid-area: left; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .ov-map { grid-area: map; }
 .ov-right { grid-area: right; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .ov-right > .ov-intel { flex: 1; }
+.ov-trend { grid-area: trend; }
 .ov-bottom { grid-area: bottom; display: grid; grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr); gap: 14px; }
 .overview .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .overview .kpi .v { font-size: 30px; }
@@ -62,11 +63,11 @@
 .big-number { font-family: var(--display); font-weight: 300; font-size: 34px; line-height: 1; margin-right: 6px; color: var(--text); }
 
 @media (max-width: 1180px) {
-  .overview { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "map map" "left right" "bottom bottom"; grid-template-rows: auto; }
+  .overview { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "map map" "left right" "bottom bottom" "trend trend"; grid-template-rows: auto; }
   /* Stacked, the map row has nothing else to take its height from. */
   .ov-map { min-height: 520px; }
   .ov-bottom { grid-template-columns: minmax(0, 1fr); }
-  .overview[data-mode="projects"] { grid-template-columns: minmax(0, 1fr); grid-template-areas: "status" "projects" "right"; }
+  .overview[data-mode="projects"] { grid-template-columns: minmax(0, 1fr); grid-template-areas: "status" "projects" "right" "trend"; }
 }
 
 /* threat gauge */
@@ -100,8 +101,8 @@
 /* overview, projects first (DESIGN_SPEC.md §16.4 "Projects") */
 .overview[data-mode="projects"] {
   grid-template-columns: minmax(0, 1fr) minmax(300px, 360px);
-  grid-template-areas: "status status" "projects right";
-  grid-template-rows: auto auto; align-items: start;
+  grid-template-areas: "status status" "projects right" "trend trend";
+  grid-template-rows: auto auto auto; align-items: start;
 }
 .ov-status { grid-area: status; }
 .ov-status-body { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 28px; }
@@ -485,3 +486,11 @@
 .briefing-item-text .hint { overflow-wrap: anywhere; }
 .briefing-dot { width: 6px; height: 6px; margin-left: 4px; border-radius: 50%; background: var(--muted); }
 @media (max-width: 900px) { .briefings-layout { grid-template-columns: 1fr; } .briefing-list { position: static; max-height: none; } }
+
+/* Upgrade risk (UpgradeNote): breaking steps in the high colour. */
+.upgrade { color: var(--muted); }
+.cell-version .upgrade { display: block; font-size: 11px; }
+[data-breaking] .upgrade, .upgrade[data-breaking] { color: var(--high-text); }
+.upgrade-line { display: block; margin-top: 6px; }
+.upgrade-note .upgrade { color: var(--text); font-weight: 600; }
+.upgrade-note[data-breaking] .upgrade { color: var(--high-text); }

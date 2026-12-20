@@ -33,9 +33,10 @@ src/
     model/              The LIVE mark and source health
   features/             One slice per part of the board
     board/              The overview (status band, project cards and shared fixes; or threat gauge, exposure globe
-                        or flat map, act now, intel volume), the board (counters, top action, lists), a project's
-                        detail (dependency rings, findings with their chains, threat level over time), and which sheet is open
-    packages/           Vulnerable packages: table, details, ranking and filters
+                        or flat map, act now, intel volume; then threat over time and the weekly report), the board
+                        (counters, top action, lists), a project's detail (dependency rings, findings with their
+                        chains, threat level over time), and which sheet is open
+    packages/           Vulnerable packages: table, details with the upgrade risk, ranking and filters
     fix/                "Apply on a new branch" and the progress of a fix run
     risks/              Secrets, workflows, new releases, end of life, install scripts, past exposure, and what
                         was found on this computer: stored credentials, MCP servers, new editor extensions

@@ -122,8 +122,23 @@ export interface PackageRow {
   imports: { path: string; line: number; test: boolean }[];
   importCount: number;
   fix: string | null;
+  /** How big the step to `fix` is; null without a fix or when it is not newer. */
+  upgrade: Upgrade | null;
   unfixed: number;
   advisories: Finding[];
+}
+
+/** The step from the highest installed version to the fix. Mirrors `board::Upgrade`. */
+export interface Upgrade {
+  from: string;
+  to: string;
+  kind: "major" | "minor" | "patch";
+  /** Semver allows it to break things: a new major, or any step before 1.0. */
+  breaking: boolean;
+  /** The package's latest version, when it is newer than the fix. */
+  latest: string | null;
+  /** Its release notes: the source repository's releases, or the registry page. */
+  notes: string;
 }
 
 export interface Advisory {
@@ -170,6 +185,8 @@ export interface Settings {
   xIntervalMinutes: number;
   notifications: boolean;
   releaseDates: boolean;
+  /** Ask deps.dev about direct dependencies: deprecations, releases and OpenSSF Scorecard. */
+  packageHealth: boolean;
   summaryProvider: "off" | "auto" | "apple" | "ollama";
   summaryModel: string;
   /** Time of day, in minutes after midnight, at which a briefing's 24 hours end. 360 is 06:00. */
@@ -180,7 +197,8 @@ export interface Settings {
   extensionLookup: boolean;
 }
 
-export type RiskKind = "secret" | "action" | "release" | "eol" | "script" | "mcp" | "credential" | "extension" | "exposure";
+export type RiskKind =
+  "secret" | "action" | "release" | "eol" | "script" | "mcp" | "credential" | "extension" | "exposure" | "lookalike" | "deprecated" | "unmaintained";
 
 export interface Place {
   path: string;

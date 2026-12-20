@@ -60,6 +60,17 @@ export function ChecksSettings() {
         </span>
       </label>
       <label className="check-row top">
+        <input type="checkbox" checked={settings.packageHealth} onChange={(e) => set({ packageHealth: e.target.checked })} />
+        <span>
+          Check the health of direct dependencies
+          <span className="hint block">
+            Asks deps.dev, at most once a week per package, whether a version is deprecated, when the package was last released and how its repository scores on
+            OpenSSF Scorecard. Sends only the names of direct dependencies and vulnerable packages, none from a private registry. Lookalike names are checked on
+            this computer either way.
+          </span>
+        </span>
+      </label>
+      <label className="check-row top">
         <input type="checkbox" checked={settings.machine} onChange={(e) => set({ machine: e.target.checked })} />
         <span>
           Check this computer

@@ -2,7 +2,7 @@
  * A project's threat level over time (DESIGN_SPEC.md §16.13 "Threat level over time"): the recorded points cut to a
  * range, as spans of one level, the changes of level, and how long each level lasted.
  */
-import type { LevelPoint } from "@/shared/api";
+import type { LevelHistory, LevelPoint } from "@/shared/api";
 import { plural } from "@/shared/lib/format";
 
 export type Level = LevelPoint["level"];
@@ -110,3 +110,34 @@ export function duration(seconds: number): string {
 
 /** The given range up to now, in seconds. */
 export const lastDays = (range: Range, now = Date.now() / 1000): { from: number; to: number } => ({ from: now - RANGE_DAYS[range] * DAY, to: now });
+
+const same = (a: LevelPoint, b: LevelPoint) => a.level === b.level && COUNTED.every((k) => a[k] === b[k]) && a.act === b.act;
+
+/**
+ * Every project's points as one history: at each recorded change, the worst level of any project, named with the
+ * project it comes from, and the counts added up. A project counts from its first point on.
+ */
+export function combine(histories: LevelHistory[], names: ReadonlyMap<string, string>): LevelPoint[] {
+  const times = [...new Set(histories.flatMap((h) => h.points.map((p) => p.at)))].sort((a, b) => a - b);
+  const out: LevelPoint[] = [];
+  for (const at of times) {
+    const current = histories.flatMap((h) => {
+      const before = h.points.filter((x) => x.at <= at);
+      return before.length > 0 ? [{ p: before[before.length - 1], name: names.get(h.folderId) ?? h.folderId }] : [];
+    });
+    const worst = current.reduce((a, b) => (LEVELS.indexOf(b.p.level) > LEVELS.indexOf(a.p.level) ? b : a));
+    const sum = (k: "act" | Counted) => current.reduce((n, c) => n + c.p[k], 0);
+    const point: LevelPoint = {
+      at,
+      level: worst.p.level,
+      why: worst.p.level === "clear" ? "No open findings" : `${worst.name}: ${worst.p.why}`,
+      act: sum("act"),
+      critical: sum("critical"),
+      high: sum("high"),
+      moderate: sum("moderate"),
+      low: sum("low"),
+    };
+    if (out.length === 0 || !same(out[out.length - 1], point)) out.push(point);
+  }
+  return out;
+}

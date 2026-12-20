@@ -36,19 +36,36 @@ pub const DEFAULTS: &[(&str, &str)] = &[
     ("GitHub Security Blog", "https://github.blog/security/feed/"),
     ("Node.js security releases", "https://nodejs.org/en/feed/vulnerability.xml"),
     ("PyPI Blog", "https://blog.pypi.org/feed_rss_created.xml"),
+    ("Sonatype", "https://www.sonatype.com/blog/rss.xml"),
+    ("Checkmarx", "https://checkmarx.com/feed/"),
+    ("Endor Labs", "https://www.endorlabs.com/learn/rss.xml"),
+    ("OpenSSF", "https://openssf.org/feed/"),
+    // Advisories from vendors and projects
+    ("CISA advisories", "https://www.cisa.gov/cybersecurity-advisories/all.xml"),
+    ("RustSec advisories", "https://rustsec.org/feed.xml"),
+    ("Kubernetes CVE feed", "https://kubernetes.io/docs/reference/issues-security/official-cve-feed/feed.xml"),
+    ("GitLab security releases", "https://about.gitlab.com/security-releases.xml"),
     // Vulnerability research
     ("oss-security mailing list", "https://seclists.org/rss/oss-sec.rss"),
+    ("Full Disclosure mailing list", "https://seclists.org/rss/fulldisclosure.rss"),
     ("Project Zero", "https://projectzero.google/feed.xml"),
     ("watchTowr Labs", "https://labs.watchtowr.com/rss/"),
     ("PortSwigger Research", "https://portswigger.net/research/rss"),
     ("Unit 42", "https://unit42.paloaltonetworks.com/feed/"),
     ("Cisco Talos", "https://blog.talosintelligence.com/rss/"),
     ("Microsoft Security Blog", "https://www.microsoft.com/en-us/security/blog/feed/"),
+    ("Trail of Bits", "https://blog.trailofbits.com/feed/"),
+    ("Rapid7", "https://www.rapid7.com/blog/rss/"),
+    ("Check Point Research", "https://research.checkpoint.com/feed/"),
+    ("Securelist", "https://securelist.com/feed/"),
     // Reporting
     ("Krebs on Security", "https://krebsonsecurity.com/feed/"),
     ("SecurityWeek", "https://www.securityweek.com/feed/"),
     ("The Record", "https://therecord.media/feed"),
     ("The Register Security", "https://www.theregister.com/security/headlines.atom"),
+    ("Dark Reading", "https://www.darkreading.com/rss.xml"),
+    ("Security Affairs", "https://securityaffairs.com/feed"),
+    ("Ars Technica Security", "https://arstechnica.com/security/feed/"),
 ];
 
 /// How many of `DEFAULTS` shipped before `State::offered` existed.

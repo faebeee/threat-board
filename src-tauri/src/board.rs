@@ -146,8 +146,26 @@ pub struct PackageRow {
     pub import_count: usize,
     /// The version that fixes every open advisory that has a fix.
     pub fix: Option<String>,
+    /// How big the step to `fix` is, from the highest installed version.
+    pub upgrade: Option<Upgrade>,
     pub unfixed: usize,
     pub advisories: Vec<Finding>,
+}
+
+/// The step from the installed version to the fix (README "Upgrade risk").
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Upgrade {
+    pub from: String,
+    pub to: String,
+    /// major | minor | patch
+    pub kind: &'static str,
+    /// Semver allows it to break things: a new major, or any step before 1.0.
+    pub breaking: bool,
+    /// The package's latest version, when deps.dev told it and it is newer than the fix.
+    pub latest: Option<String>,
+    /// Where its release notes are: the source repository's releases, or the registry page.
+    pub notes: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -378,12 +396,20 @@ fn row(s: &State, folder: &Folder, ecosystem: &str, name: &str, installs: &[&Ins
     } else if ecosystem == intel::ACTIONS {
         reason = reason.replace("you depend on it directly", "your workflows run it").replace("You depend on it directly", "Your workflows run it");
     }
+    let fix = open.iter().filter_map(|f| f.fix.clone()).max_by(|a, b| version::compare(a, b));
+    let upgrade = fix.as_ref().and_then(|to| {
+        let from = installs.iter().map(|p| p.version.as_str()).max_by(|a, b| version::compare(a, b))?;
+        let (kind, breaking) = version::jump(from, to)?;
+        let latest = s.health.get(&format!("{ecosystem}|{name}")).map(|h| h.latest.clone()).filter(|l| version::compare(l, to).is_gt());
+        Some(Upgrade { from: from.into(), to: to.clone(), kind, breaking, latest, notes: crate::health::notes_url(s, ecosystem, name) })
+    });
     Some(PackageRow {
         key: format!("{}|{ecosystem}|{name}", folder.id),
         folder_id: folder.id.clone(),
         ecosystem: ecosystem.into(),
         name: name.into(),
-        fix: open.iter().filter_map(|f| f.fix.clone()).max_by(|a, b| version::compare(a, b)),
+        fix,
+        upgrade,
         unfixed: open.iter().filter(|f| f.fix.is_none() && !f.informational).count(),
         traceable: scan::traceable(ecosystem),
         installs: installs.iter().map(|p| Install { version: p.version.clone(), lockfile: p.lockfile.clone() }).collect(),
@@ -859,6 +885,18 @@ mod tests {
         let r = &packages(&s)[0];
         assert_eq!(r.advisories.len(), 3);
         assert_eq!((r.fix.as_deref(), r.unfixed), (Some("1.10.0"), 1));
+        let u = r.upgrade.as_ref().unwrap();
+        assert_eq!((u.from.as_str(), u.to.as_str(), u.kind, u.breaking, u.latest.clone()), ("1.0.0", "1.10.0", "minor", false, None));
+        assert_eq!(u.notes, "https://www.npmjs.com/package/a");
+    }
+
+    #[test]
+    fn links_release_notes_and_the_latest_version_from_package_health() {
+        let mut s = state(vec![pkg("a", "1.0.0", true, false)], vec![vuln("GHSA-1", &["CVE-1"], "high", "a", Some("2.0.1"))]);
+        s.health.insert("npm|a".into(), crate::health::Health { latest: "3.1.0".into(), repo: "github.com/o/a".into(), ..Default::default() });
+        let rows = packages(&s);
+        let u = rows[0].upgrade.as_ref().unwrap();
+        assert_eq!((u.kind, u.breaking, u.latest.as_deref(), u.notes.as_str()), ("major", true, Some("3.1.0"), "https://github.com/o/a/releases"));
     }
 
     #[test]

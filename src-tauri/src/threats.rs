@@ -624,6 +624,7 @@ pub fn risks(s: &State) -> Vec<Risk> {
             mcp_risks(m, false, &mut add);
         }
         exposure_risks(s, f, &mut add);
+        crate::health::risks(s, f, &mut add);
 
         // Secrets, one entry per secret however often it appears.
         let mut secrets: BTreeMap<&str, Vec<&Secret>> = BTreeMap::new();
@@ -1026,11 +1027,13 @@ fn lower_first(s: &str) -> String {
     }
 }
 
-fn registry_url(ecosystem: &str, name: &str, version: &str) -> String {
+/// A package's page at its registry, at a version when one is given.
+pub fn registry_url(ecosystem: &str, name: &str, version: &str) -> String {
+    let at = |sep: &str, end: &str| if version.is_empty() { String::new() } else { format!("{sep}{version}{end}") };
     match ecosystem {
-        "npm" => format!("https://www.npmjs.com/package/{name}/v/{version}"),
-        "PyPI" => format!("https://pypi.org/project/{}/{version}/", py_name(name)),
-        "crates.io" => format!("https://crates.io/crates/{name}/{version}"),
+        "npm" => format!("https://www.npmjs.com/package/{name}{}", at("/v/", "")),
+        "PyPI" => format!("https://pypi.org/project/{}/{}", py_name(name), at("", "/")),
+        "crates.io" => format!("https://crates.io/crates/{name}{}", at("/", "")),
         _ => String::new(),
     }
 }

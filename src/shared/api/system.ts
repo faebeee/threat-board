@@ -14,9 +14,17 @@ export async function pickFolders(): Promise<string[]> {
   return picked ?? [];
 }
 
-/** Asks where to save a JSON file; resolves with null when cancelled. */
-export async function chooseSaveFile(defaultName: string): Promise<string | null> {
-  return (await save({ defaultPath: defaultName, filters: [{ name: "JSON", extensions: ["json"] }] })) ?? null;
+/** A kind of file the save dialog offers. */
+export interface FileKind {
+  name: string;
+  extensions: string[];
+}
+
+const JSON_FILE: FileKind = { name: "JSON", extensions: ["json"] };
+
+/** Asks where to save a file, a JSON file unless told otherwise; resolves with null when cancelled. */
+export async function chooseSaveFile(defaultName: string, kind: FileKind = JSON_FILE): Promise<string | null> {
+  return (await save({ defaultPath: defaultName, filters: [kind] })) ?? null;
 }
 
 export type DropState = "hover" | "none";

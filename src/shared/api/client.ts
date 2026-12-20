@@ -68,6 +68,7 @@ export const api = {
   /** Open vulnerable packages per project, one count per day for the last 14 days, oldest first. */
   trends: () => invoke<Trend[]>("trends"),
   threatHistory: () => invoke<LevelHistory[]>("threat_history"),
+  saveWeeklyReport: (path: string) => invoke<void>("save_weekly_report", { path }),
   /** One kept briefing; null if there is none with that id. */
   briefing: (id: string) => invoke<Briefing | null>("briefing", { id }),
   fixPlan: (target: string) => invoke<FixPlan>("fix_plan", { target }),

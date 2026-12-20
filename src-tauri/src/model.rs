@@ -58,6 +58,8 @@ pub struct State {
     pub machine: Machine,
     /// Folder id -> versions its lockfiles held over the git history.
     pub history: HashMap<String, History>,
+    /// `ecosystem|name` -> what deps.dev says about the package (`health::Health`).
+    pub health: HashMap<String, crate::health::Health>,
     /// Folder id -> its threat level over time, oldest first.
     pub levels: BTreeMap<String, Vec<crate::levels::LevelPoint>>,
     /// `folder|ecosystem|name|advisory` -> whether the files that import the package name an affected function.
@@ -311,6 +313,8 @@ pub struct Settings {
     pub notifications: bool,
     /// Ask the public registries when installed versions were released.
     pub release_dates: bool,
+    /// Ask deps.dev about direct dependencies: deprecations, releases and OpenSSF Scorecard.
+    pub package_health: bool,
     /// off | auto | apple | ollama. All of them run on this computer.
     pub summary_provider: String,
     /// Ollama model; empty picks the first local one.
@@ -330,6 +334,7 @@ impl Default for Settings {
             x_interval_minutes: 180,
             notifications: true,
             release_dates: true,
+            package_health: true,
             summary_provider: "auto".into(),
             summary_model: String::new(),
             briefing_minute: 6 * 60,

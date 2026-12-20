@@ -46,6 +46,7 @@ async function callAll() {
   await api.inventory();
   await api.trends();
   await api.threatHistory();
+  await api.saveWeeklyReport("/tmp/report.md");
   await api.fixPlan("row");
   await api.startFix("row", true);
   await api.stopFix("run");

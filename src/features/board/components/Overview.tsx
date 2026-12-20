@@ -13,6 +13,7 @@ import { ProjectsView } from "./ProjectsView";
 import { IntelVolume } from "./IntelVolume";
 import { SeverityCounters } from "./SeverityCounters";
 import { ThreatGauge } from "./ThreatGauge";
+import { ThreatTrend } from "./ThreatTrend";
 import { useBoardView } from "../hooks/useBoardView";
 import { useStoredChoice } from "../hooks/useStoredChoice";
 import { actNow } from "../model/actNow";
@@ -212,6 +213,7 @@ export function Overview({ busy, onOpenBoard, onOpenBriefings, onOpenProject, on
         />
         <IntelVolume items={view.intel} />
       </div>
+      <ThreatTrend className="ov-trend" />
 
       {sheetPanel}
     </div>

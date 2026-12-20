@@ -7,6 +7,7 @@ mod feeds;
 mod fix;
 mod github;
 mod group;
+mod health;
 mod history;
 mod images;
 mod intel;
@@ -17,6 +18,7 @@ mod marketplace;
 mod model;
 mod reach;
 mod releases;
+mod report;
 mod scan;
 mod summary;
 mod threats;
@@ -252,6 +254,12 @@ fn trends(engine: Eng) -> Vec<briefing::Trend> {
     briefing::trends(&engine.lock(), model::now(), 14)
 }
 
+/// Writes the weekly report, as Markdown, to the path the user chose.
+#[tauri::command(async)]
+fn save_weekly_report(engine: Eng, path: String) -> Result<(), String> {
+    report::write(&engine.lock(), &path)
+}
+
 /// Every project's threat level over time.
 #[tauri::command(async)]
 fn threat_history(engine: Eng) -> Vec<levels::LevelHistory> {
@@ -363,6 +371,7 @@ pub fn run() {
             briefing,
             trends,
             threat_history,
+            save_weekly_report,
             inventory,
             fix_plan,
             start_fix,

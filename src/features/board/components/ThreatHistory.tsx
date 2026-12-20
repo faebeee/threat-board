@@ -33,7 +33,9 @@ const RIGHT = W - 8;
 const TOP = 6;
 const LANE = 28;
 /** The findings band under the level lanes. */
-const FTOP = TOP + LANE * LEVELS.length + 16;
+/** The level lanes' height; the findings are a chart of their own under them, on the same time axis. */
+const LEVELS_H = TOP + LANE * LEVELS.length + 4;
+const FTOP = 6;
 const FH = 72;
 const AXIS = FTOP + FH + 16;
 const RANGE_LABEL: Record<Range, string> = { month: "30 days", quarter: "90 days", year: "Year" };
@@ -116,7 +118,7 @@ export function ThreatHistory({ project, points }: ThreatHistoryProps) {
 
       <svg
         className="lv-chart"
-        viewBox={`0 0 ${W} ${AXIS + 6}`}
+        viewBox={`0 0 ${W} ${LEVELS_H}`}
         role="img"
         aria-label={`Threat level of ${project} over the last ${rangeName}: ${summary || "nothing recorded in this range"}.`}
       >
@@ -148,7 +150,9 @@ export function ThreatHistory({ project, points }: ThreatHistoryProps) {
             </g>
           );
         })}
-        <g role="img" aria-label={findingsLabel}>
+      </svg>
+      <svg className="lv-chart" viewBox={`0 0 ${W} ${AXIS + 6}`} role="img" aria-label={findingsLabel}>
+        <g>
           <g className="lv-lane" aria-hidden="true">
             <line x1={LEFT} x2={RIGHT} y1={FTOP + FH} y2={FTOP + FH} />
             <text x={0} y={FTOP + 10}>

@@ -140,6 +140,7 @@ mod tests {
             imports: vec![],
             import_count: 0,
             fix: None,
+            upgrade: None,
             unfixed: 0,
             advisories: vec![],
         }

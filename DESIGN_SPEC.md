@@ -362,7 +362,8 @@ The window opens here, in one of two modes chosen with Projects · Map and remem
 - **Right column (300–360 px)**
   - **One fix, several projects.** A grid of the vulnerable packages that more than one project has, most urgent first, against the projects that have them (columns are emblems). Each row has the severity chip, the package (opens its sheet) and "14.2.25 fixes 2 projects", the highest fixed version among them, or "No fix yet in every project".
   - **Daily summary** and **Live intel**, as below.
-- Below 1,180 px everything stacks: status, projects, then the right column.
+- **Threat over time** (full width, last): see below.
+- Below 1,180 px everything stacks: status, projects, the right column, then Threat over time.
 
 **Map.** The layout before the projects came first: three columns over a bottom row.
 
@@ -377,6 +378,8 @@ The window opens here, in one of two modes chosen with Projects · Map and remem
 - **Bottom row**
   - **Act now.** A table of the top findings that need action, across projects: severity chip, package, the projects it is in, installed → fix, why now, and the fix action. The first row's action is the primary button. "Apply on branch" when a fix plan exists, "Copy fix" or "Copy removal" otherwise.
   - **Intel, last 24 hours.** One bar per hour, stacked: act-now (critical colour), relevant (accent), other (muted). The big number is how many reports concern your code.
+
+**Threat over time** closes both modes, full width. It is the project detail's "Threat level over time" (§16.13) for all projects together: at each recorded change, the worst level of any project, its reason prefixed with that project's name ("docs: 1 package needs action"), and every project's open findings added up. A project counts from its first recorded point. Its header has "Save weekly report", which asks where to save a Markdown file (`security-report-2026-12-18.md`) and writes the last seven days: the threat level now and a week ago, open findings and their change, new, more urgent and resolved findings, fixes applied, a table of the projects, what to act on now with the size of each upgrade, and package health risks. It is saved only where the user chooses.
 
 With one project, the map has a single hub in the middle. With no findings, the gauge shows Clear, the map has no lit dots, and Act now reads "Nothing needs action. 2,850 packages checked."
 
@@ -433,6 +436,7 @@ The sheet keeps the §5 order. These parts change:
 - An **urgency ring** at the top right (76 px, critical colour, the score in its centre) replaces the "Urgency 92 / 100" text.
 - **Why this hits {project}** is one tile, with a check-mark chip per confirmed reason and an "!" chip per unknown.
 - **The urgency breakdown** uses horizontal bars (severity, exploited, exposure) with the points on the right.
+- **Upgrade risk.** Under the Fix line, the size of the step from the highest installed version to the fix, from the first number that changes: "Patch upgrade from 4.17.15. It should not change how the package behaves." or, in the high colour, "Major upgrade from 14.1.0, which may break things. Read the release notes and run your tests before you merge." Before 1.0 a minor step counts as breaking, and so does a patch step before 0.1. When deps.dev knows a newer release than the fix: "15.2.0 is the newest release". "Release notes" opens the source repository's releases on GitHub, or the registry page. Package tables show it under installed → fix as "major upgrade · may break".
 - **The Fix block** is accent-tinted. It holds the command with Copy, the stopgap advice, **Apply on a new branch** (primary) with the "Run the tests afterwards" checkbox, and the line "Creates fix/next-14.2.25 in a separate worktree. Your checkout is not touched and nothing is pushed."
 - **The "AI assessment" block is removed.** The app writes its summary on this computer (Daily summary); it does not send reports to a cloud model.
 

@@ -21,6 +21,12 @@ describe("system", () => {
     await expect(chooseSaveFile("x.json")).resolves.toBeNull();
   });
 
+  it("offers another kind of file when told", async () => {
+    saveDialog.mockResolvedValueOnce("/Users/me/report.md");
+    await expect(chooseSaveFile("report.md", { name: "Markdown", extensions: ["md"] })).resolves.toBe("/Users/me/report.md");
+    expect(saveDialog).toHaveBeenLastCalledWith({ defaultPath: "report.md", filters: [{ name: "Markdown", extensions: ["md"] }] });
+  });
+
   it("reports dragging over the window and dropped folders", async () => {
     const onState = vi.fn();
     const onDrop = vi.fn();

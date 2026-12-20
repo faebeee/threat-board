@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LevelPoint } from "@/shared/api";
-import { changes, countLine, duration, findingStats, lastDays, spans, steps, timeAt, total } from "./threatHistory";
+import { changes, combine, countLine, duration, findingStats, lastDays, spans, steps, timeAt, total } from "./threatHistory";
 
 const DAY = 86_400;
 const point = (at: number, level: LevelPoint["level"], o: Partial<LevelPoint> = {}): LevelPoint => ({
@@ -88,5 +88,39 @@ describe("counts", () => {
   it("says how many are open now, at the start of the range and at most", () => {
     expect(findingStats(steps(counted, DAY, 8 * DAY))).toEqual({ now: 7, start: 2, peak: 7, peakAt: 6 * DAY });
     expect(findingStats([])).toBeNull();
+  });
+});
+
+describe("combine", () => {
+  const names = new Map([
+    ["a", "acme-web"],
+    ["b", "docs"],
+  ]);
+
+  it("takes the worst level of any project with its name, and adds up the counts", () => {
+    const all = combine(
+      [
+        { folderId: "a", points: [point(0, "guarded", { low: 2 }), point(4 * DAY, "severe", { why: "next: exploited", act: 1, critical: 1, low: 2 })] },
+        { folderId: "b", points: [point(2 * DAY, "elevated", { why: "1 package needs action", act: 1, high: 1 })] },
+      ],
+      names,
+    );
+    expect(all.map((p) => [p.at / DAY, p.level, p.why, total(p), p.act])).toEqual([
+      [0, "guarded", "acme-web: guarded because", 2, 0],
+      [2, "elevated", "docs: 1 package needs action", 3, 1],
+      [4, "severe", "acme-web: next: exploited", 4, 2],
+    ]);
+  });
+
+  it("keeps a point only when the total changes, and says so plainly when all is clear", () => {
+    const all = combine(
+      [
+        { folderId: "a", points: [point(0, "clear")] },
+        { folderId: "b", points: [point(DAY, "clear")] },
+      ],
+      names,
+    );
+    expect(all).toEqual([point(0, "clear", { why: "No open findings" })]);
+    expect(combine([], names)).toEqual([]);
   });
 });

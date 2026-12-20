@@ -1,7 +1,7 @@
 //! Owns the state: scanning, checking, background refresh, file watching and persistence.
 use crate::board::{self, Tier};
 use crate::model::*;
-use crate::{briefing, changes, feeds, fix, github, group, history, images, intel, levels, lockfiles, machine, marketplace, reach, releases, scan, summary, threats};
+use crate::{briefing, changes, feeds, fix, github, group, health, history, images, intel, levels, lockfiles, machine, marketplace, reach, releases, scan, summary, threats};
 use notify::{RecursiveMode, Watcher};
 use reqwest::Client;
 use serde::Serialize;
@@ -626,6 +626,29 @@ impl Engine {
         }
         self.reach().await;
         self.release_dates(&packages).await;
+        self.package_health().await;
+    }
+
+    /// What deps.dev knows about direct dependencies and vulnerable packages, at most once a week each.
+    async fn package_health(&self) {
+        let wanted = {
+            let mut s = self.lock();
+            let machine = s.machine_folder();
+            let installed: HashSet<String> =
+                s.folders.iter().chain(machine.as_ref()).flat_map(|f| &f.scan.packages).map(|p| format!("{}|{}", p.ecosystem, p.name)).collect();
+            s.health.retain(|k, _| installed.contains(k));
+            if !s.settings.package_health {
+                return;
+            }
+            let private = releases::Private::read(s.folders.iter().map(|f| Path::new(&f.path)));
+            health::wanted(&s, &private, now())
+        };
+        if wanted.is_empty() {
+            return;
+        }
+        self.progress(&format!("Checking the health of {} packages", wanted.len()));
+        let found = health::lookup(&self.http, wanted, now()).await;
+        self.lock().health.extend(found);
     }
 
     /// Release dates never change, so each version is looked up once. Failures are tried again next time.
