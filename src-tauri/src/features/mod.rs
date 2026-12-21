@@ -16,6 +16,7 @@ pub mod intel;
 pub mod machine;
 pub mod maintainers;
 pub mod packages;
+pub mod posture;
 pub mod projects;
 pub mod reach;
 pub mod releases;

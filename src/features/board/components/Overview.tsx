@@ -14,6 +14,7 @@ import { IntelVolume } from "./IntelVolume";
 import { SeverityCounters } from "./SeverityCounters";
 import { ThreatGauge } from "./ThreatGauge";
 import { ThreatTrend } from "./ThreatTrend";
+import { PosturePanel } from "@/features/posture";
 import { useBoardView } from "../hooks/useBoardView";
 import { useStoredChoice } from "../hooks/useStoredChoice";
 import { actNow, mapCallouts } from "../model/actNow";
@@ -213,6 +214,7 @@ export function Overview({ busy, onOpenBoard, onOpenBriefings, onOpenProject, on
         <IntelVolume items={view.intel} />
       </div>
       <ThreatTrend className="ov-trend" />
+      <PosturePanel className="ov-posture" />
 
       {sheetPanel}
     </div>

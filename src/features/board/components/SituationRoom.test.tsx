@@ -45,6 +45,8 @@ describe("SituationRoom", () => {
     ).toEqual(["1Critical", "1High", "0Medium", "0Low"]);
     await user.click(within(counts).getByRole("button", { name: "1 high, open on the board" }));
     expect(onOpenBoard).toHaveBeenCalledWith("high");
+    expect(within(stage).getByRole("list", { name: "Security posture" })).toHaveTextContent("1Past target");
+    expect(within(stage).queryByRole("button", { name: "Details" })).toBeNull();
   });
 
   it("lights only what the filter asks for", async () => {

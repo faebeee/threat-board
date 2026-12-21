@@ -46,11 +46,12 @@ Each feature is a folder with a `mod.rs`. Its parts are private modules, and `mo
 | `software` | Software you use: the catalog, detection on this computer and in project files, OSV and NVD lookups, news and CISA matching, its risks | packages, eol |
 | `github` | Sign-in and mirrors of monitored repositories | projects, history |
 | `packages` | Advisories, matching, ranking, dismissals, inventory, SBOM and VEX | projects, health |
-| `risks` | Every risk of a folder, from the features that find them | projects, secrets, code, eol, containers, machine, history, health, software |
+| `risks` | Every risk of a folder, from the features that find them, and the workflow checks (unpinned actions, `pipeline.rs`) | projects, secrets, code, eol, containers, machine, history, health, software |
 | `intel` | News sources, grouping, mentions of your packages and your software | packages, history, software |
 | `changes` | What is new, worse or resolved since you last looked | packages |
 | `fix` | Fixes on a new branch | packages, projects, risks |
 | `briefings` | Daily briefings and trends | packages, changes, intel, summary |
+| `posture` | Security posture: how long findings stay open (first seen and fixed, kept in `opened` and `closed`), the chance of exploitation, the supply chain in numbers, coverage | packages, changes |
 | `board` | The snapshot, threat levels, the weekly report, the prompt for a coding agent | most of the above |
 
 There are no cycles. When two features need the same thing, it moves to `shared/`: that is why `Risk` and `Place` live in `shared/findings.rs`, and name spelling in `shared/naming.rs`.

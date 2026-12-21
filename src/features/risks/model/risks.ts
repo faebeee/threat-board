@@ -5,7 +5,8 @@ import type { TriageReason } from "@/shared/lib/triage";
 export const RISK_KINDS: { id: RiskKind; label: string; always?: boolean }[] = [
   { id: "secret", label: "Secrets", always: true },
   { id: "code", label: "Code", always: true },
-  { id: "action", label: "Workflows", always: true },
+  { id: "action", label: "Actions", always: true },
+  { id: "pipeline", label: "Pipeline", always: true },
   { id: "release", label: "New releases", always: true },
   { id: "eol", label: "End of life", always: true },
   { id: "script", label: "Install scripts", always: true },
@@ -32,6 +33,12 @@ const ACCEPTED = reason("Accepted risk", "accepted", 90);
 export const RISK_DISMISS_REASONS: Record<RiskKind, TriageReason[]> = {
   secret: [reason("Not a real secret", "wrong_match", 0), reason("Already revoked", "mitigated", 0), reason("Meant to be public", "accepted", 0), ACCEPTED],
   action: [reason("We trust the publisher", "accepted", 180), ACCEPTED],
+  pipeline: [
+    reason("Only maintainers can trigger it", "mitigated", 180),
+    reason("Wrong match", "wrong_match", 0),
+    reason("Fix is planned", "planned", 30),
+    ACCEPTED,
+  ],
   release: [reason("Reviewed", "other", 0), ACCEPTED],
   eol: [reason("Support bought separately", "mitigated", 365), reason("Upgrade is planned", "planned", 90), ACCEPTED],
   script: [reason("Reviewed", "other", 0), ACCEPTED],

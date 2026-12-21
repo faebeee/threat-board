@@ -249,7 +249,8 @@ export type RiskKind =
   | "unmaintained"
   | "maintainer"
   | "software"
-  | "code";
+  | "code"
+  | "pipeline";
 
 export interface Place {
   path: string;
@@ -471,6 +472,106 @@ export interface Snapshot {
   summaryError: string | null;
   /** A new version of the app that can be installed. */
   update: AppUpdate | null;
+  /** How exposed the projects are, how big their supply chain is, and what the checks saw. Mirrors `posture::PostureView`. */
+  posture: PostureView;
+}
+
+/** The security posture of all projects together and of each one. */
+export interface PostureView {
+  all: Posture;
+  projects: ProjectPosture[];
+}
+
+/** The posture of one project. */
+export interface ProjectPosture extends Posture {
+  folderId: string;
+}
+
+/** The posture of a set of projects (README "Security posture"). */
+export interface Posture {
+  exposure: Exposure;
+  surface: Surface;
+  coverage: Coverage;
+}
+
+/** How long vulnerable packages stay open, and how fast they get fixed. */
+export interface Exposure {
+  /** Open findings per tier that has a target: Act now, used, indirect. */
+  tiers: TierAge[];
+  /** Open findings CISA lists as exploited, longest exposed first. */
+  exploited: ExploitedExposure[];
+  /** 0–1: the chance that at least one open finding is exploited in the next 30 days, from EPSS. */
+  chance: number;
+  /** How many open findings EPSS expects to be exploited in the next 30 days. */
+  expected: number;
+  /** Open findings that have an EPSS score. */
+  scored: number;
+  /** The open finding with the highest EPSS score: [name, score]. */
+  top: [string, number] | null;
+  /** Fixes of the last 90 days per tier. */
+  fixed: TierFix[];
+  /** When the app began to keep ages; older findings count from then. */
+  since: number;
+}
+
+export interface TierAge {
+  tier: Exclude<Tier, "dev" | "dismissed">;
+  targetDays: number;
+  open: number;
+  overdue: number;
+  /** When the oldest open one was first seen; 0 with none open. */
+  oldest: number;
+  oldestName: string;
+}
+
+export interface ExploitedExposure {
+  key: string;
+  folderId: string;
+  name: string;
+  /** The later of when CISA listed it and when the app first saw it open. */
+  since: number;
+}
+
+export interface TierFix {
+  tier: Exclude<Tier, "dev" | "dismissed">;
+  fixed: number;
+  medianDays: number;
+  onTime: number;
+}
+
+/** What a set of projects installs and who stands behind it. */
+export interface Surface {
+  packages: number;
+  direct: number;
+  indirect: number;
+  dev: number;
+  ecosystems: string[];
+  actions: number;
+  scripts: number;
+  npmDirect: number;
+  /** Direct npm dependencies whose publisher the registry told. */
+  npmKnown: number;
+  maintainers: number;
+  singleMaintainer: number;
+  provenance: number;
+  /** Years behind the latest releases, added up over the direct dependencies. */
+  libyears: number;
+  dated: number;
+  behind: number;
+  lagging: { name: string; version: string; latest: string; years: number }[];
+}
+
+/** How much the checks saw. */
+export interface Coverage {
+  packages: number;
+  checked: number;
+  /** [path, why] */
+  unreadable: [string, string][];
+  uncovered: string[];
+  /** [project, error] */
+  failed: [string, string][];
+  oldestCheck: number;
+  blind: string[];
 }
 
 /** Where tracked software is used. */

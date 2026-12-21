@@ -14,4 +14,6 @@ pub use dismiss::{Decision, dismiss};
 pub use export::write as export;
 pub use inventory::{Inventory, inventory};
 pub use matching::{apply_matches, installed, stale};
+#[cfg(test)]
+pub use ranking::Install;
 pub use ranking::{Finding, PackageRow, Tier, packages};

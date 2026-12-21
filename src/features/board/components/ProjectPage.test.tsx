@@ -37,6 +37,19 @@ function setup(props: Partial<ProjectPageProps> = {}) {
 }
 
 describe("ProjectPage", () => {
+  it("shows the key posture numbers over the cloud, and scrolls to the full posture", async () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    const { user } = setup();
+    const stage = screen.getByRole("region", { name: "Dependencies" });
+    expect(within(stage).getByRole("list", { name: "Security posture" })).toHaveTextContent("12%Exploit chance");
+    await user.click(within(stage).getByRole("button", { name: "Details" }));
+    expect(scroll).toHaveBeenCalledWith({ behavior: "smooth", block: "start" });
+    expect(screen.getByRole("region", { name: "Security posture of shop" })).toBeInTheDocument();
+    // jsdom has no scrolling; leave it as it was.
+    delete (Element.prototype as Partial<Element>).scrollIntoView;
+  });
+
   it("offers a prompt that asks a coding agent to fix the project", async () => {
     setup();
     expect(await screen.findByLabelText("Prompt for shop")).toHaveTextContent("# Fix the security findings in shop");

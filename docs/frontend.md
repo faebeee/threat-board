@@ -38,7 +38,9 @@ src/
                         chains, open findings over time), and which sheet is open
     packages/           Vulnerable packages: table, details with the upgrade risk, ranking and filters
     fix/                "Apply on a new branch" and the progress of a fix run
-    risks/              Secrets, workflows, new releases, end of life, install scripts, past exposure, and what
+    posture/            Security posture: exposure time, chance of exploitation, supply chain and coverage, on the
+                        overview and a project's detail
+    risks/              Secrets, actions, pipeline, new releases, end of life, install scripts, past exposure, and what
                         was found on this computer: stored credentials, MCP servers, new editor extensions
     history/            The exposure history screen: was a package ever in a lockfile, and when
     containers/         Container images and their Trivy scans

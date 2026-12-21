@@ -16,6 +16,7 @@ import { useInventory } from "../hooks/useInventory";
 import { useTrends } from "../hooks/useTrends";
 import { arrange, sharedFixes, summarize, type ProjectFilter, type ProjectSort } from "../model/projects";
 import { ThreatTrend } from "./ThreatTrend";
+import { PosturePanel } from "@/features/posture";
 
 export interface ProjectsViewProps {
   /** The board across all projects, as the overview computed it. */
@@ -174,6 +175,7 @@ export function ProjectsView({ view, switcher, onSheet, onOpenBoard, onOpenBrief
         </Panel>
       </div>
       <ThreatTrend className="ov-trend" />
+      <PosturePanel className="ov-posture" />
     </div>
   );
 }

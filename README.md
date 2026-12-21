@@ -104,7 +104,8 @@ The search goes by name, not by type: an unrelated method with the same name cou
 | --- | --- |
 | Leaked secrets | Known key formats in files git does not ignore. Checked on your computer; only a short, masked prefix is kept. Git history is not searched |
 | Code | Lines of your own code that often lead to vulnerabilities: shell commands and SQL built from strings, HTML from variables, TLS certificate checks turned off, unsafe deserialization, request data passed to `eval` or `system`, debug mode on. See [Code scanning](#code-scanning) |
-| Workflows | GitHub Actions that follow a branch or tag instead of a commit. Known vulnerabilities in actions are listed with the packages |
+| Actions | GitHub Actions that follow a branch or tag instead of a commit. Known vulnerabilities in actions are listed with the packages |
+| Pipeline | Unsafe patterns in GitHub workflows and composite actions. See [Pipeline](#pipeline) |
 | New releases | Installed versions published in the last 7 days, because most malicious releases are found within days |
 | End of life | Node.js, Python, Debian, Django and others that no longer get security fixes, from [endoflife.date](https://endoflife.date) |
 | Install scripts | npm packages that run a script when they are installed |
@@ -115,6 +116,21 @@ The search goes by name, not by type: an unrelated method with the same name cou
 | Deprecated | A direct dependency whose installed version, or whole package, its maintainers deprecated, from deps.dev |
 | Unmaintained | A direct dependency without a release for over two years, or whose source repository scores below 3 of 10 on [OpenSSF Scorecard](https://scorecard.dev), from deps.dev |
 | Maintainers | A direct npm dependency whose installed version was published by an account that was not a maintainer of the version before it, or without the trusted publishing or provenance the version before had. High when the version is less than 30 days old. See [Maintainers](#maintainers) |
+
+### Pipeline
+
+Attackers go after CI as much as after code: a workflow holds the repository's secrets and a token that can push. Every workflow in `.github/workflows` and every `action.yml` is read on your computer for:
+
+| Pattern | Severity |
+| --- | --- |
+| **Pull request code run with secrets**: a `pull_request_target` or `workflow_run` workflow that checks out the pull request's own code. Anyone who opens a pull request can read the secrets or push | Critical |
+| **Script injection**: an issue or pull request title or body, a comment, a branch name or a commit message pasted into a `run:` script or into `actions/github-script` through `${{ }}`, where shell code in it runs | High when strangers can set it off (issues, comments, pull requests), moderate otherwise |
+| **Self-hosted runner for pull requests**: a strangers' pull request can run code on your machine. Left out for private repositories monitored from GitHub | Moderate |
+| **The token can write everything**: `permissions: write-all` | Moderate when strangers can set it off, low otherwise |
+| **Publishing with a long-lived token**: `npm publish`, `twine upload`, `cargo publish` and the like with a registry token kept as a secret, instead of trusted publishing | Low |
+| **No token permissions set**: the token gets the repository's default, which is often write access | Low when strangers can set it off; a note otherwise |
+
+The checks read the YAML, so they can't see what an action does inside or which repository settings apply (such as whether outside contributors need approval to run workflows).
 
 ### Code scanning
 
@@ -226,9 +242,28 @@ The project detail ends with a prompt you can paste into a coding agent (Claude 
 
 New releases (only to watch for a few days) and past exposure (which asks you to replace credentials) are left out, as there is nothing in the code to change. Dismissed findings are left out too. The prompt is written on your computer and only copied to the clipboard; what your agent does with it is up to the agent. It holds package names, file paths and line numbers, never source code, and a secret only by its kind and a short masked prefix.
 
+## Security posture
+
+Counting findings hides how long you have been open to attack. The overview's **Security posture** panel, and each project's detail, put numbers on it in three columns. Everything is worked out on your computer from what the checks already found.
+
+- **Exposure**
+  - **Open past their target.** Each tier has a target: Act now within 7 days, In your code within 30, Indirect within 90 (development-only findings have none). For each, how many are open, how many are past it, and the oldest. A vulnerable package's clock starts when a check first sees it open; dismissing it stops the clock without counting as a fix.
+  - **Exploited in attacks.** Every installed package CISA lists as exploited, with how many days it has been installed since the listing (or since the app first saw it, if later).
+  - **Chance of exploitation.** EPSS gives each vulnerability the chance that it is exploited in the next 30 days. The panel shows the chance that at least one open finding is (1 − the product of 1 − each score) and the most likely one, which says more than a count: twenty findings at 0.1 % matter less than one at 90 %.
+  - **Time to fix.** For the fixes of the last 90 days, the median days from first seen to fixed, and how many were within the target.
+  - Ages count from the first check after you update to this version; older findings start then. Fixes are kept for 400 days.
+- **Supply chain**
+  - Installed packages (each name and version once), direct, pulled in by others and development-only, with their ecosystems and the GitHub Actions the workflows run.
+  - Packages that run a script when installed.
+  - For direct npm dependencies whose publisher is known (from [Maintainers](#maintainers)): how many npm accounts can publish them, how many rest on a single account, and how many were published with trusted publishing or a provenance attestation.
+  - **Behind the latest releases** (libyears): for each direct dependency whose dates are known, the time between the installed release and the latest one, added up, and the five furthest behind.
+- **Coverage**: the share of installed packages matched against the vulnerability databases, lockfiles that could not be read, dependency files that are not read, projects whose last check failed, and what the app does not look at: checks turned off in Settings, the git history for secrets, other branches, private registries online, and Homebrew, Go binaries and marketplace extensions, which have no vulnerability data.
+
+With more than one project, the panel ends with a table that compares them. The four key numbers (chance of exploitation, findings past their target, exploited packages installed, and the share checked) also sit under the threat level over the dependency cloud on each project's detail and over the globe in the situation room, so they are in view without scrolling.
+
 ## Weekly report
 
-The overview closes with **Threat over time**: every project's recorded level and open findings together, the worst level of any project at each change. "Save weekly report" writes the last seven days as Markdown, for people who do not run the app: the threat level now and a week ago, open findings and how they moved, new, more urgent and resolved findings, fixes applied, a table of the projects, what to act on now with the size of each upgrade, and package health. It is written only to the file you choose.
+The overview closes with **Threat over time**: every project's recorded level and open findings together, the worst level of any project at each change. "Save weekly report" writes the last seven days as Markdown, for people who do not run the app: the threat level now and a week ago, open findings and how they moved, new, more urgent and resolved findings, fixes applied, the security posture (findings past their target, exploited packages installed, the chance of exploitation, time to fix, the supply chain and coverage), a table of the projects, what to act on now with the size of each upgrade, and package health. It is written only to the file you choose.
 
 ## News sources
 

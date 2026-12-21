@@ -13,7 +13,7 @@ mod updates;
 pub use folders::Place;
 
 use crate::app::store;
-use crate::features::{board, briefings as briefing, changes, intel, packages, projects, risks};
+use crate::features::{board, briefings as briefing, changes, intel, packages, posture, projects, risks};
 use crate::shared::http;
 use crate::shared::model::*;
 use crate::shared::paths::is_skipped;
@@ -195,14 +195,15 @@ impl<R: Runtime> Engine<R> {
         let _ = self.app.emit("progress", Progress { message: message.into() });
     }
 
-    /// After a check: logs what changed for the briefings, records each project's threat level, and notifies the
-    /// user about new urgent findings.
+    /// After a check: logs what changed for the briefings, records each project's threat level and how long its
+    /// findings are open, and notifies the user about new urgent findings.
     fn notify(&self) {
         let mut s = self.lock();
         let (rows, risks) = (packages::packages(&s), risks::risks(&s));
         let quiet = changes::quiet(&s);
         briefing::record(&mut s, &rows, &risks, &quiet, now());
         board::record_levels(&mut s, &rows, &risks, now());
+        posture::track(&mut s, &rows, now());
         if let Some(n) = changes::settle(&mut s, &rows, &risks, &quiet) {
             let title = if n.count == 1 { "New finding needs action".to_string() } else { format!("{} new findings need action", n.count) };
             let _ = self.app.notification().builder().title(title).body(&n.first).show();

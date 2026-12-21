@@ -1,9 +1,10 @@
 //! Risks beyond known vulnerabilities. This feature reads each folder once and hands every file to the features
 //! that look for something in it, then collects their risks into one list.
 //!
-//! Its own checks are unpinned GitHub Actions, very new releases and install scripts; secrets, risky code, end of
+//! Its own checks are unpinned GitHub Actions, unsafe workflow patterns, very new releases and install scripts; secrets, risky code, end of
 //! life, this computer, past exposure and package health come from their features.
 mod fresh;
+mod pipeline;
 mod scripts;
 mod workflows;
 
@@ -63,6 +64,7 @@ pub fn inspect(root: &Path, packages: &[Installed]) -> Threats {
             out.mcp.extend(machine::mcp_servers(&text, &rel));
         } else if workflows::is_workflow(&rel) {
             workflows::read(&text, &rel, &mut out);
+            pipeline::find(&text, &rel, &mut out.pipeline);
         } else if containers::is_dockerfile(&name) {
             containers::dockerfile(&text, &rel, &mut out.images);
         } else if containers::is_compose(&name) {
@@ -163,6 +165,7 @@ pub fn risks(s: &State) -> Vec<Risk> {
         code::risks(s, f, &mut add);
         secrets::risks(f, &mut add);
         workflows::risks(f, &mut add);
+        pipeline::risks(f, &mut add);
         fresh::risks(s, f, today, &mut add);
         eol::risks(s, f, &mut add);
         scripts::risks(f, &mut add);
@@ -260,6 +263,7 @@ mod tests {
         put(".env.local", &format!("T={}", fake("npm_", 35) + "z"));
         put("node_modules/x/index.js", &token);
         put(".github/workflows/ci.yml", "- uses: acme/own@main\n- uses: other/thing@main\n");
+        put(".github/workflows/greet.yml", "on: issues\npermissions: {}\njobs:\n  a:\n    steps:\n      - run: echo ${{ github.event.issue.title }}\n");
         put("node_modules/.pnpm/@s+a@1.0.0_peer/node_modules/@s/a/package.json", r#"{"version":"1.0.0","scripts":{"postinstall":"node x.js"}}"#);
         let pkg = Installed {
             ecosystem: "npm".into(),
@@ -291,7 +295,7 @@ mod tests {
             ..Default::default()
         };
         let kinds: Vec<_> = risks(&state).iter().map(|r| (r.kind, r.severity)).collect();
-        assert_eq!(kinds, [("secret", "critical"), ("release", "high"), ("action", "moderate"), ("script", "note")]);
+        assert_eq!(kinds, [("secret", "critical"), ("pipeline", "high"), ("release", "high"), ("action", "moderate"), ("script", "note")]);
     }
 
     #[test]

@@ -88,6 +88,36 @@ pub struct State {
     pub found: Vec<FoundProduct>,
     /// Catalog ids the user does not want suggested again.
     pub ignored_products: BTreeSet<String>,
+    /// Open vulnerable packages by row key, with when each was first seen open (README "Security posture").
+    pub opened: BTreeMap<String, Opened>,
+    /// Vulnerable packages that were fixed, for the time it took; kept for 400 days.
+    pub closed: Vec<Closed>,
+    /// When the app started keeping `opened` and `closed`; ages before it are not known.
+    pub tracked_since: i64,
+}
+
+/// A vulnerable package that is open, since when, and the most urgent tier it reached.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Opened {
+    pub at: i64,
+    pub folder_id: String,
+    /// 0 act, 1 used, 2 indirect, 3 dev
+    pub tier: u8,
+    /// The lockfile that held it, to tell a fix from a lockfile that can't be read.
+    pub path: String,
+}
+
+/// A vulnerable package that was fixed: open from `opened` until `closed`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Closed {
+    pub key: String,
+    pub folder_id: String,
+    /// The most urgent tier it reached while open: 0 act, 1 used, 2 indirect, 3 dev
+    pub tier: u8,
+    pub opened: i64,
+    pub closed: i64,
 }
 
 /// A large part of the state that is saved in a file of its own, and written only after it was changed. Reading
@@ -542,6 +572,22 @@ pub struct Threats {
     pub owner: String,
     /// Software of the catalog the folder's files show it uses, such as Kubernetes manifests or Terraform providers.
     pub products: Vec<ProductUse>,
+    /// Unsafe patterns in GitHub workflows: pull request code run with secrets, script injection, broad tokens.
+    pub pipeline: Vec<PipelineIssue>,
+}
+
+/// An unsafe pattern in a GitHub workflow or action (README "Pipeline").
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PipelineIssue {
+    /// pwn-request | injection | write-all | no-permissions | self-hosted | publish-token
+    pub rule: String,
+    /// Anyone who can open an issue or a pull request can set it off.
+    pub external: bool,
+    /// What was found: the expression, the job or the command.
+    pub what: String,
+    pub path: String,
+    pub line: usize,
 }
 
 /// A line of a project's own code that a rule flagged. What the rule says is kept once per rule: in `CodeScan`

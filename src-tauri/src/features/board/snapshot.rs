@@ -1,7 +1,7 @@
 //! The snapshot: everything the board shows, put together from every feature after each change.
 use crate::features::changes::Changes;
 use crate::features::packages::PackageRow;
-use crate::features::{changes, containers, intel, packages, risks, software};
+use crate::features::{changes, containers, intel, packages, posture, risks, software};
 use crate::shared::findings::Risk;
 use crate::shared::model::*;
 use crate::shared::naming::ACTIONS;
@@ -28,6 +28,7 @@ pub struct Snapshot {
     software: software::SoftwareView,
     histories: Vec<HistoryView>,
     github: GithubView,
+    posture: posture::PostureView,
     #[serde(flatten)]
     status: Status,
 }
@@ -163,6 +164,7 @@ pub fn snapshot(s: &State, status: Status) -> Snapshot {
             })
             .collect(),
         changes: changes::diff(s, &packages, &risks),
+        posture: posture::view(s, &packages, now()),
         images: containers::images(s),
         fixes: s.fixes.clone(),
         summary: s.summary.clone(),
@@ -224,5 +226,6 @@ mod tests {
         assert_eq!(v["hasTrivy"], true);
         assert_eq!(v["machine"]["scanned"], 0);
         assert!(v["packages"].as_array().unwrap().is_empty());
+        assert_eq!((v["posture"]["all"]["surface"]["packages"].as_u64(), v["posture"]["all"]["surface"]["actions"].as_u64()), (Some(1), Some(0)));
     }
 }

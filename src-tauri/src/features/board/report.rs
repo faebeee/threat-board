@@ -1,7 +1,7 @@
 //! The weekly report (README "Weekly report"): the last seven days across all projects as Markdown, for people who
 //! do not run the app. Written only to the file the user chooses.
 use crate::features::packages::{self, Tier};
-use crate::features::risks;
+use crate::features::{posture, risks};
 use crate::shared::model::LevelPoint;
 use crate::shared::model::*;
 use crate::shared::text::{capitalize as title, lower_first, plural, short_day as date};
@@ -50,6 +50,7 @@ pub fn weekly(s: &State, at: i64) -> String {
     });
     out.push(format!("- New findings: {} · more urgent: {} · resolved: {}", count("new"), count("worse"), count("resolved")));
     out.push(format!("- Fixes applied on a branch: {}", fixes.len()));
+    out.extend(posture_lines(s, at));
 
     out.extend([String::new(), "## Projects".into(), String::new()]);
     out.push("| Project | Threat level | A week ago | Open | Change | To act on now |".into());
@@ -117,6 +118,56 @@ pub fn weekly(s: &State, at: i64) -> String {
     }
     out.push(String::new());
     out.join("\n")
+}
+
+/// The "Security posture" section: how long findings stay open, the chance of exploitation, the supply chain and
+/// what the checks saw, for all projects together.
+fn posture_lines(s: &State, at: i64) -> Vec<String> {
+    let p = posture::view(s, &packages::packages(s), at).all;
+    let (e, sup, c) = (&p.exposure, &p.surface, &p.coverage);
+    let tier = |t: Tier| match t {
+        Tier::Act => "Act now",
+        Tier::Used => "In your code",
+        _ => "Indirect",
+    };
+    let pct = |part: usize, whole: usize| if whole == 0 { "0%".to_string() } else { format!("{}%", (part as f32 / whole as f32 * 100.0).round()) };
+    let mut out = vec![String::new(), "## Security posture".into(), String::new()];
+    let targets: Vec<String> = e.tiers.iter().map(|t| format!("{} {} of {} (target {} days)", tier(t.tier), t.overdue, t.open, t.target_days)).collect();
+    out.push(format!("- Open past their target: {}", targets.join(" · ")));
+    let exploited: Vec<String> =
+        e.exploited.iter().take(5).map(|x| format!("{} for {}", x.name, plural(((at - x.since).max(0) / 86_400) as usize, "day", "days"))).collect();
+    out.push(format!("- Installed while exploited in attacks: {}", if exploited.is_empty() { "none".to_string() } else { exploited.join(", ") }));
+    if e.scored > 0 {
+        out.push(format!("- Chance that an open finding is exploited in the next 30 days (EPSS): {}%", (e.chance * 100.0).round()));
+    }
+    let fixed: Vec<String> = e
+        .fixed
+        .iter()
+        .map(|f| {
+            format!(
+                "{} median {} ({}, {} on time)",
+                tier(f.tier),
+                plural(f.median_days.round() as usize, "day", "days"),
+                plural(f.fixed, "fix", "fixes"),
+                f.on_time
+            )
+        })
+        .collect();
+    out.push(format!("- Time to fix, last 90 days: {}", if fixed.is_empty() { "no fix recorded".to_string() } else { fixed.join(" · ") }));
+    out.push(format!("- Installed packages: {} ({} direct); {} run code when installed", sup.packages, sup.direct, sup.scripts));
+    if sup.npm_known > 0 {
+        out.push(format!(
+            "- Direct npm dependencies: {} can publish them, {} rest on one account, {} published with provenance",
+            plural(sup.maintainers, "account", "accounts"),
+            pct(sup.single_maintainer, sup.npm_known),
+            pct(sup.provenance, sup.npm_known)
+        ));
+    }
+    if sup.dated > 0 {
+        out.push(format!("- Behind the latest releases: {:.1} years over {}", sup.libyears, plural(sup.dated, "direct dependency", "direct dependencies")));
+    }
+    out.push(format!("- Checked against the vulnerability databases: {} of {}", pct(c.checked, c.packages), plural(c.packages, "package", "packages")));
+    out
 }
 
 /// Writes the report to the path the user chose.
@@ -188,6 +239,9 @@ mod tests {
         assert!(!md.contains("## Resolved this week"), "older events are left out");
         assert!(md.contains("- Update next in acme|web, on branch `situation-board/next`"), "{md}");
         assert!(md.contains("## To act on now\n\nNothing needs action."), "{md}");
+        assert!(md.contains("## Security posture\n\n- Open past their target: Act now 0 of 0 (target 7 days)"), "{md}");
+        assert!(md.contains("- Installed while exploited in attacks: none"), "{md}");
+        assert!(md.contains("- Checked against the vulnerability databases: 0% of 0 packages"), "{md}");
     }
 
     #[test]

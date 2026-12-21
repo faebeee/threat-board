@@ -6,16 +6,20 @@ import type {
   Briefing,
   BriefingMeta,
   Changes,
+  Coverage,
+  Exposure,
   Finding,
   FixRun,
   Folder,
   ImageRow,
   NewsItem,
   PackageRow,
+  Posture,
   Risk,
   Settings,
   Snapshot,
   Source,
+  Surface,
 } from "@/shared/api";
 
 /** A fixed "now" for tests that format times: 2026-12-18 10:00 UTC. */
@@ -212,7 +216,56 @@ export const makeSnapshot = (o: Partial<Snapshot> = {}): Snapshot => ({
   writingSummary: false,
   summaryError: null,
   update: null,
+  posture: { all: makePosture(), projects: [{ folderId: "/work/shop", ...makePosture() }] },
   ...o,
+});
+
+/** A project's posture: one act-now finding open for 10 days, a small supply chain, everything checked. */
+export const makePosture = (o: { exposure?: Partial<Exposure>; surface?: Partial<Surface>; coverage?: Partial<Coverage> } = {}): Posture => ({
+  exposure: {
+    tiers: [
+      { tier: "act", targetDays: 7, open: 1, overdue: 1, oldest: NOW - 10 * 86_400, oldestName: "lodash 4.17.20" },
+      { tier: "used", targetDays: 30, open: 0, overdue: 0, oldest: 0, oldestName: "" },
+      { tier: "indirect", targetDays: 90, open: 0, overdue: 0, oldest: 0, oldestName: "" },
+    ],
+    exploited: [],
+    chance: 0.12,
+    expected: 0.12,
+    scored: 1,
+    top: ["lodash 4.17.20", 0.12],
+    fixed: [],
+    since: NOW - 60 * 86_400,
+    ...o.exposure,
+  },
+  surface: {
+    packages: 120,
+    direct: 20,
+    indirect: 100,
+    dev: 30,
+    ecosystems: ["npm"],
+    actions: 3,
+    scripts: 2,
+    npmDirect: 20,
+    npmKnown: 10,
+    maintainers: 14,
+    singleMaintainer: 4,
+    provenance: 3,
+    libyears: 6.5,
+    dated: 18,
+    behind: 9,
+    lagging: [{ name: "express", version: "4.17.1", latest: "5.1.0", years: 2.4 }],
+    ...o.surface,
+  },
+  coverage: {
+    packages: 123,
+    checked: 123,
+    unreadable: [],
+    uncovered: [],
+    failed: [],
+    oldestCheck: NOW - 300,
+    blind: ["Secrets are looked for in the files as they are now, not in the git history."],
+    ...o.coverage,
+  },
 });
 
 /** A ranked entry of the intel stream; by default a news report that does not concern the projects. */

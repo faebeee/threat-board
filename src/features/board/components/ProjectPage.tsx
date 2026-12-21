@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { api, openExternal, useSnapshot, type Folder, type Severity } from "@/shared/api";
 import { ago, plural } from "@/shared/lib/format";
 import { folderLocation, repoUrl } from "@/shared/lib/folders";
@@ -6,13 +6,14 @@ import type { SheetTarget } from "@/shared/lib/links";
 import { ChangesBar } from "@/features/changes";
 import { IntelCard } from "@/features/intel";
 import { RATED_SEVERITIES, SEVERITY_LABEL, SEVERITY_SHORT } from "@/shared/lib/severity";
-import { EmptyState, SeverityChip, ToggleGroup, useAction } from "@/shared/ui";
+import { EmptyState, SeverityChip, ToggleGroup, useAction, useReducedMotion } from "@/shared/ui";
 import { AgentPromptPanel } from "./AgentPromptPanel";
 import { BoardSheet } from "./BoardSheet";
 import { ChainFindings } from "./ChainFindings";
 import { DependencyCloud } from "./DependencyCloud";
 import { DepthBars } from "./DepthBars";
 import { FindingsLine } from "./FindingsLine";
+import { PostureReadout, ProjectPosture } from "@/features/posture";
 import { ThreatReadout } from "./ThreatReadout";
 import { useBoardView } from "../hooks/useBoardView";
 import { useInventory } from "../hooks/useInventory";
@@ -47,6 +48,8 @@ export function ProjectPage({ folder, onScope, onBack, onOpenBoard, onSettings }
   const run = useAction();
   const [filter, setFilter] = useState<MapFilter>("vulnerable");
   const [sheet, setSheet] = useState<SheetTarget | null>(null);
+  const posture = useRef<HTMLDivElement>(null);
+  const reduced = useReducedMotion();
   const installed = folder ? (inventory?.find((i) => i.folderId === folder.id)?.packages ?? null) : null;
   const open = useMemo(() => view.packages.filter((p) => p.tier !== "dismissed"), [view.packages]);
   const rings = useMemo(() => buildRings({ installed, rows: open, lit: litBy(filter, view.newKeys) }), [installed, open, filter, view.newKeys]);
@@ -118,6 +121,7 @@ export function ProjectPage({ folder, onScope, onBack, onOpenBoard, onSettings }
         <section className="pj-stage" aria-label="Dependencies">
           <div className="hud">
             <ThreatReadout threat={view.threat} counts={view.counts} scope={folder.name} onSelect={(s) => onOpenBoard(s)} />
+            <PostureReadout folderId={folder.id} onDetails={() => posture.current?.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" })} />
             <div className="hud-tools">
               <ToggleGroup label="Light up" value={filter} onChange={setFilter}>
                 <ToggleGroup.Item value="vulnerable">Vulnerable</ToggleGroup.Item>
@@ -211,6 +215,10 @@ export function ProjectPage({ folder, onScope, onBack, onOpenBoard, onSettings }
               <p className="hint">Changes are compared from the first time you mark the board as seen.</p>
             )}
           </section>
+        </div>
+
+        <div className="pj-band pj-posture" ref={posture}>
+          <ProjectPosture folderId={folder.id} name={folder.name} />
         </div>
 
         <div className="pj-band pj-agent">

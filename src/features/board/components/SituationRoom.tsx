@@ -9,6 +9,7 @@ import { ToggleGroup, useArrivals } from "@/shared/ui";
 import { BoardSheet } from "./BoardSheet";
 import { ExposureMap } from "./ExposureMap";
 import { ThreatReadout } from "./ThreatReadout";
+import { PostureReadout } from "@/features/posture";
 import { useBoardView } from "../hooks/useBoardView";
 import { mapCallouts } from "../model/actNow";
 import type { MapFilter } from "../model/exposureMap";
@@ -47,6 +48,7 @@ export function SituationRoom({ busy, onOpenBoard, onOpenBriefings, onOpenProjec
       <section className="room-stage" aria-label="Exposure">
         <div className="hud">
           <ThreatReadout threat={view.threat} counts={view.counts} scope="all projects" onSelect={(s) => onOpenBoard(s)} />
+          <PostureReadout />
           <div className="hud-tools">
             <ToggleGroup label="Light up" value={filter} onChange={setFilter}>
               <ToggleGroup.Item value="vulnerable">Vulnerable</ToggleGroup.Item>
