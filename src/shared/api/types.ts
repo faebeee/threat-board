@@ -200,6 +200,18 @@ export interface Settings {
   updates: boolean;
 }
 
+/** Which findings a prompt for a coding agent asks to fix: packages to act on now and critical or high risks, or everything open. */
+export type PromptScope = "urgent" | "all";
+
+/** A prompt that asks a coding agent to fix one project's open findings, as Markdown. */
+export interface AgentPrompt {
+  text: string;
+  /** Vulnerable packages it covers. */
+  packages: number;
+  /** Other risks it covers. */
+  risks: number;
+}
+
 /** A new version of the app, found on GitHub Releases. */
 export interface AppUpdate {
   version: string;

@@ -75,7 +75,8 @@ pub fn run() {
             fix_plan,
             start_fix,
             stop_fix,
-            install_update
+            install_update,
+            agent_prompt
         ])
         .build(tauri::generate_context!())
         .expect("error while building the application");

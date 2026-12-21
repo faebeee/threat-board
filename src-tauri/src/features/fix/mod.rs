@@ -89,6 +89,12 @@ impl Plan {
         &self.folder_id
     }
 
+    /// The steps as a person would type them, and the command that runs the project's tests. Empty when the app
+    /// knows no steps, such as for a package without a fixed version.
+    pub fn shown(&self) -> (Vec<String>, Option<String>) {
+        (self.steps.iter().map(Step::show).collect(), self.tests.as_ref().map(Step::show))
+    }
+
     /// Keeps the app from applying it, with the reason; the command is still shown.
     pub fn block(&mut self, why: String) {
         self.blocked = Some(why);

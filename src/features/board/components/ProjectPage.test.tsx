@@ -28,6 +28,7 @@ function setup(props: Partial<ProjectPageProps> = {}) {
       points: [{ at: NOW - 2 * 86_400, level: "elevated", why: "1 package needs action", act: 1, critical: 1, high: 0, moderate: 0, low: 0 }],
     },
   ]);
+  vi.spyOn(api, "agentPrompt").mockResolvedValue({ text: "# Fix the security findings in shop", packages: 1, risks: 0 });
   const handlers = { onScope: vi.fn(), onBack: vi.fn(), onOpenBoard: vi.fn(), onSettings: vi.fn() };
   const r = renderWithBoard(<ProjectPage folder={shop} {...handlers} {...props} />, {
     snapshot: makeSnapshot({ folders: [shop, panel], packages: [lodash, qs, makePackage({ folderId: panel.id, name: "other" })] }),
@@ -36,6 +37,12 @@ function setup(props: Partial<ProjectPageProps> = {}) {
 }
 
 describe("ProjectPage", () => {
+  it("offers a prompt that asks a coding agent to fix the project", async () => {
+    setup();
+    expect(await screen.findByLabelText("Prompt for shop")).toHaveTextContent("# Fix the security findings in shop");
+    expect(screen.getByRole("button", { name: "Copy prompt" })).toBeEnabled();
+  });
+
   it("shows how the project's threat level changed over time", async () => {
     setup();
     expect(await screen.findByRole("img", { name: /^Threat level of shop over the last 30 days: Elevated for 2 days\./ })).toBeInTheDocument();

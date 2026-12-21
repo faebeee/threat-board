@@ -51,6 +51,7 @@ async function callAll() {
   await api.startFix("row", true);
   await api.stopFix("run");
   await api.installUpdate();
+  await api.agentPrompt("f", "urgent");
 }
 
 describe("api", () => {

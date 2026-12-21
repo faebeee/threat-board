@@ -50,7 +50,7 @@ Each feature is a folder with a `mod.rs`. Its parts are private modules, and `mo
 | `changes` | What is new, worse or resolved since you last looked | packages |
 | `fix` | Fixes on a new branch | packages, projects, risks |
 | `briefings` | Daily briefings and trends | packages, changes, intel, summary |
-| `board` | The snapshot, threat levels, the weekly report | most of the above |
+| `board` | The snapshot, threat levels, the weekly report, the prompt for a coding agent | most of the above |
 
 There are no cycles. When two features need the same thing, it moves to `shared/`: that is why `Risk` and `Place` live in `shared/findings.rs`, and name spelling in `shared/naming.rs`.
 

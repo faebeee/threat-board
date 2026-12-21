@@ -7,6 +7,7 @@ import { ChangesBar } from "@/features/changes";
 import { IntelCard } from "@/features/intel";
 import { RATED_SEVERITIES, SEVERITY_LABEL, SEVERITY_SHORT } from "@/shared/lib/severity";
 import { EmptyState, Panel, SeverityChip, ToggleGroup, useAction } from "@/shared/ui";
+import { AgentPromptPanel } from "./AgentPromptPanel";
 import { BoardSheet } from "./BoardSheet";
 import { ChainFindings } from "./ChainFindings";
 import { DependencyRings } from "./DependencyRings";
@@ -36,7 +37,7 @@ export interface ProjectPageProps {
 /**
  * One project in detail (DESIGN_SPEC.md §16.13): its findings and lockfiles on the left, its dependencies as rings in
  * the middle, each finding with the chain that pulls it in on the right, and below them its threat level over time,
- * the packages by depth and the intel about them.
+ * a prompt that asks a coding agent to fix it, the packages by depth and the intel about them.
  */
 export function ProjectPage({ folder, onScope, onBack, onOpenBoard, onSettings }: ProjectPageProps) {
   const snapshot = useSnapshot();
@@ -224,6 +225,7 @@ export function ProjectPage({ folder, onScope, onBack, onOpenBoard, onSettings }
       </Panel>
 
       <div className="pj-bottom">
+        <AgentPromptPanel folder={folder} />
         <Panel className="pj-history">
           <Panel.Header>
             <div className="stack tight">

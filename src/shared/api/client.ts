@@ -1,5 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
+  AgentPrompt,
+  PromptScope,
   Briefing,
   Inventory,
   BriefingMeta,
@@ -75,6 +77,8 @@ export const api = {
   /** Starts applying a fix on a new branch and resolves with the run id. */
   startFix: (target: string, tests: boolean) => invoke<string>("start_fix", { target, tests }),
   stopFix: (id: string) => invoke<void>("stop_fix", { id }),
+  /** A prompt asking a coding agent to fix one project's open findings. */
+  agentPrompt: (folderId: string, scope: PromptScope) => invoke<AgentPrompt>("agent_prompt", { folderId, scope }),
   /** Installs the new version in `snapshot.update` and restarts the app; rejects when it cannot be installed. */
   installUpdate: () => invoke<void>("install_update"),
 };

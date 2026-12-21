@@ -312,6 +312,12 @@
 .pj-bottom { grid-area: bottom; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
 /* Threat level over time (ThreatHistory): one lane per level, the calmest at the bottom. */
 .pj-history { grid-column: 1 / -1; }
+/* Prompt for a coding agent (AgentPromptPanel): the Markdown as it will be pasted. */
+.pj-prompt { grid-column: 1 / -1; }
+.agent-prompt {
+  margin: 0; max-height: 320px; overflow: auto; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--line-soft); background: var(--raised);
+  font-family: var(--mono); font-size: 12px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text;
+}
 .lv { display: flex; flex-direction: column; gap: 10px; }
 .lv-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; }
 .lv-time, .lv-changes { list-style: none; margin: 0; padding: 0; }

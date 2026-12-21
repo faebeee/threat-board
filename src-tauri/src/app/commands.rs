@@ -87,6 +87,12 @@ pub fn set_dismissed(engine: Eng, row_key: String, advisories: Vec<String>, deci
     engine.dismiss(&row_key, &advisories, &decision);
 }
 
+/// A prompt that asks a coding agent to fix the open findings of one project, for the user to copy.
+#[tauri::command(async)]
+pub fn agent_prompt(engine: Eng, folder_id: String, scope: board::PromptScope) -> Result<board::AgentPrompt, String> {
+    board::agent_prompt(&engine.lock(), &folder_id, scope, now()).ok_or_else(|| "This project is no longer monitored".to_string())
+}
+
 /// Every time a version of a package was in a lockfile, as far back as the git history of each project goes.
 #[tauri::command(async)]
 pub fn exposure(engine: Eng, query: history::Query) -> Result<history::Answer, String> {

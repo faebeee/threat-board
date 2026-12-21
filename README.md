@@ -189,6 +189,16 @@ Open a project from the overview to see it in depth. Its installed packages are 
 
 The project detail also charts the project's **threat level over time**. After every check the app works out each project's level (Severe, Elevated, Guarded or Clear) from its open findings and other risks and keeps a point whenever the level or the counts change, in its state on this computer. The chart shows the last 30 days, 90 days or year: how long the project spent at each level, and under it the number of open vulnerable packages by severity and how many needed action, with how many are open now, the most in the range and how that moved. The latest changes of level are listed with their reasons and counts. News reports raise the overview's gauge but are not counted here. The history starts with the first check after you update; older levels can't be worked out from what was kept.
 
+### Prompt for your agent
+
+The project detail ends with a prompt you can paste into a coding agent (Claude Code, Cursor or any other) so it fixes the project's findings itself. It is Markdown and covers either the urgent findings (packages to act on now, and other risks rated critical or high) or everything open:
+
+- **How to work:** a new branch and nothing pushed, the project's own package manager and no hand-edited lockfiles, the smallest upgrade that fixes the advisory, updating the dependency at the head of a chain before using overrides, never printing a secret, running the build and tests after each fix, and a summary of what was fixed and what was left.
+- **Each vulnerable package,** most urgent first: its advisories with the fixed versions and whether your code calls an affected function, each lockfile and the chain that pulls it in, where your code imports it, the fix with the size of the upgrade and its release notes, and the update command and test command the app would run itself.
+- **Each other risk:** what it is, where (file and line), what to do and a link.
+
+New releases (only to watch for a few days) and past exposure (which asks you to replace credentials) are left out, as there is nothing in the code to change. Dismissed findings are left out too. The prompt is written on your computer and only copied to the clipboard; what your agent does with it is up to the agent. It holds package names, file paths and line numbers, never source code, and a secret only by its kind and a short masked prefix.
+
 ## Weekly report
 
 The overview closes with **Threat over time**: every project's recorded level and open findings together, the worst level of any project at each change. "Save weekly report" writes the last seven days as Markdown, for people who do not run the app: the threat level now and a week ago, open findings and how they moved, new, more urgent and resolved findings, fixes applied, a table of the projects, what to act on now with the size of each upgrade, and package health. It is written only to the file you choose.

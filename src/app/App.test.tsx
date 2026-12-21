@@ -15,6 +15,7 @@ function backend(snapshot: Snapshot, answers: Record<string, unknown> = {}) {
   invokeMock.mockImplementation((command: string) => {
     if (command === "snapshot") return Promise.resolve(current);
     if (command === "threat_history" && !(command in answers)) return Promise.resolve([]);
+    if (command === "agent_prompt" && !(command in answers)) return Promise.resolve({ text: "", packages: 0, risks: 0 });
     if (command in answers) {
       const answer = answers[command];
       // Tauri rejects with the backend's message as a plain string.
