@@ -50,6 +50,7 @@ async function callAll() {
   await api.fixPlan("row");
   await api.startFix("row", true);
   await api.stopFix("run");
+  await api.installUpdate();
 }
 
 describe("api", () => {

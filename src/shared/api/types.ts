@@ -196,10 +196,36 @@ export interface Settings {
   machine: boolean;
   /** Ask the extension marketplaces whether installed extensions are listed, and by whom. */
   extensionLookup: boolean;
+  /** Ask GitHub Releases once a day whether there is a new version of the app. */
+  updates: boolean;
+}
+
+/** A new version of the app, found on GitHub Releases. */
+export interface AppUpdate {
+  version: string;
+  /** The release notes. */
+  notes: string;
+  /** Being downloaded and installed; the app restarts when it is done. */
+  installing: boolean;
+  /** Why the last install failed. */
+  error: string | null;
 }
 
 export type RiskKind =
-  "secret" | "action" | "release" | "eol" | "script" | "mcp" | "credential" | "extension" | "exposure" | "lookalike" | "deprecated" | "unmaintained" | "code";
+  | "secret"
+  | "action"
+  | "release"
+  | "eol"
+  | "script"
+  | "mcp"
+  | "credential"
+  | "extension"
+  | "exposure"
+  | "lookalike"
+  | "deprecated"
+  | "unmaintained"
+  | "maintainer"
+  | "code";
 
 export interface Place {
   path: string;
@@ -417,6 +443,8 @@ export interface Snapshot {
   hasOpengrep: boolean;
   writingSummary: boolean;
   summaryError: string | null;
+  /** A new version of the app that can be installed. */
+  update: AppUpdate | null;
 }
 
 /** One installed package, for the exposure globe and the dependency rings. */

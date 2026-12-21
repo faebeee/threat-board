@@ -7,6 +7,7 @@ mod fixes;
 mod folders;
 mod github;
 mod news;
+mod updates;
 
 pub use folders::Place;
 
@@ -39,6 +40,8 @@ pub struct Engine<R: Runtime = Wry> {
     http: Client,
     file: PathBuf,
     state: Mutex<State>,
+    /// Held while saving, so that saves reach the disk in the order they were taken.
+    saving: Mutex<()>,
     /// Only one job at a time may scan or fetch.
     job: tokio::sync::Mutex<()>,
     watcher: Mutex<Option<notify::RecommendedWatcher>>,
@@ -52,6 +55,8 @@ pub struct Engine<R: Runtime = Wry> {
     summary_job: tokio::sync::Mutex<()>,
     /// Every briefing written, newest first. Saved in their own file, next to the state.
     briefings: Mutex<Vec<briefing::Briefing>>,
+    /// A new version of the app that can be installed.
+    update: Mutex<Option<tauri_plugin_updater::Update>>,
     /// Id of the running fix, and the switch that stops it.
     fix: Mutex<Option<(String, watch::Sender<bool>)>>,
 }
@@ -76,6 +81,7 @@ impl<R: Runtime> Engine<R> {
             http: http::client(),
             file,
             state: Mutex::new(state),
+            saving: Default::default(),
             job: Default::default(),
             watcher: Default::default(),
             status: Default::default(),
@@ -83,6 +89,7 @@ impl<R: Runtime> Engine<R> {
             summary_job: Default::default(),
             briefings: Mutex::new(briefings),
             fix: Default::default(),
+            update: Default::default(),
             x_token: Mutex::new(x_token),
             github_token: Mutex::new(github_token),
             device_run: Default::default(),
@@ -104,6 +111,14 @@ impl<R: Runtime> Engine<R> {
                     tried = Some(Instant::now());
                     d.write_briefing(false).await;
                 }
+            }
+        });
+        let u = engine.clone();
+        tauri::async_runtime::spawn(async move {
+            loop {
+                tokio::time::sleep(Duration::from_secs(30)).await;
+                u.check_update().await;
+                tokio::time::sleep(Duration::from_secs(86_400)).await;
             }
         });
         let e = engine.clone();
@@ -131,6 +146,10 @@ impl<R: Runtime> Engine<R> {
         self.status.lock().unwrap_or_else(|p| p.into_inner())
     }
 
+    fn pending_update(&self) -> MutexGuard<'_, Option<tauri_plugin_updater::Update>> {
+        self.update.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
     fn x_token(&self) -> Option<String> {
         self.x_token.lock().unwrap_or_else(|p| p.into_inner()).clone()
     }
@@ -154,12 +173,15 @@ impl<R: Runtime> Engine<R> {
         self.file.parent().map(Path::to_path_buf).unwrap_or_default()
     }
 
-    /// Saves the state and tells the window to reload. A failed save is shown as an error, not lost.
+    /// Saves the state and tells the window to reload. A failed save is shown as an error, not lost. The state is
+    /// only locked while it is turned into JSON, not while the files are written.
     pub fn commit(&self) {
-        let saved = store::save(&self.file, &self.lock());
-        if let Err(e) = saved {
+        let _saving = self.saving.lock().unwrap_or_else(|p| p.into_inner());
+        let files = store::serialize(&self.file, &mut self.lock());
+        if let Err(e) = store::write(&files) {
             eprintln!("could not save state: {e}");
             let mut s = self.lock();
+            store::unsaved(&mut s);
             let msg = format!("Changes could not be saved to disk: {e}");
             if !s.errors.contains(&msg) {
                 s.errors.push(msg);

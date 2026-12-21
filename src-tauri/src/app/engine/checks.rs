@@ -2,7 +2,7 @@
 //! the lookups that follow (exploit predictions, release dates, package health, support dates, extensions,
 //! lockfile history, removed malware, Opengrep and Trivy).
 use super::Engine;
-use crate::features::{code, containers, eol, github, health, history, intel, machine, packages, reach, releases, risks};
+use crate::features::{code, containers, eol, github, health, history, intel, machine, maintainers, packages, reach, releases, risks};
 use crate::shared::model::*;
 use std::path::Path;
 use tauri::Runtime;
@@ -162,6 +162,7 @@ impl<R: Runtime> Engine<R> {
         self.reach().await;
         self.release_dates(&installed).await;
         self.package_health().await;
+        self.publishers().await;
     }
 
     /// Searches the code that imports a vulnerable package for the functions its advisories name.
@@ -197,6 +198,17 @@ impl<R: Runtime> Engine<R> {
         self.progress(&format!("Checking the health of {} packages", wanted.len()));
         let found = health::lookup(&self.http, wanted, now()).await;
         self.lock().health.extend(found);
+    }
+
+    /// Who published installed npm versions and the versions before them. Each version is looked up once.
+    async fn publishers(&self) {
+        let wanted = maintainers::due(&mut self.lock());
+        if wanted.is_empty() {
+            return;
+        }
+        self.progress(&format!("Checking who published {} package versions", wanted.len()));
+        let found = maintainers::lookup(&self.http, wanted).await;
+        self.lock().publishers.extend(found);
     }
 
     /// Support dates change rarely, so once a day is enough.
@@ -316,10 +328,10 @@ impl<R: Runtime> Engine<R> {
                 continue;
             }
             let scan = match result {
-                Ok(issues) => CodeScan { checked: now(), issues, error: None },
+                Ok(scan) => CodeScan { checked: now(), ..scan },
                 Err(e) => {
                     s.errors.push(format!("Opengrep could not check {name}: {e}"));
-                    CodeScan { checked: now(), issues: vec![], error: Some(e) }
+                    CodeScan { checked: now(), error: Some(e), ..Default::default() }
                 }
             };
             s.code_scans.insert(id, scan);

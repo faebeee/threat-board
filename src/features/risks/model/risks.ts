@@ -10,6 +10,7 @@ export const RISK_KINDS: { id: RiskKind; label: string; always?: boolean }[] = [
   { id: "eol", label: "End of life", always: true },
   { id: "script", label: "Install scripts", always: true },
   { id: "lookalike", label: "Lookalike names" },
+  { id: "maintainer", label: "Maintainers" },
   { id: "deprecated", label: "Deprecated" },
   { id: "unmaintained", label: "Unmaintained" },
   { id: "exposure", label: "Past exposure" },
@@ -41,6 +42,7 @@ export const RISK_DISMISS_REASONS: Record<RiskKind, TriageReason[]> = {
   code: [reason("Nothing from outside reaches it", "mitigated", 0), reason("Wrong match", "wrong_match", 0), reason("Fix is planned", "planned", 30), ACCEPTED],
   deprecated: [reason("Upgrade is planned", "planned", 90), ACCEPTED],
   unmaintained: [reason("Replacement is planned", "planned", 180), reason("Small and stable", "accepted", 365), ACCEPTED],
+  maintainer: [reason("Checked: the release is genuine", "other", 0), reason("Handover was announced", "other", 0), ACCEPTED],
 };
 
 export const isOpenRisk = (r: Risk): boolean => !r.dismissed;

@@ -208,7 +208,7 @@ The lint rule for Fast Refresh knows this pattern, through `extraHOCs: ["assign"
 
 ## Testing
 
-Tests run in Vitest with jsdom and Testing Library, next to the code they test (`Foo.tsx` and `Foo.test.tsx`). There is one test file per module, and the conventions test fails when one is missing.
+Tests run in Vitest with jsdom and Testing Library, in the `vmThreads` pool: each worker sets up jsdom once and runs every file in a fresh VM context, which keeps files apart at a fraction of the cost of a new environment per file. Tests sit next to the code they test (`Foo.tsx` and `Foo.test.tsx`). There is one test file per module, and the conventions test fails when one is missing.
 
 - **Model and lib functions** are tested with plain inputs and outputs.
 - **Hooks** are tested with `renderHook`.

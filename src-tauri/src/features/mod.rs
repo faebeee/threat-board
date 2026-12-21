@@ -14,6 +14,7 @@ pub mod health;
 pub mod history;
 pub mod intel;
 pub mod machine;
+pub mod maintainers;
 pub mod packages;
 pub mod projects;
 pub mod reach;

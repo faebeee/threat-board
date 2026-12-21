@@ -31,6 +31,18 @@ pnpm install:app    # build a release and install it
 
 Needs Node, pnpm and Rust.
 
+## Updates
+
+Once a day the app asks GitHub Releases whether there is a new version. When there is, the status bar offers "Restart to update", which downloads it, checks its signature against the public key built into the app, installs it and restarts. A download with a wrong signature is refused. Turn this off under Settings, Checks & alerts. Development builds never check.
+
+### Making a release
+
+1. Raise the version in `src-tauri/tauri.conf.json` (and `package.json` and `src-tauri/Cargo.toml` to match).
+2. Push a tag with that version: `git tag v0.2.0 && git push origin v0.2.0`.
+3. The Release workflow builds the app for macOS (Apple silicon and Intel), Linux and Windows, signs the update packages and attaches them to a draft release with a `latest.json`. Publish the draft to make installed copies offer it.
+
+The workflow needs the repository secret `TAURI_SIGNING_PRIVATE_KEY`: the contents of the private key whose public half is in `tauri.conf.json` (`pnpm tauri signer generate` makes a pair). With a password, also set `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Losing the key means installed copies can no longer be updated. To sign and notarize the macOS app so that Gatekeeper opens it without a warning, add `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, `APPLE_ID`, `APPLE_PASSWORD` and `APPLE_TEAM_ID`; without them the app is built unsigned. `pnpm install:app` builds without update packages and needs no key.
+
 ## GitHub repositories
 
 Besides folders on this computer, Settings, Projects can monitor a GitHub repository by name (`owner/name`) or link, on its default branch or one you name. Public repositories work without signing in; private ones need a GitHub sign-in:
@@ -98,18 +110,28 @@ The search goes by name, not by type: an unrelated method with the same name cou
 | Lookalike names | A direct dependency whose name is one typo from a widely used package (`lodahs`, `reqeusts`, `reactdom`), checked on your computer against a built-in list. High when deps.dev says it was first published in the last 180 days, medium otherwise |
 | Deprecated | A direct dependency whose installed version, or whole package, its maintainers deprecated, from deps.dev |
 | Unmaintained | A direct dependency without a release for over two years, or whose source repository scores below 3 of 10 on [OpenSSF Scorecard](https://scorecard.dev), from deps.dev |
+| Maintainers | A direct npm dependency whose installed version was published by an account that was not a maintainer of the version before it, or without the trusted publishing or provenance the version before had. High when the version is less than 30 days old. See [Maintainers](#maintainers) |
 
 ### Code scanning
 
 Every scan also reads each project's own source files (JavaScript and TypeScript, Python, Go, Rust, Java, Kotlin, Ruby and PHP) with 33 rules built into the app. They look at one line at a time, so they cannot tell whether outside data reaches the line: each finding is a place to check, not proof. `dangerouslySetInnerHTML` and `v-html` only count as low unless a sanitiser is called next to them, and anything found only in tests or examples counts as low. Folders such as `node_modules`, `dist` and `vendor`, minified files and comments are skipped.
 
-When [Opengrep](https://github.com/opengrep/opengrep), the open-source fork of Semgrep, is installed, the app also runs it on each project once a day, or at most every 15 minutes when you press Check now, with the community rules from [opengrep-rules](https://github.com/opengrep/opengrep-rules). It understands the code's structure and covers more languages and frameworks. The rules are downloaded from GitHub once a week into the app's data folder; Opengrep itself never contacts a server. Results rated informational or low confidence are left out, and where Opengrep flags a line, the app's own rule for that line is not shown twice. All findings of one rule in a project form one entry that lists each place, up to 25.
+When [Opengrep](https://github.com/opengrep/opengrep), the open-source fork of Semgrep, is installed, the app also runs it on each project once a day, or at most every 15 minutes when you press Check now, with the community rules from [opengrep-rules](https://github.com/opengrep/opengrep-rules). It understands the code's structure and covers more languages and frameworks. The rules are downloaded from GitHub once a week into the app's data folder; Opengrep itself never contacts a server. Only rules about security count: the pack also holds rules on style, portability and correctness, which flag thousands of lines in a typical project. Results rated informational or low confidence are left out too, and where Opengrep flags a line, the app's own rule for that line is not shown twice. All findings of one rule in a project form one entry that lists each place, up to 25. A rule that flags more than 50 places in one project is matching a habit of the code base rather than a mistake, so it counts as moderate at most. To silence a rule in one project, dismiss its entry.
 
 Turn code scanning off under Settings, Checks & alerts.
 
 ### Package health
 
-Lookalike names, deprecations, release dates and Scorecard scores are signs of trouble before any advisory exists. The app asks [deps.dev](https://deps.dev) about each direct dependency and each vulnerable package at most once a week: the package's versions and release dates, its latest version and source repository, and that repository's OpenSSF Scorecard. deps.dev does not say who publishes a package, so a change of maintainer is not detected. Turn it off under Settings, Checks & alerts; lookalike names are still checked on your computer.
+Lookalike names, deprecations, release dates and Scorecard scores are signs of trouble before any advisory exists. The app asks [deps.dev](https://deps.dev) about each direct dependency and each vulnerable package at most once a week: the package's versions and release dates, its latest version and source repository, and that repository's OpenSSF Scorecard. Turn it off under Settings, Checks & alerts; lookalike names are still checked on your computer.
+
+### Maintainers
+
+A taken-over package, or one published with a stolen token, looks like any other new version, until you ask who published it. For each direct npm dependency, the app asks the npm registry about the installed version and the version published before it (which deps.dev names), each version once, since who published a version never changes. It warns when:
+
+- **A new maintainer** published the installed version: an account that was not among the maintainers of the version before.
+- **Provenance was lost**: the version before was published from CI through trusted publishing or with a provenance attestation, and the installed one was published from an account's token without either. Worms that steal npm tokens publish this way.
+
+A version less than 30 days old counts as high, as a problem may not have been noticed yet. Most such changes are a planned handover or a manual release; the finding says how to compare the two versions (`npm diff`). Moving to trusted publishing is not reported. PyPI and crates.io do not say who could publish a version before, so only npm is checked. It runs with package health and is turned off with it.
 
 ### Upgrade risk
 
@@ -210,6 +232,8 @@ A changed lockfile triggers a new scan. Everything is checked again on the inter
 | FIRST (EPSS) | CVE ids found in your folders |
 | VS Code Marketplace, Open VSX | Ids of your installed editor extensions, at most once a week, when "Look up editor extensions" is on |
 | npm, PyPI, crates.io | Name and version of each installed package and global tool, once, to find its release date. Packages from private registries in `.npmrc` are left out. Can be turned off in Settings |
+| npm | Name and version of each direct npm dependency and of the version before it, once each, to see who published them. Packages from private registries in `.npmrc` are left out. Off with package health |
+| GitHub Releases | Nothing about your code: once a day, a request for the latest release's `latest.json`, to offer a new version of the app. Can be turned off in Settings |
 | deps.dev | Names of direct dependencies and vulnerable packages (npm, PyPI, crates.io, Go, Maven, NuGet, RubyGems), at most once a week each, and their source repositories, for package health and release notes. Packages from private registries in `.npmrc` are left out. Can be turned off in Settings |
 | GitHub | Names of the actions you pin with "Apply on a new branch". For monitored GitHub repositories: the account's repository list when you open the picker, the branch head at each check, and git fetches of those repositories, signed with your token |
 | Package registries | Whatever your package manager sends when you apply a fix |
@@ -219,7 +243,7 @@ A changed lockfile triggers a new scan. Everything is checked again on the inter
 | GitHub (codeload.github.com) | Only when Opengrep is installed and code scanning is on: a download of the opengrep-rules repository, at most once a week. Nothing about your code |
 | Your news sources | Nothing about your code |
 
-Source code stays on your computer; for GitHub repositories it is downloaded to it, never sent anywhere. State is kept in `state.json` in the app's data directory, copies of GitHub repositories in `repos/` next to it, and the X and GitHub tokens in the system keychain. Set `SITUATION_BOARD_DATA` to run against another data directory.
+Source code stays on your computer; for GitHub repositories it is downloaded to it, never sent anywhere. State is kept in `state.json` in the app's data directory, with Opengrep's results in `code-scans.json` and the lockfile history in `history.json` next to it (they are large and change rarely, so they are only written when they change), copies of GitHub repositories in `repos/` next to it, and the X and GitHub tokens in the system keychain. Set `SITUATION_BOARD_DATA` to run against another data directory.
 
 ## X
 
@@ -238,6 +262,7 @@ The backend in `src-tauri/src/` is cut into feature modules the same way as the 
 - `features/machine`: credentials, global tools, editor extensions, their marketplace listings and MCP servers of this computer
 - `features/history`: versions the lockfiles held over the git history
 - `features/health`, `features/releases`, `features/reach`: package health, release dates, and calls to the functions an advisory names
+- `features/maintainers`: who published installed npm versions, and changes of maintainer or provenance
 - `features/changes`: what is new or resolved since you last looked
 - `features/fix`: fixes on a new branch
 - `features/github`: GitHub sign-in and the copies of monitored repositories

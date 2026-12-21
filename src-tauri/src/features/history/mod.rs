@@ -456,7 +456,7 @@ mod tests {
         };
         State {
             folders: vec![Folder { id: "f".into(), last_scan: 500, scan: Scan { packages: vec![pkg], ..Default::default() }, ..Default::default() }],
-            history: [("f".to_string(), history)].into(),
+            history: HashMap::from([("f".to_string(), history)]).into(),
             ..Default::default()
         }
     }

@@ -14,6 +14,12 @@ pub fn snapshot(engine: Eng) -> board::Snapshot {
     engine.snapshot()
 }
 
+/// Installs the new version of the app that was found, and restarts it.
+#[tauri::command]
+pub async fn install_update(engine: Eng<'_>) -> Result<(), String> {
+    engine.install_update().await
+}
+
 /// Checks everything now.
 #[tauri::command]
 pub async fn refresh(engine: Eng<'_>) -> Result<(), String> {

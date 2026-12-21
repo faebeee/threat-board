@@ -23,6 +23,8 @@ describe("ChecksSettings", () => {
     expect(save).toHaveBeenLastCalledWith({ ...settings, machine: false });
     await user.click(screen.getByRole("checkbox", { name: /Look up editor extensions/ }));
     expect(save).toHaveBeenLastCalledWith({ ...settings, extensionLookup: true });
+    await user.click(screen.getByRole("checkbox", { name: /Check for new versions of the app/ }));
+    expect(save).toHaveBeenLastCalledWith({ ...settings, updates: false });
     await user.click(screen.getByRole("checkbox", { name: "Notify me when something new needs action" }));
     expect(save).toHaveBeenLastCalledWith({ ...settings, notifications: false });
   });

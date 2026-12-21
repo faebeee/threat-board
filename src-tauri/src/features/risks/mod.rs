@@ -9,7 +9,7 @@ mod workflows;
 
 pub use workflows::{as_packages, is_commit};
 
-use crate::features::{code, containers, eol, health, history, machine, projects, secrets};
+use crate::features::{code, containers, eol, health, history, machine, maintainers, projects, secrets};
 use crate::shared::findings::{Place, Risk, rank};
 use crate::shared::model::*;
 use crate::shared::paths::{is_skipped, relative};
@@ -153,6 +153,7 @@ pub fn risks(s: &State) -> Vec<Risk> {
         }
         history::exposure_risks(s, f, &mut add);
         health::risks(s, f, &mut add);
+        maintainers::risks(s, f, today, &mut add);
         code::risks(s, f, &mut add);
         secrets::risks(f, &mut add);
         workflows::risks(f, &mut add);

@@ -75,6 +75,8 @@ export const api = {
   /** Starts applying a fix on a new branch and resolves with the run id. */
   startFix: (target: string, tests: boolean) => invoke<string>("start_fix", { target, tests }),
   stopFix: (id: string) => invoke<void>("stop_fix", { id }),
+  /** Installs the new version in `snapshot.update` and restarts the app; rejects when it cannot be installed. */
+  installUpdate: () => invoke<void>("install_update"),
 };
 
 export type Api = typeof api;

@@ -165,6 +165,7 @@ export const makeSettings = (o: Partial<Settings> = {}): Settings => ({
   briefingMinute: 360,
   machine: true,
   extensionLookup: false,
+  updates: true,
   ...o,
 });
 
@@ -206,6 +207,7 @@ export const makeSnapshot = (o: Partial<Snapshot> = {}): Snapshot => ({
   hasOpengrep: false,
   writingSummary: false,
   summaryError: null,
+  update: null,
   ...o,
 });
 

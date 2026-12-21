@@ -114,6 +114,16 @@ export function ChecksSettings() {
           </span>
         </span>
       </label>
+      <label className="check-row top">
+        <input type="checkbox" checked={settings.updates} onChange={(e) => set({ updates: e.target.checked })} />
+        <span>
+          Check for new versions of the app
+          <span className="hint block">
+            Asks GitHub Releases once a day whether there is a new version, and offers to install it. Releases are signed, and one with a signature that does
+            not match is refused. Sends nothing about your code.
+          </span>
+        </span>
+      </label>
       <SummarySettings settings={settings} />
       <div className="stack tight">
         <h2>Alerts</h2>

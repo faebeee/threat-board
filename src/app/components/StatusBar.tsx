@@ -2,6 +2,7 @@ import { useSnapshot } from "@/shared/api";
 import { short } from "@/shared/lib/format";
 import { StatusDot } from "@/shared/ui";
 import { sourceHealth } from "../model/status";
+import { UpdateNotice } from "./UpdateNotice";
 
 /** The bottom bar: how each kind of source is doing. Each entry opens the source settings. */
 export function StatusBar({ onOpenSources }: { onOpenSources: () => void }) {
@@ -21,6 +22,7 @@ export function StatusBar({ onOpenSources }: { onOpenSources: () => void }) {
         <StatusDot state={health.x.state} />
         {health.x.text}
       </button>
+      <UpdateNotice />
     </footer>
   );
 }

@@ -22,6 +22,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             // SITUATION_BOARD_DATA allows running against a separate data set.
             let dir = match std::env::var_os("SITUATION_BOARD_DATA") {
@@ -73,7 +74,8 @@ pub fn run() {
             inventory,
             fix_plan,
             start_fix,
-            stop_fix
+            stop_fix,
+            install_update
         ])
         .build(tauri::generate_context!())
         .expect("error while building the application");

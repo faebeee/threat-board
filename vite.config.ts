@@ -36,6 +36,8 @@ export default defineConfig(() => ({
   // Unit and component tests: `pnpm test`. See docs/frontend.md.
   test: {
     environment: "jsdom",
+    // One jsdom per worker instead of per file; each file still runs in its own VM context.
+    pool: "vmThreads",
     setupFiles: ["src/test/setup.ts"],
     include: ["src/**/*.test.{ts,tsx}"],
     restoreMocks: true,

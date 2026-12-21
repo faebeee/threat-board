@@ -30,6 +30,12 @@ const RULE_DIRS: &[&str] = &["javascript", "typescript", "python", "go", "rust",
 const MAX_LINE: usize = 400;
 /// Places listed for one kind of issue in one project.
 const MAX_PLACES: usize = 25;
+/// A rule that flags more places than this in one project is matching a habit of the code base, not a mistake: it
+/// is reported at most as moderate.
+const HABIT: usize = 50;
+/// Advice for every Opengrep rule; the rule's own message says what it found.
+const OPENGREP_ADVICE: &str =
+    "Check whether values from outside can reach this code. If they can, change it as the rule describes; if not, dismiss it and say why.";
 
 struct Kind {
     id: &'static str,
@@ -205,6 +211,16 @@ fn kind(id: &str) -> Option<&'static Kind> {
     KINDS.iter().find(|k| k.id == id)
 }
 
+/// What one of the app's own rules says.
+fn app_rule(id: &str) -> Option<CodeRule> {
+    kind(id).map(|k| CodeRule {
+        title: k.title.into(),
+        detail: format!("{} ({})", k.detail, k.cwe),
+        advice: k.advice.into(),
+        url: format!("https://cwe.mitre.org/data/definitions/{}.html", k.cwe.trim_start_matches("CWE-")),
+    })
+}
+
 fn is_comment(line: &str) -> bool {
     let t = line.trim_start();
     ["//", "#", "*", "/*", "<!--"].iter().any(|c| t.starts_with(c))
@@ -234,19 +250,8 @@ pub fn scan_file(text: &str, rel: &str, out: &mut Vec<CodeIssue>) {
                 continue;
             }
             seen.insert(c.rule.0);
-            let k = kind(c.rule.0).expect("every rule has a kind");
-            out.push(CodeIssue {
-                rule: k.id.into(),
-                engine: "app".into(),
-                severity: c.rule.1.into(),
-                title: k.title.into(),
-                detail: format!("{} ({})", k.detail, k.cwe),
-                advice: k.advice.into(),
-                url: format!("https://cwe.mitre.org/data/definitions/{}.html", k.cwe.trim_start_matches("CWE-")),
-                path: rel.into(),
-                line: n + 1,
-                test,
-            });
+            debug_assert!(kind(c.rule.0).is_some(), "every rule has a kind");
+            out.push(CodeIssue { rule: c.rule.0.into(), severity: c.rule.1.into(), path: rel.into(), line: n + 1, test });
         }
     }
 }
@@ -303,8 +308,8 @@ pub async fn ensure_rules(c: &Client, data: &Path, at: i64) -> Res<PathBuf> {
     Ok(dir)
 }
 
-/// Runs Opengrep on one folder with the rule pack.
-pub async fn opengrep(folder: &Path, rules: &Path) -> Res<Vec<CodeIssue>> {
+/// Runs Opengrep on one folder with the rule pack. `checked` is left for the caller to set.
+pub async fn opengrep(folder: &Path, rules: &Path) -> Res<CodeScan> {
     let mut args: Vec<String> =
         ["scan", "--json", "--skip-invalid-configs", "--max-target-bytes", "1000000", "--timeout", "10", "-j", "2"].map(String::from).to_vec();
     for d in RULE_DIRS.iter().map(|d| rules.join(d)).filter(|d| d.is_dir()) {
@@ -320,10 +325,26 @@ pub async fn opengrep(folder: &Path, rules: &Path) -> Res<Vec<CodeIssue>> {
     parse(&out)
 }
 
-/// Reads Opengrep's JSON output. Informational results and those its rules rate as low confidence are left out.
-pub fn parse(json: &str) -> Res<Vec<CodeIssue>> {
+/// The id of an Opengrep rule without the folder the rule pack was read from: Opengrep names a rule read from
+/// `/Users/me/…/opengrep-rules/python/x.yaml` as `Users.me.….opengrep-rules.python.x`.
+pub fn rule_id(check: &str) -> &str {
+    check.rsplit_once("opengrep-rules.").map_or(check, |(_, id)| id)
+}
+
+/// Whether an Opengrep rule is about security. The pack also holds rules on style, portability and correctness,
+/// which flag thousands of lines in a typical project and are none of this board's business.
+fn is_security(check: &str, category: Option<&str>) -> bool {
+    match category {
+        Some(c) => c.eq_ignore_ascii_case("security"),
+        None => check.split('.').any(|part| part == "security"),
+    }
+}
+
+/// Reads Opengrep's JSON output. Only security rules count, and informational results and those their rules rate
+/// as low confidence are left out.
+pub fn parse(json: &str) -> Res<CodeScan> {
     let v: Value = serde_json::from_str(json).map_err(|_| "Opengrep wrote output the app could not read".to_string())?;
-    let mut out = vec![];
+    let mut out = CodeScan::default();
     for r in v["results"].as_array().into_iter().flatten() {
         let extra = &r["extra"];
         let meta = &extra["metadata"];
@@ -335,9 +356,15 @@ pub fn parse(json: &str) -> Res<Vec<CodeIssue>> {
         if meta["confidence"].as_str().is_some_and(|c| c.eq_ignore_ascii_case("low")) {
             continue;
         }
-        let check = r["check_id"].as_str().unwrap_or_default();
+        let check = rule_id(r["check_id"].as_str().unwrap_or_default());
         let path = r["path"].as_str().unwrap_or_default().trim_start_matches("./").to_string();
-        if check.is_empty() || path.is_empty() {
+        if check.is_empty() || path.is_empty() || !is_security(check, meta["category"].as_str()) {
+            continue;
+        }
+        let rule = format!("opengrep:{check}");
+        let test = crate::shared::paths::is_test(&path);
+        out.issues.push(CodeIssue { rule: rule.clone(), severity: severity.into(), line: r["start"]["line"].as_u64().unwrap_or(0) as usize, test, path });
+        if out.rules.contains_key(&rule) {
             continue;
         }
         let cwe = match &meta["cwe"] {
@@ -356,24 +383,67 @@ pub fn parse(json: &str) -> Res<Vec<CodeIssue>> {
             .filter(|u| u.starts_with("https://"))
             .unwrap_or("https://github.com/opengrep/opengrep-rules")
             .to_string();
-        out.push(CodeIssue {
-            rule: format!("opengrep:{check}"),
-            engine: "opengrep".into(),
-            severity: severity.into(),
-            title: humanize(check),
-            detail: match cwe {
-                Some(c) => format!("{message} ({c})"),
-                None => message,
-            },
-            advice: "Check whether values from outside can reach this code. If they can, change it as the rule describes; if not, dismiss it and say why."
-                .into(),
-            url,
-            line: r["start"]["line"].as_u64().unwrap_or(0) as usize,
-            test: crate::shared::paths::is_test(&path),
-            path,
-        });
+        let detail = match cwe {
+            Some(c) => format!("{message} ({c})"),
+            None => message,
+        };
+        out.rules.insert(rule, CodeRule { title: humanize(check), detail, advice: OPENGREP_ADVICE.into(), url });
     }
     Ok(out)
+}
+
+/// Reads the code scans an earlier version saved inside the state, where every issue carried its rule's texts,
+/// and keeps only what this version would have kept.
+pub fn upgrade(old: Value) -> std::collections::HashMap<String, CodeScan> {
+    #[derive(serde::Deserialize, Default)]
+    #[serde(default)]
+    struct OldIssue {
+        rule: String,
+        severity: String,
+        title: String,
+        detail: String,
+        advice: String,
+        url: String,
+        path: String,
+        line: usize,
+        test: bool,
+    }
+    #[derive(serde::Deserialize, Default)]
+    #[serde(default)]
+    struct OldScan {
+        checked: i64,
+        issues: Vec<OldIssue>,
+        error: Option<String>,
+    }
+    let old: std::collections::HashMap<String, OldScan> = serde_json::from_value(old).unwrap_or_default();
+    old.into_iter()
+        .map(|(id, o)| {
+            let mut scan = CodeScan { checked: o.checked, error: o.error, ..Default::default() };
+            for i in o.issues {
+                let check = rule_id(i.rule.trim_start_matches("opengrep:"));
+                if !is_security(check, None) {
+                    continue;
+                }
+                let rule = format!("opengrep:{check}");
+                scan.rules.entry(rule.clone()).or_insert(CodeRule { title: i.title, detail: i.detail, advice: i.advice, url: i.url });
+                scan.issues.push(CodeIssue { rule, severity: i.severity, path: i.path, line: i.line, test: i.test });
+            }
+            (id, scan)
+        })
+        .collect()
+}
+
+/// Renames dismissals of Opengrep rules that an earlier version saved under ids with the rule pack's folder in
+/// them, so they keep applying.
+pub fn upgrade_dismissals(s: &mut State) {
+    let old: Vec<String> = s.dismissed.keys().filter(|k| k.contains("|risk|opengrep:") && k.contains("opengrep-rules.")).cloned().collect();
+    for key in old {
+        let Some((head, check)) = key.split_once("|risk|opengrep:") else { continue };
+        let renamed = format!("{head}|risk|opengrep:{}", rule_id(check));
+        if let Some(d) = s.dismissed.remove(&key) {
+            s.dismissed.entry(renamed).or_insert(d);
+        }
+    }
 }
 
 /// `javascript.express.security.audit.xss.direct-response-write` → "Direct response write".
@@ -396,26 +466,36 @@ pub fn risks(s: &State, f: &Folder, add: &mut AddRisk) {
         by_rule.entry(&i.rule).or_default().push(i);
     }
     for (rule, list) in by_rule {
+        let opengrep = rule.starts_with("opengrep:");
+        let Some(says) = (if opengrep { deep.and_then(|c| c.rules.get(rule)).cloned() } else { app_rule(rule) }) else {
+            continue;
+        };
         let x = list[0];
         let only_tests = list.iter().all(|i| i.test);
+        let habit = list.len() > HABIT;
         let severity = if only_tests {
             "low"
         } else {
-            list.iter().filter(|i| !i.test).map(|i| level(&i.severity)).min_by_key(|s| crate::shared::findings::rank(s)).unwrap_or("moderate")
+            let worst = list.iter().filter(|i| !i.test).map(|i| level(&i.severity)).min_by_key(|s| crate::shared::findings::rank(s)).unwrap_or("moderate");
+            if habit && crate::shared::findings::rank(worst) < crate::shared::findings::rank("moderate") { "moderate" } else { worst }
         };
         let files: HashSet<&str> = list.iter().map(|i| i.path.as_str()).collect();
-        let title = if files.len() == 1 { format!("{} in {}", x.title, x.path.rsplit('/').next().unwrap_or(&x.path)) } else { x.title.clone() };
-        let mut detail = x.detail.clone();
+        let title = if files.len() == 1 { format!("{} in {}", says.title, x.path.rsplit('/').next().unwrap_or(&x.path)) } else { says.title };
+        let mut detail = says.detail;
         if only_tests {
             detail.push_str(" Only in tests or examples.");
         }
         if list.len() > MAX_PLACES {
             detail.push_str(&format!(" Found in {} places; the first {MAX_PLACES} are listed.", list.len()));
         }
-        let by = if x.engine == "opengrep" { " Found by Opengrep." } else { "" };
-        detail.push_str(by);
+        if habit && !only_tests {
+            detail.push_str(" So many places usually means a pattern of this code base that the rule reads as a risk, so it counts as moderate at most.");
+        }
+        if opengrep {
+            detail.push_str(" Found by Opengrep.");
+        }
         let places = list.iter().take(MAX_PLACES).map(|i| Place { path: i.path.clone(), line: i.line }).collect();
-        add("code", rule.into(), severity, title, detail, x.advice.clone(), places, x.url.clone());
+        add("code", rule.into(), severity, title, detail, says.advice, places, says.url);
     }
 }
 
@@ -493,53 +573,96 @@ mod tests {
     #[test]
     fn reads_opengrep_output() {
         let json = r#"{"results":[
-            {"check_id":"javascript.lang.security.detect-child-process","path":"./src/run.js","start":{"line":7},
-             "extra":{"severity":"ERROR","message":"Detected  calls to child_process\nwith a non-literal argument.","metadata":{"cwe":["CWE-78: OS Command Injection"],"confidence":"MEDIUM","source":"https://semgrep.dev/r/x"}}},
+            {"check_id":"Users.me.Library.ApplicationSupport.app.opengrep-rules.javascript.lang.security.detect-child-process","path":"./src/run.js","start":{"line":7},
+             "extra":{"severity":"ERROR","message":"Detected  calls to child_process\nwith a non-literal argument.","metadata":{"category":"security","cwe":["CWE-78: OS Command Injection"],"confidence":"MEDIUM","source":"https://semgrep.dev/r/x"}}},
+            {"check_id":"javascript.lang.security.detect-child-process","path":"src/b.js","start":{"line":3},"extra":{"severity":"ERROR","message":"m","metadata":{}}},
             {"check_id":"python.lang.best-practice.x","path":"a.py","start":{"line":1},"extra":{"severity":"INFO","message":"m","metadata":{}}},
-            {"check_id":"python.lang.security.y","path":"a.py","start":{"line":2},"extra":{"severity":"WARNING","message":"m","metadata":{"confidence":"LOW"}}}
+            {"check_id":"python.lang.security.y","path":"a.py","start":{"line":2},"extra":{"severity":"WARNING","message":"m","metadata":{"confidence":"LOW"}}},
+            {"check_id":"typescript.react.portability.i18next.jsx-not-internationalized","path":"a.tsx","start":{"line":2},"extra":{"severity":"WARNING","message":"m","metadata":{"category":"portability"}}},
+            {"check_id":"typescript.react.best-practice.react-props-spreading","path":"a.tsx","start":{"line":4},"extra":{"severity":"WARNING","message":"m"}}
         ],"errors":[]}"#;
-        let issues = parse(json).unwrap();
-        assert_eq!(issues.len(), 1);
-        let i = &issues[0];
-        assert_eq!(
-            (i.rule.as_str(), i.path.as_str(), i.line, i.severity.as_str()),
-            ("opengrep:javascript.lang.security.detect-child-process", "src/run.js", 7, "high")
-        );
-        assert_eq!(i.title, "Detect child process");
-        assert_eq!(i.detail, "Detected calls to child_process with a non-literal argument. (CWE-78)");
+        let scan = parse(json).unwrap();
+        let rule = "opengrep:javascript.lang.security.detect-child-process";
+        let got: Vec<_> = scan.issues.iter().map(|i| (i.rule.as_str(), i.path.as_str(), i.line, i.severity.as_str())).collect();
+        assert_eq!(got, [(rule, "src/run.js", 7, "high"), (rule, "src/b.js", 3, "high")]);
+        assert_eq!(scan.rules.len(), 1, "a rule's texts are kept once");
+        assert_eq!(scan.rules[rule].title, "Detect child process");
+        assert_eq!(scan.rules[rule].detail, "Detected calls to child_process with a non-literal argument. (CWE-78)");
         assert!(parse("not json").is_err());
     }
 
     #[test]
+    fn drops_the_rule_pack_folder_from_rule_ids() {
+        assert_eq!(rule_id("Users.me.Library.x.opengrep-rules.python.lang.security.y"), "python.lang.security.y");
+        assert_eq!(rule_id("python.lang.security.y"), "python.lang.security.y");
+    }
+
+    #[test]
+    fn upgrades_scans_saved_by_an_earlier_version() {
+        let old = serde_json::json!({ "f": { "checked": 5, "issues": [
+            { "rule": "opengrep:Users.me.opengrep-rules.js.security.x", "engine": "opengrep", "severity": "high", "title": "X", "detail": "D", "advice": "A", "url": "https://u", "path": "a.js", "line": 1, "test": false },
+            { "rule": "opengrep:Users.me.opengrep-rules.js.security.x", "engine": "opengrep", "severity": "high", "title": "X", "detail": "D", "advice": "A", "url": "https://u", "path": "b.js", "line": 2, "test": false },
+            { "rule": "opengrep:Users.me.opengrep-rules.ts.react.portability.i18n", "severity": "moderate", "path": "c.tsx", "line": 3 }
+        ] } });
+        let scans = upgrade(old);
+        let f = &scans["f"];
+        assert_eq!(f.checked, 5);
+        assert_eq!(f.issues.iter().map(|i| (i.rule.as_str(), i.line)).collect::<Vec<_>>(), [("opengrep:js.security.x", 1), ("opengrep:js.security.x", 2)]);
+        assert_eq!(f.rules["opengrep:js.security.x"], CodeRule { title: "X".into(), detail: "D".into(), advice: "A".into(), url: "https://u".into() });
+        assert!(upgrade(serde_json::json!(null)).is_empty());
+    }
+
+    #[test]
+    fn keeps_dismissals_of_renamed_rules() {
+        let mut s = State::default();
+        s.dismissed.insert("f|risk|opengrep:Users.me.opengrep-rules.js.security.x".into(), Dismissal::default());
+        s.dismissed.insert("f|risk|eval".into(), Dismissal::default());
+        upgrade_dismissals(&mut s);
+        assert_eq!(s.dismissed.keys().collect::<Vec<_>>(), ["f|risk|eval", "f|risk|opengrep:js.security.x"]);
+    }
+
+    fn issue(rule: &str, path: &str, line: usize, test: bool) -> CodeIssue {
+        CodeIssue { rule: rule.into(), severity: "high".into(), path: path.into(), line, test }
+    }
+
+    #[test]
     fn one_risk_per_kind_and_opengrep_wins_on_the_same_line() {
-        let issue = |rule: &str, engine: &str, path: &str, line: usize, test: bool| CodeIssue {
-            rule: rule.into(),
-            engine: engine.into(),
-            severity: "high".into(),
-            title: "T".into(),
-            path: path.into(),
-            line,
-            test,
-            ..Default::default()
-        };
         let mut s = State::default();
         let mut f = Folder { id: "f".into(), ..Default::default() };
-        f.scan.threats.code = vec![issue("eval", "app", "a.js", 1, false), issue("eval", "app", "b.js", 2, false), issue("tls-off", "app", "c.js", 3, true)];
-        s.code_scans.insert("f".into(), CodeScan { checked: 1, issues: vec![issue("opengrep:x", "opengrep", "b.js", 2, false)], error: None });
+        f.scan.threats.code = vec![issue("eval", "a.js", 1, false), issue("eval", "b.js", 2, false), issue("tls-off", "c.js", 3, true)];
+        let says = CodeRule { title: "T".into(), ..Default::default() };
+        let scan = CodeScan { checked: 1, issues: vec![issue("opengrep:x", "b.js", 2, false)], rules: [("opengrep:x".into(), says)].into(), error: None };
+        s.code_scans.insert("f".into(), scan);
         let mut got = vec![];
-        risks(&s, &f, &mut |_, id, sev, title, _, _, places, _| got.push((id, sev, title, places.len())));
+        risks(&s, &f, &mut |_, id, sev, title, detail, _, places, _| got.push((id, sev, title, places.len(), detail.ends_with("Found by Opengrep."))));
         assert_eq!(
             got,
             [
-                ("eval".to_string(), "high", "T in a.js".to_string(), 1),
-                ("opengrep:x".into(), "high", "T in b.js".into(), 1),
-                ("tls-off".into(), "low", "T in c.js".into(), 1)
+                ("eval".to_string(), "high", "Code run from a string in a.js".to_string(), 1, false),
+                ("opengrep:x".into(), "high", "T in b.js".into(), 1, true),
+                ("tls-off".into(), "low", "TLS certificate checks turned off in c.js".into(), 1, false)
             ]
         );
         s.settings.code_scan = false;
         got.clear();
-        risks(&s, &f, &mut |_, id, sev, title, _, _, places, _| got.push((id, sev, title, places.len())));
+        risks(&s, &f, &mut |_, id, sev, title, detail, _, places, _| got.push((id, sev, title, places.len(), detail.is_empty())));
         assert!(got.is_empty());
+    }
+
+    #[test]
+    fn a_rule_flagging_a_habit_of_the_code_counts_as_moderate_at_most() {
+        let s = State::default();
+        let mut f = Folder { id: "f".into(), ..Default::default() };
+        f.scan.threats.code = (1..=HABIT + 1).map(|n| issue("eval", "a.js", n, false)).collect();
+        let mut got = vec![];
+        risks(&s, &f, &mut |_, _, sev, _, detail, _, places, _| got.push((sev, places.len(), detail)));
+        let (sev, places, detail) = &got[0];
+        assert_eq!((*sev, *places), ("moderate", MAX_PLACES));
+        assert!(detail.contains("moderate at most"), "{detail}");
+        f.scan.threats.code.truncate(HABIT);
+        got.clear();
+        risks(&s, &f, &mut |_, _, sev, _, detail, _, places, _| got.push((sev, places.len(), detail)));
+        assert_eq!(got[0].0, "high");
     }
 
     #[test]

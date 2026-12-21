@@ -12,6 +12,7 @@ describe("risks", () => {
     expect(visibleKinds(all).map((k) => k.id)).toEqual(["secret", "code", "action", "release", "eol", "script"]);
     const mcp = makeRisk({ kind: "mcp", dismissed: "Accepted risk" });
     expect(visibleKinds([mcp]).map((k) => k.id)).toContain("mcp");
+    expect(visibleKinds([makeRisk({ kind: "maintainer" })]).map((k) => k.id)).toContain("maintainer");
   });
 
   it("counts open risks without install scripts", () => {

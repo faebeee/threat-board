@@ -21,7 +21,7 @@ Situation Board is a Tauri 2 desktop app. It watches local project folders, matc
 | `pnpm format` | Format code and config |
 | `cd src-tauri && cargo test` | After changing Rust; includes the layout checks in `conventions.rs` |
 
-Work is done when `pnpm check` passes (and `cargo test` when Rust changed), with no new lint warnings, and docs match the change.
+Work is done when `pnpm check` passes (and `cargo test` when Rust changed), with no new lint warnings, and docs match the change. CI (`.github/workflows/ci.yml`) runs the same checks, plus `cargo fmt --check` and `cargo clippy -- -D warnings`, on every push and pull request. Releases are built by `.github/workflows/release.yml` from a version tag; README.md "Making a release" explains it.
 
 ## Frontend architecture
 

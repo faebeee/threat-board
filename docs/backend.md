@@ -14,8 +14,9 @@ app/              Puts the features together
     github.rs     Signing in, adding repositories, keeping mirrors current
     fixes.rs      Planning and running fixes
     briefings.rs  Writing and finding daily briefings
+    updates.rs    Looking for a new version of the app and installing it
     folders.rs    Adding and removing folders, dismissals, settings, revealing files
-  store.rs        The state file, the keychain, cleaning up after a cut-off run
+  store.rs        The state files, the keychain, cleaning up after a cut-off run
   commands.rs     The Tauri commands: thin, they only hand over
 features/<name>/  One part of the board, from reading files or services to what the board shows
 shared/           What every layer uses: the saved model, HTTP, tools, versions, triage, names, paths, text
@@ -37,6 +38,7 @@ Each feature is a folder with a `mod.rs`. Its parts are private modules, and `mo
 | `containers` | Images in Dockerfiles and Compose files, Trivy | eol |
 | `releases` | Release dates from the registries | |
 | `health` | Package health from deps.dev | releases |
+| `maintainers` | Who published installed npm versions; new maintainers and lost provenance | releases |
 | `reach` | Calls to the functions an advisory names | |
 | `summary` | The local model that words a briefing | |
 | `history` | Versions the lockfiles held over the git history | projects |
@@ -54,7 +56,7 @@ There are no cycles. When two features need the same thing, it moves to `shared/
 
 ## The engine
 
-The engine owns the state behind a mutex and saves it after every change, then emits `changed`. It decides nothing by itself. Each step of a check asks a feature what to do (`code::due`, `packages::stale`, `machine::listings_due`), does the network or disk work, and hands the answer back to a feature (`packages::apply_matches`, `intel::apply_fetched`, `changes::settle`). The decisions are therefore plain functions with tests. What stays in the engine is order, locking and I/O.
+The engine owns the state behind a mutex and saves it after every change, then emits `changed`. Saving turns the state into JSON under the lock and writes the files after releasing it; a second mutex keeps saves in order. Large parts that change rarely, Opengrep's results and the lockfile history, are `Part`s: they live in files of their own (`code-scans.json`, `history.json`), and any mutable access marks them, so a save writes them only after they changed. `store::load` moves them out of a `state.json` written by an earlier version. It decides nothing by itself. Each step of a check asks a feature what to do (`code::due`, `packages::stale`, `machine::listings_due`), does the network or disk work, and hands the answer back to a feature (`packages::apply_matches`, `intel::apply_fetched`, `changes::settle`). The decisions are therefore plain functions with tests. What stays in the engine is order, locking and I/O.
 
 `Engine<R: Runtime = Wry>` is generic over the Tauri runtime. `Engine::new` loads the state and starts nothing; `Engine::start` adds the background loops and file watching. Tests build an engine on `tauri::test::mock_app()` with its state in a temporary folder, and call its methods directly. See `tests::engine()` in `app/engine/mod.rs`.
 

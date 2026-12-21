@@ -111,7 +111,7 @@ pub fn weekly(s: &State, at: i64) -> String {
     }
 
     let health: Vec<crate::shared::findings::Risk> =
-        risks::risks(s).into_iter().filter(|r| r.dismissed.is_none() && matches!(r.kind, "lookalike" | "deprecated" | "unmaintained")).collect();
+        risks::risks(s).into_iter().filter(|r| r.dismissed.is_none() && matches!(r.kind, "lookalike" | "deprecated" | "unmaintained" | "maintainer")).collect();
     if !health.is_empty() {
         out.extend([String::new(), "## Package health".into(), String::new()]);
         for r in health.iter().take(MAX_LINES) {

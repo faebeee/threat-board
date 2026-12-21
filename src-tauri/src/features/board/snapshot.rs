@@ -64,6 +64,21 @@ pub struct Status {
     pub has_opengrep: bool,
     pub writing_summary: bool,
     pub summary_error: Option<String>,
+    /// A new version of the app that can be installed.
+    pub update: Option<UpdateView>,
+}
+
+/// A new version of the app, found on GitHub Releases.
+#[derive(Serialize, Default, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateView {
+    pub version: String,
+    /// The release notes.
+    pub notes: String,
+    /// Being downloaded and installed; the app restarts when it is done.
+    pub installing: bool,
+    /// Why the last install failed.
+    pub error: Option<String>,
 }
 
 /// A device sign-in to GitHub that waits for the user to enter the code.

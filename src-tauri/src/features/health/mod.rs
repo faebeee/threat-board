@@ -54,7 +54,9 @@ pub fn wanted(s: &State, private: &Private, at: i64) -> Vec<(String, String, Vec
     }
     want.into_iter()
         .filter(|((eco, name), versions)| {
-            s.health.get(&format!("{eco}|{name}")).is_none_or(|h| at - h.checked > FRESH || versions.iter().any(|v| !h.versions.contains(v)))
+            s.health
+                .get(&format!("{eco}|{name}"))
+                .is_none_or(|h| at - h.checked > FRESH || versions.iter().any(|v| !h.versions.contains(v) || !h.previous.contains_key(v)))
         })
         .take(MAX_PER_RUN)
         .map(|((eco, name), versions)| (eco, name, versions.into_iter().collect()))
@@ -109,6 +111,9 @@ pub fn from_package(pkg: &Value, versions: Vec<String>, at: i64) -> Health {
     let published: Vec<i64> = list.iter().filter_map(|v| DateTime::parse_from_rfc3339(v["publishedAt"].as_str()?).ok()).map(|d| d.timestamp()).collect();
     let latest = list.iter().find(|v| v["isDefault"].as_bool() == Some(true));
     let deprecated = list.iter().filter(|v| v["isDeprecated"].as_bool() == Some(true)).map(version).filter(|v| versions.contains(v)).collect();
+    let dated: Vec<(String, i64)> =
+        list.iter().filter_map(|v| Some((version(v), DateTime::parse_from_rfc3339(v["publishedAt"].as_str()?).ok()?.timestamp()))).collect();
+    let previous = versions.iter().map(|v| (v.clone(), previous(&dated, v))).collect();
     Health {
         checked: at,
         deprecated,
@@ -117,8 +122,19 @@ pub fn from_package(pkg: &Value, versions: Vec<String>, at: i64) -> Health {
         package_deprecated: latest.is_some_and(|v| v["isDeprecated"].as_bool() == Some(true)),
         first_release: published.iter().copied().min().unwrap_or(0),
         last_release: published.iter().copied().max().unwrap_or(0),
+        previous,
         ..Default::default()
     }
+}
+
+/// The version published last before `installed`, leaving out pre-releases unless `installed` is one. Empty when
+/// there is none, or `installed` has no known date.
+fn previous(dated: &[(String, i64)], installed: &str) -> String {
+    let Some(at) = dated.iter().find(|(v, _)| v == installed).map(|(_, t)| *t) else {
+        return String::new();
+    };
+    let pre = installed.contains('-');
+    dated.iter().filter(|(v, t)| *t < at && v != installed && (pre || !v.contains('-'))).max_by_key(|(_, t)| *t).map(|(v, _)| v.clone()).unwrap_or_default()
 }
 
 /// The repository a version says its source is in.
@@ -821,6 +837,19 @@ mod tests {
     }
 
     #[test]
+    fn finds_the_version_published_before_each_installed_one() {
+        let pkg = json!({"versions": [
+            {"versionKey": {"version": "1.0.0"}, "publishedAt": "2020-01-01T00:00:00Z"},
+            {"versionKey": {"version": "1.1.0-beta.1"}, "publishedAt": "2020-02-01T00:00:00Z"},
+            {"versionKey": {"version": "1.1.0"}, "publishedAt": "2020-03-01T00:00:00Z"},
+            {"versionKey": {"version": "1.2.0-rc.1"}, "publishedAt": "2020-04-01T00:00:00Z"},
+        ]});
+        let h = from_package(&pkg, vec!["1.0.0".into(), "1.1.0".into(), "1.2.0-rc.1".into(), "9.9.9".into()], 1);
+        let got: Vec<(&str, &str)> = h.previous.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
+        assert_eq!(got, [("1.0.0", ""), ("1.1.0", "1.0.0"), ("1.2.0-rc.1", "1.1.0"), ("9.9.9", "")]);
+    }
+
+    #[test]
     fn reads_the_source_repository_and_its_scorecard() {
         let v = json!({"relatedProjects": [{"projectKey": {"id": "github.com/a/docs"}, "relationType": "ISSUE_TRACKER"}, {"projectKey": {"id": "github.com/a/b"}, "relationType": "SOURCE_REPO"}]});
         assert_eq!(source_repo(&v), "github.com/a/b");
@@ -847,6 +876,8 @@ mod tests {
         let names = |s: &State, at| wanted(s, &Private::default(), at).into_iter().map(|(_, n, _)| n).collect::<Vec<_>>();
         assert_eq!(names(&s, 1000), ["a", "c"]);
         s.health.insert("npm|a".into(), Health { checked: 1000, versions: vec!["1.0.0".into()], ..Default::default() });
+        assert_eq!(names(&s, 2000), ["a", "c"], "saved before the previous versions were kept");
+        s.health.get_mut("npm|a").unwrap().previous.insert("1.0.0".into(), String::new());
         assert_eq!(names(&s, 2000), ["c"]);
         assert_eq!(names(&s, 1000 + FRESH + 1), ["a", "c"]);
         s.folders[0].scan.packages[0].version = "1.1.0".into();

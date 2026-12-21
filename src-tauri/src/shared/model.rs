@@ -48,8 +48,9 @@ pub struct State {
     pub last_cycles: i64,
     /// Image reference -> result of the last Trivy run.
     pub image_scans: HashMap<String, ImageScan>,
-    /// Opengrep's last run on each folder.
-    pub code_scans: HashMap<String, CodeScan>,
+    /// Opengrep's last run on each folder. Kept in a file of its own (`store::parts`).
+    #[serde(skip)]
+    pub code_scans: Part<HashMap<String, CodeScan>>,
     /// What was open when the user last marked the board as seen.
     pub seen: Option<Seen>,
     pub fixes: Vec<FixRun>,
@@ -61,10 +62,13 @@ pub struct State {
     pub open: Option<BTreeMap<String, SeenItem>>,
     /// Tools, editor extensions, MCP servers and stored credentials of this computer.
     pub machine: Machine,
-    /// Folder id -> versions its lockfiles held over the git history.
-    pub history: HashMap<String, History>,
+    /// Folder id -> versions its lockfiles held over the git history. Kept in a file of its own (`store::parts`).
+    #[serde(skip)]
+    pub history: Part<HashMap<String, History>>,
     /// `ecosystem|name` -> what deps.dev says about the package (`health::Health`).
     pub health: HashMap<String, Health>,
+    /// `pkg_key` of installed npm versions and the versions before them -> who published them. Never changes.
+    pub publishers: HashMap<String, Publisher>,
     /// Folder id -> its threat level over time, oldest first.
     pub levels: BTreeMap<String, Vec<LevelPoint>>,
     /// `folder|ecosystem|name|advisory` -> whether the files that import the package name an affected function.
@@ -76,6 +80,46 @@ pub struct State {
     /// `marketplace|extension id` -> what the marketplace says about it.
     pub listings: HashMap<String, Listing>,
     pub github: Option<GithubAccount>,
+}
+
+/// A large part of the state that is saved in a file of its own, and written only after it was changed. Reading
+/// it goes through `Deref`; any mutable access marks it as changed.
+#[derive(Debug, Clone, Default)]
+pub struct Part<T> {
+    value: T,
+    changed: bool,
+}
+
+impl<T> Part<T> {
+    /// Marks the part as changed, so the next save writes it.
+    pub fn touch(&mut self) {
+        self.changed = true;
+    }
+
+    /// Whether it changed since the last call, which resets the mark.
+    pub fn take_changed(&mut self) -> bool {
+        std::mem::take(&mut self.changed)
+    }
+}
+
+impl<T> From<T> for Part<T> {
+    fn from(value: T) -> Self {
+        Self { value, changed: false }
+    }
+}
+
+impl<T> std::ops::Deref for Part<T> {
+    type Target = T;
+    fn deref(&self) -> &T {
+        &self.value
+    }
+}
+
+impl<T> std::ops::DerefMut for Part<T> {
+    fn deref_mut(&mut self) -> &mut T {
+        self.changed = true;
+        &mut self.value
+    }
 }
 
 /// A GitHub repository the app keeps a mirror of.
@@ -337,6 +381,8 @@ pub struct Settings {
     pub machine: bool,
     /// Ask the extension marketplaces whether installed extensions are listed, and by whom.
     pub extension_lookup: bool,
+    /// Ask GitHub Releases once a day whether there is a new version of the app.
+    pub updates: bool,
 }
 
 impl Default for Settings {
@@ -353,6 +399,7 @@ impl Default for Settings {
             briefing_minute: 6 * 60,
             machine: true,
             extension_lookup: false,
+            updates: true,
         }
     }
 }
@@ -404,30 +451,37 @@ pub struct Threats {
     pub owner: String,
 }
 
-/// A line of a project's own code that a rule flagged.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+/// A line of a project's own code that a rule flagged. What the rule says is kept once per rule: in `CodeScan`
+/// for Opengrep's rules, in the code feature for the app's own.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct CodeIssue {
     /// The app's rule kind, or `opengrep:` and the rule id.
     pub rule: String,
-    /// app | opengrep
-    pub engine: String,
     pub severity: String,
-    pub title: String,
-    pub detail: String,
-    pub advice: String,
-    pub url: String,
     pub path: String,
     pub line: usize,
     pub test: bool,
 }
 
+/// What a code rule says about the lines it flags.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CodeRule {
+    pub title: String,
+    pub detail: String,
+    pub advice: String,
+    pub url: String,
+}
+
 /// Opengrep's last run on a folder.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct CodeScan {
     pub checked: i64,
     pub issues: Vec<CodeIssue>,
+    /// Rule id -> what it says, for the rules in `issues`.
+    pub rules: BTreeMap<String, CodeRule>,
     pub error: Option<String>,
 }
 
@@ -754,6 +808,22 @@ pub struct Health {
     pub score: Option<f32>,
     /// Scorecard checks that scored 0.
     pub weak_checks: Vec<String>,
+    /// Installed version -> the version published just before it, empty when there is none or it is unknown.
+    pub previous: BTreeMap<String, String>,
+}
+
+/// Who published one version of an npm package, from the registry.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Publisher {
+    /// The npm account that published it; empty when the registry does not say.
+    pub by: String,
+    /// Published from CI through trusted publishing, not with an account's token.
+    pub trusted: bool,
+    /// Carries a provenance attestation that says where and how it was built.
+    pub provenance: bool,
+    /// The package's maintainers when this version was published.
+    pub maintainers: Vec<String>,
 }
 
 /// A project's threat level from one check on, until the next point.
@@ -777,6 +847,18 @@ pub struct LevelPoint {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_part_knows_when_it_was_changed() {
+        let mut p: Part<Vec<i32>> = vec![1].into();
+        assert_eq!(p.len(), 1);
+        assert!(!p.take_changed(), "reading is not a change");
+        p.push(2);
+        assert!(p.take_changed());
+        assert!(!p.take_changed(), "taking the mark resets it");
+        p.touch();
+        assert!(p.take_changed());
+    }
 
     #[test]
     fn reads_dismissals_saved_by_older_versions() {
