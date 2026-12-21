@@ -344,7 +344,7 @@ Severity colours keep their meaning and lightness order: critical `#FF6161` (tex
 
 ### 16.3 Shell
 
-- **Icon rail** (72 px, left): logo, **Overview**, **Board**, **Exposure history** (a search form over the lockfile history, with a results table and how far back each project goes), **What changed** (opens the changes sheet), and Settings at the bottom, which opens the settings screen. The active item gets the accent wash and a soft glow. Each item has an `aria-label` and a tooltip. On macOS the rail starts below the traffic lights, and the top bar is the drag region.
+- **Icon rail** (72 px, left): logo, **Overview**, **Board**, **Exposure history** (a search form over the lockfile history, with a results table and how far back each project goes), **What changed** (opens the changes sheet), **Situation room** (§16.15), and Settings at the bottom, which opens the settings screen. The active item gets the accent wash and a soft glow. Each item has an `aria-label` and a tooltip. On macOS the rail starts below the traffic lights, and the top bar is the drag region.
 - **Top bar**: the view title (Space Grotesk 26/500) with a one-line context under it ("4 projects · 2,850 installed packages · checked 2 min ago"). Then the project switcher (§4.1) on every screen but Overview, which always shows all projects and has none. Then LIVE and **Check now**.
 - The rail and top bar are the same on every view.
 
@@ -411,7 +411,7 @@ A globe you can turn and zoom. Each project holds a region of it, and its instal
 - **Filter.** Vulnerable (default) / Act now / New since seen. The filter decides which dots are lit. A callout whose finding the filter leaves out is hidden, and with nothing lit the pill says so: "Nothing to act on now" or "No new findings since you last looked".
 - **Interaction**
   - Drag to turn the globe; it drifts on a little after you let go. Scroll or pinch to zoom (1–16×) towards the pointer. Double-click empty space to zoom in on it. + and − zoom, and the third button turns it back to the front at 1×.
-  - Left alone for 8 s at less than 1.3×, with nothing pointed at, the whole globe slowly turns (one turn in 4 minutes).
+  - Left alone for 8 s at less than 1.3×, with nothing pointed at, the whole globe turns (one turn a minute).
   - Pointing at a lit dot grows it and shows where it is used: its lines turn solid and glow, the projects that have it are ringed, and everything else fades to 18 %. A tooltip opens to the right of it (to the left near the right edge) with the severity, package and version, projects, whether it is direct, and the fix. It follows the dot while the globe turns. Clicking opens its detail sheet.
   - Clicking a project focuses the map on it, and "Open <project>" appears in the card's header to open its detail (§16.13). The rest of the overview stays on all projects, and the Board keeps its own project. This computer is not a project: it cannot be chosen.
   - Keyboard: the globe takes focus; arrow keys turn it, + and − zoom, 0 resets. Tab then moves through a list of the findings in order of urgency and the projects (visually hidden). Focusing one turns the globe to bring it to the front and shows its tooltip; Enter or Space opens a finding or focuses on a project.
@@ -537,6 +537,18 @@ One project in depth, opened with "Open <project>" in the exposure map's header 
 - **Prompt for your agent.** A full-width panel first in the bottom row: the Markdown prompt that asks a coding agent to fix the project, in a scrollable monospace block (at most 320 px tall, selectable), written by the backend (`agent_prompt`). The header says what it covers ("Covers 3 vulnerable packages and 1 other risk."), a toggle picks Urgent (packages to act on now, other risks rated critical or high; the default) or Everything open, and "Copy prompt" is the primary button. With nothing to fix: "Nothing urgent to fix in <project>. Choose Everything open to include the rest.", and the button is disabled.
 - **By depth.** One bar per ring with its package count and how many are vulnerable.
 - **Where the chain comes from.** The backend keeps, for every installed package, the shortest chain of packages that pulls it in, from the lockfile's dependency graph (npm, yarn, pnpm, bun, Cargo, uv, Poetry, PDM, NuGet). Formats without a graph give no chain: their packages count as indirect, and their findings get no line.
+
+### 16.15 Situation room
+
+A screen for a second monitor: the whole situation as one instrument, not a grid of panels. The rail reaches it with **Situation room** (radar icon, ⌘5); like the overview it always shows every project and has no project menu.
+
+- **One surface.** The screen is a single glass sheet (radius 18 px, one edge) with 16 px around it. Its parts are divided only by 1 px hairlines (`--line-soft`), never by panels of their own. The one glow of the screen (`rgba(15,168,154,.10)`) sits behind the globe and runs on under the summary and the stream.
+- **Stage** (grows with the window): the exposure globe (§16.5) fills it edge to edge, with its legend along the bottom.
+  - **Readout,** drawn over the globe's top-left corner with no background: "Threat level · all projects" (section label), the level word in Space Grotesk 300 at 44 px in its gauge colour with a soft glow of that colour, and its reason under it. Below, the open findings by severity as four numbers (Space Grotesk 300, 28 px, in the severity text colour) with their labels, divided by hairlines; each opens the Board filtered to it. Then the Light up toggle (Vulnerable · Act now · New since seen) and, with a project in focus, "Open <project>". Only these controls take the pointer; the rest of the readout lets drags through to the globe. "All projects" moves to the bottom-left, above the legend.
+  - The two callout cards stay at the right edge of the stage, as on the overview.
+- **Live intel** (right, 300–400 px): "Live intel" with the pulsing live dot, "n reports about your code" and Open stream. Then the relevant reports, at most 40, under sticky band labels (Act now, Today, This week, FYI). Each report is a row, not a card: no background or border of its own, a hairline under it, and a 2 px left bar in critical for Act now and in high for Today. New ones arrive as in §16.11. With none: "No report concerns your code right now."
+- **Daily summary** (bottom of the stage, full stage width): the daily summary without its panel, its headline (Space Grotesk 400, 17 px, up to 34 ch) beside its points, which flow into columns of at least 230 px. Left out when summaries are turned off.
+- Below 1,180 px the stage, the summary and the stream stack, and the stream scrolls within 520 px.
 
 ### 16.14 Open questions
 

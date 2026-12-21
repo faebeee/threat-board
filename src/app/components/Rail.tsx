@@ -2,13 +2,14 @@ import { isMac } from "@/shared/lib/platform";
 import { Icon, type IconName } from "@/shared/ui";
 
 /** The screens of the window. A project's detail has no button of its own: it is reached from the overview. */
-export type View = "overview" | "board" | "history" | "briefings" | "settings" | "project";
+export type View = "overview" | "board" | "history" | "briefings" | "room" | "settings" | "project";
 
 const VIEWS: { id: Exclude<View, "settings" | "project">; label: string; icon: IconName; key: string }[] = [
   { id: "overview", label: "Overview", icon: "globe", key: "1" },
   { id: "board", label: "Board", icon: "board", key: "2" },
   { id: "history", label: "Exposure history", icon: "branch", key: "3" },
   { id: "briefings", label: "Briefings", icon: "brief", key: "4" },
+  { id: "room", label: "Situation room", icon: "radar", key: "5" },
 ];
 
 export interface RailProps {

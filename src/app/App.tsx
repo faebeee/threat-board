@@ -2,7 +2,7 @@ import { useState } from "react";
 import { api, SnapshotProvider, useLiveSnapshot, useSnapshot } from "@/shared/api";
 import { ToastProvider, useAction } from "@/shared/ui";
 import type { Severity } from "@/shared/api";
-import { Board, Overview, ProjectPage } from "@/features/board";
+import { Board, Overview, ProjectPage, SituationRoom } from "@/features/board";
 import { BriefingsPage } from "@/features/briefings";
 import { HistoryView } from "@/features/history";
 import { FirstRun } from "@/features/onboarding";
@@ -23,6 +23,7 @@ const TITLES: Record<View, string> = {
   briefings: "Briefings",
   settings: "Settings",
   project: "Project",
+  room: "Situation room",
 };
 
 /** The root: providers around the window. */
@@ -72,10 +73,12 @@ export function Workspace({ progress }: { /** What the backend is doing, or empt
     "2": () => show("board"),
     "3": () => show("history"),
     "4": () => show("briefings"),
+    "5": () => show("room"),
   });
 
   const choose = () => void folders.choose();
   // With one project there is nothing to choose between.
+  const allProjects = view === "overview" || view === "room";
   const folder = snapshot.folders.find((f) => f.id === scope) ?? (snapshot.folders.length === 1 ? snapshot.folders[0] : null);
 
   return (
@@ -84,10 +87,10 @@ export function Workspace({ progress }: { /** What the backend is doing, or empt
       <div className="main">
         <TopBar
           title={snapshot.folders.length === 0 && view !== "settings" ? "Welcome" : TITLES[view]}
-          // The overview always shows every project, so it has no project menu.
-          folder={view === "overview" ? null : folder}
+          // The overview and the situation room always show every project, so they have no project menu.
+          folder={allProjects ? null : folder}
           progress={progress}
-          onPick={view === "overview" ? undefined : setScope}
+          onPick={allProjects ? undefined : setScope}
           onAdd={choose}
           onSettings={() => openSettings("projects")}
         />
@@ -103,6 +106,16 @@ export function Workspace({ progress }: { /** What the backend is doing, or empt
             <HistoryView />
           ) : view === "briefings" ? (
             <BriefingsPage />
+          ) : view === "room" ? (
+            <SituationRoom
+              busy={!!progress}
+              onOpenBoard={(severity) => show("board", severity ?? null)}
+              onOpenBriefings={() => show("briefings")}
+              onOpenProject={(id) => {
+                setScope(id);
+                show("project");
+              }}
+            />
           ) : view === "project" ? (
             <ProjectPage
               folder={folder}

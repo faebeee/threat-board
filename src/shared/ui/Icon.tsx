@@ -16,7 +16,8 @@ export type IconName =
   | "board"
   | "minus"
   | "branch"
-  | "brief";
+  | "brief"
+  | "radar";
 const PATHS: Record<IconName, ReactNode> = {
   logo: (
     <>
@@ -37,6 +38,14 @@ const PATHS: Record<IconName, ReactNode> = {
     </>
   ),
   minus: <path d="M5 12h14" />,
+  radar: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <circle cx="12" cy="12" r="4.5" />
+      <path d="M12 12 18.4 5.6" />
+      <circle cx="15.6" cy="14.6" r="1" />
+    </>
+  ),
   brief: (
     <>
       <path d="M6 3h9l4 4v14H6z" />

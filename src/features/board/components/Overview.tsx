@@ -16,7 +16,7 @@ import { ThreatGauge } from "./ThreatGauge";
 import { ThreatTrend } from "./ThreatTrend";
 import { useBoardView } from "../hooks/useBoardView";
 import { useStoredChoice } from "../hooks/useStoredChoice";
-import { actNow } from "../model/actNow";
+import { actNow, mapCallouts } from "../model/actNow";
 import type { MapFilter } from "../model/exposureMap";
 
 export interface OverviewProps {
@@ -53,11 +53,7 @@ export function Overview({ busy, onOpenBoard, onOpenBriefings, onOpenProject, on
   const [mode, setMode] = useStoredChoice("overview-mode", MODES);
   const open = view.packages.filter((p) => p.tier !== "dismissed");
   const urgent = actNow(view.packages);
-  // Two different packages: the same one in two projects is shown once, and its arc links them.
-  const callouts = actNow(view.packages, 20)
-    .filter((r) => r.tier === "act" || r.severity === "critical")
-    .filter((r, i, all) => all.findIndex((x) => x.name === r.name) === i)
-    .slice(0, 2);
+  const callouts = mapCallouts(view.packages);
   const top = view.intel.filter((i) => i.relevant && i.band !== "fyi").slice(0, 3);
   const arrived = useArrivals(top.map((i) => i.id));
 

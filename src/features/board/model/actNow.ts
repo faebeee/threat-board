@@ -13,3 +13,14 @@ export function actNow(rows: PackageRow[], count = 3): PackageRow[] {
     .sort((a, b) => urgency(a) - urgency(b))
     .slice(0, count);
 }
+
+/**
+ * The findings the exposure globe gives a callout card: up to two different packages to act on now or rated
+ * critical, most urgent first. The same package in two projects counts once, as its arc links them.
+ */
+export function mapCallouts(rows: PackageRow[]): PackageRow[] {
+  return actNow(rows, 20)
+    .filter((r) => r.tier === "act" || r.severity === "critical")
+    .filter((r, i, all) => all.findIndex((x) => x.name === r.name) === i)
+    .slice(0, 2);
+}

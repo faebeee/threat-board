@@ -500,3 +500,79 @@
 .upgrade-line { display: block; margin-top: 6px; }
 .upgrade-note .upgrade { color: var(--text); font-weight: 600; }
 .upgrade-note[data-breaking] .upgrade { color: var(--high-text); }
+
+/* ---- situation room (SituationRoom, DESIGN_SPEC.md §16.15): one surface, divided only by hairlines ---- */
+.room {
+  position: relative; display: grid; height: calc(100% - 32px); min-height: 560px; margin: 16px; overflow: hidden;
+  grid-template-columns: minmax(0, 1fr) clamp(300px, 27%, 400px);
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-areas: "stage intel" "summary intel";
+  border-radius: var(--radius-panel); border: 1px solid var(--line); box-shadow: var(--glass-edge);
+  /* The one glow of the screen sits behind the globe and runs under the summary and the stream. */
+  background: radial-gradient(ellipse 58% 62% at 36% 46%, rgba(15, 168, 154, 0.1), transparent 72%), var(--panel);
+  backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+}
+.room-stage { grid-area: stage; position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.room-globe { position: relative; flex: 1; min-height: 0; }
+.room .globe-canvas { border-radius: 0; }
+.room .map-foot { padding: 8px 22px 12px; }
+/* The way back to all projects sits under the readout instead of under it on the canvas. */
+.room .globe-back { top: auto; bottom: 52px; left: 22px; }
+
+/* The readout is drawn over the globe; only its controls take the pointer. */
+.room-hud {
+  position: absolute; z-index: 1; inset: 0 auto auto 0; display: flex; flex-direction: column; align-items: flex-start; gap: 14px;
+  padding: 20px 22px; pointer-events: none; max-width: min(460px, 60%);
+}
+.room-hud button, .room-hud .segmented { pointer-events: auto; }
+.room-level { --level: var(--accent); display: flex; flex-direction: column; gap: 2px; margin: 0; }
+.room-level[data-level="guarded"] { --level: var(--med); }
+.room-level[data-level="elevated"] { --level: var(--high); }
+.room-level[data-level="severe"] { --level: var(--crit); }
+.room-level strong { font-family: var(--display); font-size: 44px; font-weight: 300; line-height: 1.05; letter-spacing: 0.02em; color: var(--level); text-shadow: 0 0 24px color-mix(in srgb, var(--level) 35%, transparent); }
+.room-why { font-size: 13px; color: var(--text-2); }
+.room-counts { display: flex; margin: 0; padding: 0; list-style: none; }
+.room-counts li + li { border-left: 1px solid var(--line); }
+.room-counts button {
+  --sev: var(--text); display: flex; flex-direction: column; align-items: flex-start; gap: 0; padding: 2px 18px 2px 0; margin-left: 0;
+  border: 0; background: none; color: var(--text); text-align: left; cursor: pointer; transition: opacity var(--t-fast);
+}
+.room-counts li + li button { padding-left: 16px; }
+.room-counts button[data-level="critical"] { --sev: var(--crit-text); }
+.room-counts button[data-level="high"] { --sev: var(--high-text); }
+.room-counts button[data-level="moderate"] { --sev: var(--med-text); }
+.room-counts button[data-level="low"] { --sev: var(--low-text); }
+.room-counts .n { font-family: var(--display); font-size: 28px; font-weight: 300; line-height: 1.1; font-variant-numeric: tabular-nums; color: var(--sev); }
+.room-counts .k { font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+.room-counts button:hover .k, .room-counts button:focus-visible .k { color: var(--text); }
+.room-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.room-tools .segmented { background: rgba(5, 9, 11, 0.55); }
+
+/* Live intel: one stream down the right edge, reports as rows, not cards. */
+.room-intel { grid-area: intel; display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--line-soft); }
+.room-intel-head { display: flex; align-items: center; gap: 10px; padding: 18px 18px 12px; border-bottom: 1px solid var(--line-soft); }
+.room-stream { flex: 1; min-height: 0; overflow: auto; }
+.room-band h3 { position: sticky; top: 0; z-index: 1; margin: 0; padding: 12px 18px 6px; background: var(--panel-solid); }
+.room-stream .card { width: 100%; gap: 6px; padding: 12px 18px; border: 0; border-radius: 0; border-bottom: 1px solid var(--line-soft); background: transparent; opacity: 1; }
+.room-stream .card:hover { background: var(--hover); }
+.room-stream .card[data-band="act"] { background: transparent; box-shadow: inset 2px 0 0 var(--crit); }
+.room-stream .card[data-band="today"] { box-shadow: inset 2px 0 0 var(--high); }
+.room-stream .card[data-band="fyi"] { color: var(--text-2); }
+.room-quiet { padding: 18px; }
+
+/* The daily summary closes the stage: its headline beside its points. */
+.room-summary { grid-area: summary; border-top: 1px solid var(--line-soft); }
+.room-summary .panel { background: none; border: 0; border-radius: 0; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.room-summary .daily { padding: 14px 22px 16px; }
+.room-summary .daily-body { flex-direction: row; align-items: flex-start; gap: 28px; max-width: none; }
+.room-summary .daily-body .headline { flex: 0 1 34ch; margin: 0; font-family: var(--display); font-size: 17px; font-weight: 400; line-height: 1.35; }
+.room-summary .daily-body ul { flex: 1; display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 6px 24px; margin: 0; padding: 0; }
+
+@media (max-width: 1180px) {
+  .room { height: auto; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(520px, 62vh) auto auto; grid-template-areas: "stage" "summary" "intel"; }
+  .room-intel { border-left: 0; border-top: 1px solid var(--line-soft); max-height: 520px; }
+  .room-summary .daily-body { flex-direction: column; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .room-counts button { transition: none; }
+}

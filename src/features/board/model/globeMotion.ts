@@ -10,7 +10,7 @@ import { blendCamera, clampCamera, dragCamera, facing, type Camera, type Stage }
 /** Lengths in milliseconds. */
 export const TIMING = { morph: 1100, update: 400, fly: 700, idle: 8000 } as const;
 /** One turn of the idle spin, in milliseconds. */
-const SPIN = 240_000;
+const SPIN = 60_000;
 /** How much of the drift after a drag is left after 16 ms. */
 const FRICTION = 0.92;
 

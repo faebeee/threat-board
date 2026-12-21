@@ -16,7 +16,11 @@ The start screen always shows the situation across all your projects; it has no 
 - **Daily summary** and **live intel**: the latest briefing, and the news that concerns your code.
 - **Act now**: the most urgent findings, with their fix.
 
-The rail on the left leads to the Board (every finding in lists), Exposure history, Briefings and Settings.
+The rail on the left leads to the Board (every finding in lists), Exposure history, Briefings, the Situation room and Settings.
+
+## Situation room
+
+A screen for a second monitor (⌘5): the exposure globe of every project fills it, with the threat level and the open findings by severity over it, the live intel about your code streams down the right edge, and the daily summary closes it at the bottom. Everything sits on one surface, divided only by thin lines. Click a severity to open the Board filtered to it, a report or a dot to open its details, and a project to bring the globe to it.
 
 ## Run it
 
