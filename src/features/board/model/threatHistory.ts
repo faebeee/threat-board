@@ -141,3 +141,16 @@ export function combine(histories: LevelHistory[], names: ReadonlyMap<string, st
   }
   return out;
 }
+
+/** The width and height of the box `stepLine` draws in; a chart scales it to its own size. */
+export const LINE_BOX = { w: 1000, h: 100 } as const;
+
+/**
+ * A step line through the stretches of the range, as an SVG path in a `LINE_BOX`: time runs from `from` on the left to
+ * `to` on the right, and `value` from 0 at the bottom to `scale` at the top. Empty with no stretches.
+ */
+export function stepLine(list: Span[], from: number, to: number, value: (p: LevelPoint) => number, scale: number): string {
+  const x = (t: number) => Math.round(((t - from) / (to - from)) * LINE_BOX.w * 10) / 10;
+  const y = (n: number) => Math.round((LINE_BOX.h - (n / Math.max(1, scale)) * LINE_BOX.h) * 10) / 10;
+  return list.map((s, i) => `${i === 0 ? `M${x(s.from)} ${y(value(s.point))}` : `V${y(value(s.point))}`} H${x(s.to)}`).join(" ");
+}

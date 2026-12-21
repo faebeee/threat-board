@@ -43,10 +43,13 @@ describe("ProjectPage", () => {
     expect(screen.getByRole("button", { name: "Copy prompt" })).toBeEnabled();
   });
 
-  it("shows how the project's threat level changed over time", async () => {
+  it("draws the project's open findings over time as a line under the cloud", async () => {
     setup();
-    expect(await screen.findByRole("img", { name: /^Threat level of shop over the last 30 days: Elevated for 2 days\./ })).toBeInTheDocument();
-    expect(screen.getByText("Elevated, first recorded")).toBeInTheDocument();
+    const stage = screen.getByRole("region", { name: "Dependencies" });
+    expect(
+      await within(stage).findByRole("img", { name: "Open findings of shop over the last 30 days: 1 at the start, 1 now, at most 1." }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Threat level over time" })).not.toBeInTheDocument();
   });
 
   it("shows the project, its lockfiles and only its own findings", async () => {
@@ -68,16 +71,16 @@ describe("ProjectPage", () => {
     expect(screen.getByText(/npm · 3 packages · 2 vulnerable/)).toBeInTheDocument();
   });
 
-  it("draws the rings once the installed packages arrive", async () => {
+  it("draws the cloud once the installed packages arrive", async () => {
     setup();
-    const rings = screen.getByRole("group", { name: /Dependency rings/ });
+    const rings = screen.getByRole("group", { name: /Dependency cloud/ });
     expect(rings).toHaveAccessibleName(/Direct: loading/);
     expect(await screen.findByRole("group", { name: /Direct: 2 packages, 1 vulnerable/ })).toBeInTheDocument();
   });
 
-  it("opens a finding's details from the rings and from the list", async () => {
+  it("opens a finding's details from the cloud and from the list", async () => {
     const { user } = setup();
-    await user.click(within(screen.getByRole("group", { name: /Dependency rings/ })).getByRole("button", { name: /^lodash/ }));
+    await user.click(within(screen.getByRole("group", { name: /Dependency cloud/ })).getByRole("button", { name: /^lodash/ }));
     expect(await screen.findByRole("dialog")).toHaveTextContent("lodash");
     await user.keyboard("{Escape}");
     await user.click(within(screen.getByRole("list", { name: "Findings" })).getByRole("button", { name: /qs/ }));
@@ -99,10 +102,21 @@ describe("ProjectPage", () => {
     expect(onBack).toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "Project settings" }));
     expect(onSettings).toHaveBeenCalled();
-    await user.click(screen.getByRole("button", { name: /Critical/ }));
+    await user.click(screen.getByRole("button", { name: /critical, open on the board/ }));
     expect(onOpenBoard).toHaveBeenCalledWith("critical");
     await user.click(screen.getByRole("button", { name: "Show in Finder" }));
     expect(reveal).toHaveBeenCalledWith(shop.id, "");
+  });
+
+  it("draws the threat level and open findings over the cloud, on one surface with the findings beside them", () => {
+    setup();
+    const stage = screen.getByRole("region", { name: "Dependencies" });
+    expect(within(stage).getByText("Threat level · shop")).toBeInTheDocument();
+    expect(within(stage).getByRole("list", { name: "Open findings: 2 packages" })).toBeInTheDocument();
+    expect(within(stage).getByRole("group", { name: /Dependency cloud/ })).toBeInTheDocument();
+    const side = screen.getByRole("complementary", { name: "Findings in shop" });
+    expect(within(side).getByRole("list", { name: "Findings" })).toBeInTheDocument();
+    expect(within(side).getByRole("group", { name: "Intel about shop" })).toBeInTheDocument();
   });
 
   it("asks which project to show when none is in view", async () => {

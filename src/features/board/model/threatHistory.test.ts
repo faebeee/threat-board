@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LevelPoint } from "@/shared/api";
-import { changes, combine, countLine, duration, findingStats, lastDays, spans, steps, timeAt, total } from "./threatHistory";
+import { changes, combine, countLine, duration, findingStats, lastDays, spans, steps, timeAt, total, stepLine } from "./threatHistory";
 
 const DAY = 86_400;
 const point = (at: number, level: LevelPoint["level"], o: Partial<LevelPoint> = {}): LevelPoint => ({
@@ -122,5 +122,18 @@ describe("combine", () => {
     );
     expect(all).toEqual([point(0, "clear", { why: "No open findings" })]);
     expect(combine([], names)).toEqual([]);
+  });
+});
+
+describe("stepLine", () => {
+  const at = (t: number, low: number): LevelPoint => ({ at: t, level: "guarded", why: "", act: 0, critical: 0, high: 0, moderate: 0, low });
+  it("draws one level per stretch across the box, scaled to the top", () => {
+    const list = steps([at(0, 2), at(50, 4)], 0, 100);
+    expect(stepLine(list, 0, 100, total, 4)).toBe("M0 50 H500 V0 H1000");
+  });
+
+  it("starts where recording starts, and is empty with nothing in the range", () => {
+    expect(stepLine(steps([at(25, 0)], 0, 100), 0, 100, total, 0)).toBe("M250 100 H1000");
+    expect(stepLine([], 0, 100, total, 1)).toBe("");
   });
 });

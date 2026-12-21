@@ -187,7 +187,8 @@ label.field, .field { display: flex; flex-direction: column; gap: 6px; }
 .menu hr { border: 0; border-top: 1px solid var(--line-strong); margin: 4px 0; }
 .menu .count { margin-left: auto; padding: 0 6px; border-radius: 999px; background: var(--crit); color: var(--crit-ink); font-size: 11px; font-weight: 700; }
 
-.workspace { flex: 1; min-height: 0; overflow: auto; }
+/* Screens lay out by the space the workspace gives them, not by the window (container queries in features.css). */
+.workspace { flex: 1; min-height: 0; overflow: auto; container: workspace / inline-size; }
 .statusbar {
   height: 32px; flex: none; display: flex; align-items: center; gap: 18px; padding: 0 16px; overflow: hidden;
   border-top: 1px solid var(--line-soft); background: transparent; font-size: 11px; color: var(--muted);

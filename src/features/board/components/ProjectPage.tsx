@@ -6,15 +6,14 @@ import type { SheetTarget } from "@/shared/lib/links";
 import { ChangesBar } from "@/features/changes";
 import { IntelCard } from "@/features/intel";
 import { RATED_SEVERITIES, SEVERITY_LABEL, SEVERITY_SHORT } from "@/shared/lib/severity";
-import { EmptyState, Panel, SeverityChip, ToggleGroup, useAction } from "@/shared/ui";
+import { EmptyState, SeverityChip, ToggleGroup, useAction } from "@/shared/ui";
 import { AgentPromptPanel } from "./AgentPromptPanel";
 import { BoardSheet } from "./BoardSheet";
 import { ChainFindings } from "./ChainFindings";
-import { DependencyRings } from "./DependencyRings";
+import { DependencyCloud } from "./DependencyCloud";
 import { DepthBars } from "./DepthBars";
-import { SeverityCounters } from "./SeverityCounters";
-import { ThreatGauge } from "./ThreatGauge";
-import { ThreatHistory } from "./ThreatHistory";
+import { FindingsLine } from "./FindingsLine";
+import { ThreatReadout } from "./ThreatReadout";
 import { useBoardView } from "../hooks/useBoardView";
 import { useInventory } from "../hooks/useInventory";
 import { useThreatHistory } from "../hooks/useThreatHistory";
@@ -35,9 +34,10 @@ export interface ProjectPageProps {
 }
 
 /**
- * One project in detail (DESIGN_SPEC.md §16.13): its findings and lockfiles on the left, its dependencies as rings in
- * the middle, each finding with the chain that pulls it in on the right, and below them its threat level over time,
- * a prompt that asks a coding agent to fix it, the packages by depth and the intel about them.
+ * One project in detail (DESIGN_SPEC.md §16.13), on one surface like the situation room: its dependencies as a 3D
+ * cloud with the threat level and open findings drawn over them, each finding with the chain that pulls it in and the
+ * intel about it down the right edge, its open findings over time as a line under the cloud, then its lockfiles,
+ * depth and changes, and a prompt that asks a coding agent to fix it, all divided only by hairlines.
  */
 export function ProjectPage({ folder, onScope, onBack, onOpenBoard, onSettings }: ProjectPageProps) {
   const snapshot = useSnapshot();
@@ -54,7 +54,7 @@ export function ProjectPage({ folder, onScope, onBack, onOpenBoard, onSettings }
 
   if (!folder) {
     return (
-      <div className="project">
+      <div className="pj pj-empty">
         <EmptyState>
           <EmptyState.Title>Which project?</EmptyState.Title>
           <EmptyState.Text>Pick a project to see its dependencies and what pulls each vulnerable package in.</EmptyState.Text>
@@ -70,74 +70,117 @@ export function ProjectPage({ folder, onScope, onBack, onOpenBoard, onSettings }
     );
   }
 
-  const intel = view.intel.filter((i) => i.relevant).slice(0, 3);
+  const intel = view.intel.filter((i) => i.relevant).slice(0, 6);
   const worst = RATED_SEVERITIES.find((s) => open.some((p) => p.severity === s));
   const vulnerableIn = (lockfile: string) => open.filter((p) => p.installs.some((i) => i.lockfile === lockfile)).length;
 
   return (
-    <div className="project">
-      <header className="pj-head">
-        <div className="pj-title">
-          <nav aria-label="Breadcrumb" className="crumbs">
-            <button className="link-btn" onClick={onBack}>
-              Overview
-            </button>
-            <span aria-hidden="true">/</span>
-            <span aria-current="page">{folder.name}</span>
-          </nav>
-          <div className="pj-name">
-            <h2>{folder.name}</h2>
-            {worst && (
-              <SeverityChip level={worst}>
-                <span aria-hidden="true">{SEVERITY_SHORT[worst]}</span>
-                <span className="sr">Worst open finding: {SEVERITY_LABEL[worst].toLowerCase()}</span>
-              </SeverityChip>
-            )}
+    <div className="pj">
+      <div className="instrument pj-surface">
+        <header className="pj-head">
+          <div className="pj-title">
+            <nav aria-label="Breadcrumb" className="crumbs">
+              <button className="link-btn" onClick={onBack}>
+                Overview
+              </button>
+              <span aria-hidden="true">/</span>
+              <span aria-current="page">{folder.name}</span>
+            </nav>
+            <div className="pj-name">
+              <h2>{folder.name}</h2>
+              {worst && (
+                <SeverityChip level={worst}>
+                  <span aria-hidden="true">{SEVERITY_SHORT[worst]}</span>
+                  <span className="sr">Worst open finding: {SEVERITY_LABEL[worst].toLowerCase()}</span>
+                </SeverityChip>
+              )}
+            </div>
+            <span className="meta">
+              <span className="mono">{folderLocation(folder)}</span> · {plural(folder.lockfiles.length, "lockfile")} ·{" "}
+              {plural(folder.packageCount, "installed package")}
+              {folder.lastScan > 0 && ` · checked ${ago(folder.lastScan)}`}
+            </span>
           </div>
-          <span className="meta">
-            <span className="mono">{folderLocation(folder)}</span> · {plural(folder.lockfiles.length, "lockfile")} ·{" "}
-            {plural(folder.packageCount, "installed package")}
-            {folder.lastScan > 0 && ` · checked ${ago(folder.lastScan)}`}
-          </span>
-        </div>
-        {folder.remote ? (
-          <button className="btn" onClick={() => run(openExternal(repoUrl(folder.remote?.repo ?? folder.name)))}>
-            Open on GitHub
+          {folder.remote ? (
+            <button className="btn" onClick={() => run(openExternal(repoUrl(folder.remote?.repo ?? folder.name)))}>
+              Open on GitHub
+            </button>
+          ) : (
+            <button className="btn" onClick={() => run(api.reveal(folder.id, ""))}>
+              Show in Finder
+            </button>
+          )}
+          <button className="btn" onClick={onSettings}>
+            Project settings
           </button>
-        ) : (
-          <button className="btn" onClick={() => run(api.reveal(folder.id, ""))}>
-            Show in Finder
-          </button>
-        )}
-        <button className="btn" onClick={onSettings}>
-          Project settings
-        </button>
-      </header>
+        </header>
 
-      <div className="pj-left">
-        <Panel>
-          <Panel.Header>
-            <Panel.Title>Threat level</Panel.Title>
-          </Panel.Header>
-          <Panel.Body className="padded">
-            <ThreatGauge threat={view.threat} compact />
-          </Panel.Body>
-        </Panel>
-        <Panel className="pj-findings">
-          <Panel.Header>
-            <Panel.Title>Open findings</Panel.Title>
+        <section className="pj-stage" aria-label="Dependencies">
+          <div className="hud">
+            <ThreatReadout threat={view.threat} counts={view.counts} scope={folder.name} onSelect={(s) => onOpenBoard(s)} />
+            <div className="hud-tools">
+              <ToggleGroup label="Light up" value={filter} onChange={setFilter}>
+                <ToggleGroup.Item value="vulnerable">Vulnerable</ToggleGroup.Item>
+                <ToggleGroup.Item value="act">Act now</ToggleGroup.Item>
+                <ToggleGroup.Item value="new">New since seen</ToggleGroup.Item>
+              </ToggleGroup>
+            </div>
+          </div>
+          <div className="pj-rings">
+            <DependencyCloud name={folder.name} layout={rings} onOpen={(key) => setSheet({ kind: "package", key })} />
+          </div>
+          <FindingsLine project={folder.name} points={levels} />
+          <div className="map-foot">
+            <span className="legend">
+              <span className="key-dot" data-ring="direct" />
+              Direct
+            </span>
+            <span className="legend">
+              <span className="key-dot" data-ring="indirect" />
+              Indirect and deep
+            </span>
+            <span className="legend">
+              <span className="key-dot" data-ring="dev" />
+              Development only
+            </span>
+            <span className="legend">
+              <span className="key-dot" data-level="critical" />
+              Vulnerable
+            </span>
             <span className="spacer" />
+            <span className="meta">
+              Each shell is one depth · a line traces how a vulnerable package gets in · drag to turn, scroll to zoom, select a finding to open it
+            </span>
+          </div>
+        </section>
+
+        <aside className="pj-side" aria-label={`Findings in ${folder.name}`}>
+          <header className="inst-head">
+            <h3 className="section-label">Findings in {folder.name}</h3>
             <span className="meta">{plural(open.length, "package")}</span>
-          </Panel.Header>
-          <Panel.Body className="padded">
-            <SeverityCounters counts={view.counts} selected={null} onSelect={(s) => onOpenBoard(s ?? undefined)} />
-          </Panel.Body>
-        </Panel>
-        <Panel>
-          <Panel.Header>
-            <Panel.Title>Lockfiles</Panel.Title>
-          </Panel.Header>
-          <Panel.Body className="padded">
+            <span className="spacer" />
+            <button className="link-btn" onClick={() => onOpenBoard()}>
+              On the board
+            </button>
+          </header>
+          <div className="stream">
+            <div className="pj-findings">
+              <ChainFindings project={folder.name} findings={findings} newKeys={view.newKeys} onOpen={(key) => setSheet({ kind: "package", key })} />
+            </div>
+            <div className="stream-band" role="group" aria-label={`Intel about ${folder.name}`}>
+              <h3 className="section-label">Intel about {folder.name}</h3>
+              {intel.length === 0 ? (
+                <p className="hint stream-quiet">No report concerns {folder.name} right now.</p>
+              ) : (
+                intel.map((item) => <IntelCard key={item.id} item={item} onOpen={() => setSheet({ kind: "intel", id: item.id })} />)
+              )}
+            </div>
+          </div>
+        </aside>
+
+        <div className="pj-strip">
+          <section aria-label="Lockfiles">
+            <h3 className="section-label">Lockfiles</h3>
             <ul className="pj-lockfiles">
               {folder.lockfiles.map((l) => (
                 <li key={l.path}>
@@ -155,114 +198,24 @@ export function ProjectPage({ folder, onScope, onBack, onOpenBoard, onSettings }
                 Not checked: <span className="mono">{folder.uncovered.join(", ")}</span>
               </p>
             )}
-          </Panel.Body>
-        </Panel>
-        <Panel>
-          <Panel.Header>
-            <Panel.Title>Since you last looked</Panel.Title>
-          </Panel.Header>
-          <Panel.Body className="padded">
+          </section>
+          <section aria-label="By depth">
+            <h3 className="section-label">By depth</h3>
+            <DepthBars counts={rings.counts} vulnerable={rings.vulnerable} />
+          </section>
+          <section aria-label="Since you last looked">
+            <h3 className="section-label">Since you last looked</h3>
             {view.changes.since ? (
               <ChangesBar changes={view.changes} onOpen={() => setSheet({ kind: "changes" })} />
             ) : (
               <p className="hint">Changes are compared from the first time you mark the board as seen.</p>
             )}
-          </Panel.Body>
-        </Panel>
-      </div>
-
-      <Panel className="pj-rings">
-        <Panel.Header>
-          <div className="stack tight">
-            <Panel.Title>Dependency rings</Panel.Title>
-            <span className="meta">
-              Each ring is one depth: the packages {folder.name} declares, then what they pull in. A line traces how a vulnerable package gets in.
-            </span>
-          </div>
-          <span className="spacer" />
-          <ToggleGroup label="Light up" value={filter} onChange={setFilter}>
-            <ToggleGroup.Item value="vulnerable">Vulnerable</ToggleGroup.Item>
-            <ToggleGroup.Item value="act">Act now</ToggleGroup.Item>
-            <ToggleGroup.Item value="new">New since seen</ToggleGroup.Item>
-          </ToggleGroup>
-        </Panel.Header>
-        <Panel.Body className="rings-body">
-          <DependencyRings name={folder.name} layout={rings} onOpen={(key) => setSheet({ kind: "package", key })} />
-        </Panel.Body>
-        <div className="map-foot">
-          <span className="legend">
-            <span className="key-dot" data-ring="direct" />
-            Direct
-          </span>
-          <span className="legend">
-            <span className="key-dot" data-ring="indirect" />
-            Indirect and deep
-          </span>
-          <span className="legend">
-            <span className="key-dot" data-ring="dev" />
-            Development only
-          </span>
-          <span className="legend">
-            <span className="key-dot" data-level="critical" />
-            Vulnerable
-          </span>
-          <span className="spacer" />
-          <span className="meta">Point at a ring to count it · select a finding to open it</span>
+          </section>
         </div>
-      </Panel>
 
-      <Panel className="pj-right">
-        <Panel.Header>
-          <Panel.Title>Findings in {folder.name}</Panel.Title>
-          <span className="spacer" />
-          <button className="link-btn" onClick={() => onOpenBoard()}>
-            On the board
-          </button>
-        </Panel.Header>
-        <Panel.Body className="padded">
-          <ChainFindings project={folder.name} findings={findings} newKeys={view.newKeys} onOpen={(key) => setSheet({ kind: "package", key })} />
-        </Panel.Body>
-      </Panel>
-
-      <div className="pj-bottom">
-        <AgentPromptPanel folder={folder} />
-        <Panel className="pj-history">
-          <Panel.Header>
-            <div className="stack tight">
-              <Panel.Title>Threat level over time</Panel.Title>
-              <span className="meta">How the level of {folder.name} changed from check to check</span>
-            </div>
-          </Panel.Header>
-          <Panel.Body className="padded">
-            <ThreatHistory project={folder.name} points={levels} />
-          </Panel.Body>
-        </Panel>
-        <Panel>
-          <Panel.Header>
-            <Panel.Title>By depth</Panel.Title>
-          </Panel.Header>
-          <Panel.Body className="padded">
-            <DepthBars counts={rings.counts} vulnerable={rings.vulnerable} />
-          </Panel.Body>
-        </Panel>
-        <Panel>
-          <Panel.Header>
-            <Panel.Title>Intel about {folder.name}</Panel.Title>
-          </Panel.Header>
-          <Panel.Body>
-            {intel.length === 0 ? (
-              <EmptyState>
-                <EmptyState.Text>No report concerns {folder.name} right now.</EmptyState.Text>
-              </EmptyState>
-            ) : (
-              <div className="cards">
-                {intel.map((item) => (
-                  <IntelCard key={item.id} item={item} onOpen={() => setSheet({ kind: "intel", id: item.id })} />
-                ))}
-              </div>
-            )}
-          </Panel.Body>
-        </Panel>
+        <div className="pj-band pj-agent">
+          <AgentPromptPanel folder={folder} />
+        </div>
       </div>
 
       <BoardSheet

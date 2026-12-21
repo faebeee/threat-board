@@ -2,13 +2,13 @@ import { useState } from "react";
 import { useSnapshot, type Severity } from "@/shared/api";
 import { plural } from "@/shared/lib/format";
 import { parseSummaryLink, type SheetTarget } from "@/shared/lib/links";
-import { RATED_SEVERITIES, SEVERITY_LABEL } from "@/shared/lib/severity";
 import { BAND_LABEL, BANDS } from "@/shared/lib/urgency";
 import { IntelCard } from "@/features/intel";
 import { DailySummary } from "@/features/summary";
 import { ToggleGroup, useArrivals } from "@/shared/ui";
 import { BoardSheet } from "./BoardSheet";
 import { ExposureMap } from "./ExposureMap";
+import { ThreatReadout } from "./ThreatReadout";
 import { useBoardView } from "../hooks/useBoardView";
 import { mapCallouts } from "../model/actNow";
 import type { MapFilter } from "../model/exposureMap";
@@ -41,28 +41,13 @@ export function SituationRoom({ busy, onOpenBoard, onOpenBriefings, onOpenProjec
   const focused = snapshot.folders.find((f) => f.id === focus) ?? null;
   const stream = view.intel.filter((i) => i.relevant).slice(0, STREAM_LIMIT);
   const arrived = useArrivals(stream.map((i) => i.id));
-  const open = view.packages.filter((p) => p.tier !== "dismissed").length;
 
   return (
-    <div className="room">
+    <div className="instrument room">
       <section className="room-stage" aria-label="Exposure">
-        <div className="room-hud">
-          <p className="room-level" data-level={view.threat.level}>
-            <span className="section-label">Threat level · all projects</span>
-            <strong>{view.threat.label}</strong>
-            <span className="room-why">{view.threat.why}</span>
-          </p>
-          <ul className="room-counts" aria-label={`Open findings: ${plural(open, "package")}`}>
-            {RATED_SEVERITIES.map((s) => (
-              <li key={s}>
-                <button data-level={s} onClick={() => onOpenBoard(s)} aria-label={`${view.counts[s]} ${SEVERITY_LABEL[s].toLowerCase()}, open on the board`}>
-                  <span className="n">{view.counts[s]}</span>
-                  <span className="k">{SEVERITY_LABEL[s]}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-          <div className="room-tools">
+        <div className="hud">
+          <ThreatReadout threat={view.threat} counts={view.counts} scope="all projects" onSelect={(s) => onOpenBoard(s)} />
+          <div className="hud-tools">
             <ToggleGroup label="Light up" value={filter} onChange={setFilter}>
               <ToggleGroup.Item value="vulnerable">Vulnerable</ToggleGroup.Item>
               <ToggleGroup.Item value="act">Act now</ToggleGroup.Item>
@@ -89,7 +74,7 @@ export function SituationRoom({ busy, onOpenBoard, onOpenBriefings, onOpenProjec
       </section>
 
       <aside className="room-intel" aria-label="Live intel">
-        <header className="room-intel-head">
+        <header className="inst-head">
           <span className="live" title="Monitoring">
             <span className="dot" />
             Live intel
@@ -100,15 +85,15 @@ export function SituationRoom({ busy, onOpenBoard, onOpenBriefings, onOpenProjec
             Open stream
           </button>
         </header>
-        <div className="room-stream">
+        <div className="stream">
           {stream.length === 0 ? (
-            <p className="hint room-quiet">No report concerns your code right now. New ones appear here as your sources are read.</p>
+            <p className="hint stream-quiet">No report concerns your code right now. New ones appear here as your sources are read.</p>
           ) : (
             BANDS.map((band) => {
               const inBand = stream.filter((i) => i.band === band);
               if (inBand.length === 0) return null;
               return (
-                <div key={band} className="room-band" role="group" aria-label={BAND_LABEL[band]}>
+                <div key={band} className="stream-band" role="group" aria-label={BAND_LABEL[band]}>
                   <h3 className="section-label">{BAND_LABEL[band]}</h3>
                   {inBand.map((item) => (
                     <IntelCard key={item.id} item={item} fresh={arrived.has(item.id)} onOpen={() => setSheet({ kind: "intel", id: item.id })} />

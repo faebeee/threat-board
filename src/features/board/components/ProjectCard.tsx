@@ -5,7 +5,7 @@ import { folderLocation } from "@/shared/lib/folders";
 import { ago, plural } from "@/shared/lib/format";
 import { RATED_SEVERITIES, SEVERITY_LABEL, SEVERITY_SHORT } from "@/shared/lib/severity";
 import { Icon, SeverityChip, Sparkline, useCopy } from "@/shared/ui";
-import { MiniRings } from "./MiniRings";
+import { DependencyCloud } from "./DependencyCloud";
 import { monogram } from "../model/globe";
 import { severityBar, weekChange, type ProjectSummary } from "../model/projects";
 import { buildRings } from "../model/rings";
@@ -24,7 +24,7 @@ export interface ProjectCardProps {
 const CARD_DOTS = 400;
 
 /**
- * One project on the overview (DESIGN_SPEC.md §16.4): its worst finding, its dependency rings in small, its open
+ * One project on the overview (DESIGN_SPEC.md §16.4): its worst finding, its dependency cloud in small, its open
  * findings by severity and how their count moved over two weeks, and the one thing to do next.
  */
 export function ProjectCard({ project, installed, onOpen, onOpenProject }: ProjectCardProps) {
@@ -62,7 +62,9 @@ export function ProjectCard({ project, installed, onOpen, onOpenProject }: Proje
       </div>
 
       <div className="pc-body">
-        <MiniRings layout={layout} label={`Dependency rings of ${folder.name}: ${plural(total, "vulnerable package")}`} />
+        <div className="pc-cloud">
+          <DependencyCloud name={folder.name} layout={layout} compact label={`Dependency cloud of ${folder.name}: ${plural(total, "vulnerable package")}`} />
+        </div>
         <div className="pc-facts">
           <div className="pc-counts">
             <svg className="pc-bar" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true">
