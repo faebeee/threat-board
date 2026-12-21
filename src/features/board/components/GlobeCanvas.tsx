@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from "react";
-import { Icon, useReducedMotion } from "@/shared/ui";
+import { Icon, useReducedMotion, useShownMode, useTheme } from "@/shared/ui";
 import { detail, pick, type Globe } from "../model/globe";
 import { drawGlobe, type Drawn, type MapColors } from "../model/globeDraw";
 import { drag, flyTo, frameOf, hold, retarget, squash, startMotion, step, type Motion } from "../model/globeMotion";
@@ -56,6 +56,9 @@ const ZOOM_STEP = 1.6;
 export function GlobeCanvas({ globe, label, pointed, focusOn, busy, crowded, callouts, tip, onPoint, onPick }: GlobeCanvasProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const reduced = useReducedMotion();
+  // The canvas reads the theme's colours when it starts drawing, so it starts again in a new theme or mode.
+  const theme = useTheme();
+  const mode = useShownMode();
   const motion = useRef<Motion | null>(null);
   const drawn = useRef<Drawn>({ targets: [], spots: new Map() });
   const stage = useRef<Stage & { w: number; h: number }>({ cx: 0, cy: 0, radius: 1, w: 0, h: 0 });
@@ -196,7 +199,7 @@ export function GlobeCanvas({ globe, label, pointed, focusOn, busy, crowded, cal
       document.removeEventListener("visibilitychange", wake);
       el.removeEventListener("wheel", onWheel);
     };
-  }, [reduced]);
+  }, [reduced, theme, mode]);
 
   const press = useRef<{ x: number; y: number; t: number; dragged: boolean } | null>(null);
   const local = (e: { clientX: number; clientY: number }) => {

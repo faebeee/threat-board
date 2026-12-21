@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
-import { useReducedMotion } from "@/shared/ui";
+import { useReducedMotion, useShownMode, useTheme } from "@/shared/ui";
 import { buildCloud, cloudSummary, dragTurn, hit, zoomBy, type CloudTarget } from "../model/cloud";
 import { drawCloud } from "../model/cloudDraw";
 import { monogram } from "../model/globe";
@@ -57,6 +57,9 @@ function readColors(el: Element): MapColors {
 export function DependencyCloud({ name, layout, onOpen = () => {}, compact = false, label }: DependencyCloudProps) {
   const cloud = useMemo(() => buildCloud(layout), [layout]);
   const reduced = useReducedMotion();
+  // The canvas reads the theme's colours when it starts drawing, so it starts again in a new theme or mode.
+  const theme = useTheme();
+  const mode = useShownMode();
   const canvas = useRef<HTMLCanvasElement>(null);
   const [pointed, setPointed] = useState<string | null>(null);
   const cam = useRef<Camera>({ yaw: 0.5, pitch: -0.3, zoom: 1 });
@@ -151,7 +154,7 @@ export function DependencyCloud({ name, layout, onOpen = () => {}, compact = fal
       window.removeEventListener("resize", wake);
       el.removeEventListener("wheel", onWheel);
     };
-  }, [reduced, compact]);
+  }, [reduced, compact, theme, mode]);
 
   const at = (e: PointerEvent<HTMLCanvasElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();

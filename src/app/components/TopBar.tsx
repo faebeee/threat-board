@@ -1,6 +1,6 @@
 import type { MouseEvent } from "react";
 import { api, dragWindow, useSnapshot, type Folder } from "@/shared/api";
-import { Icon, useAction } from "@/shared/ui";
+import { applyMode, Icon, useAction, useShownMode } from "@/shared/ui";
 import { isMac } from "@/shared/lib/platform";
 import { ProjectSwitch } from "./ProjectSwitch";
 import { liveState } from "../model/status";
@@ -29,6 +29,7 @@ function onTitleBarMouseDown(e: MouseEvent) {
 export function TopBar({ title, folder, progress, onPick, onAdd, onSettings }: TopBarProps) {
   const snapshot = useSnapshot();
   const run = useAction();
+  const shown = useShownMode();
   return (
     // The title bar is a drag handle for the mouse; every control in it is a real button.
     // eslint-disable-next-line jsx-a11y/no-static-element-interactions
@@ -53,6 +54,14 @@ export function TopBar({ title, folder, progress, onPick, onAdd, onSettings }: T
       )}
       <span className="spacer" data-tauri-drag-region />
       <LiveIndicator state={liveState(snapshot, !!progress)} />
+      <button
+        className="icon-btn plain"
+        onClick={() => applyMode(shown === "dark" ? "light" : "dark")}
+        aria-label={shown === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+        title={shown === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+      >
+        <Icon name={shown === "dark" ? "sun" : "moon"} size={16} />
+      </button>
       <button className="btn" onClick={() => run(api.refresh())} disabled={!!progress} title="Check everything now (⌘R)">
         <Icon name="refresh" size={14} />
         {progress ? "Checking…" : "Check now"}

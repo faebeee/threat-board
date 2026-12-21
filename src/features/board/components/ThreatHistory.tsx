@@ -3,19 +3,20 @@ import type { LevelPoint } from "@/shared/api";
 import { day, short } from "@/shared/lib/format";
 import { EmptyState, ToggleGroup } from "@/shared/ui";
 import { plural } from "@/shared/lib/format";
-import { SEVERITY_LABEL } from "@/shared/lib/severity";
 import {
   changes,
   countLine,
-  COUNTED,
   duration,
   findingStats,
   lastDays,
   LEVEL_LABEL,
   LEVELS,
+  LINE_BOX,
   RANGES,
   spans,
+  stepLine,
   steps,
+  total,
   timeAt,
   type Range,
 } from "../model/threatHistory";
@@ -27,25 +28,14 @@ export interface ThreatHistoryProps {
   points: LevelPoint[] | null;
 }
 
-const W = 720;
-const LEFT = 78;
-const RIGHT = W - 8;
-const TOP = 6;
-const LANE = 28;
-/** The findings band under the level lanes. */
-/** The level lanes' height; the findings are a chart of their own under them, on the same time axis. */
-const LEVELS_H = TOP + LANE * LEVELS.length + 4;
-const FTOP = 6;
-const FH = 72;
-const AXIS = FTOP + FH + 16;
 const RANGE_LABEL: Record<Range, string> = { month: "30 days", quarter: "90 days", year: "Year" };
 /** How many changes the list shows. */
 const SHOWN = 6;
 
 /**
- * A project's threat level over time (DESIGN_SPEC.md §16.13): one lane per level with the time spent in each, and
- * under it the open findings stacked by severity, on one time axis; the time at each level and the findings now and
- * at their highest in the range; and the latest changes of level with their reasons and counts.
+ * A project's threat over time (DESIGN_SPEC.md §16.4): the open findings as one glowing step line, with the ones to act
+ * on now dashed under it and the threat level as a thin strip along its foot; the time at each level and the findings
+ * now and at their highest in the range; and the latest changes of level with their reasons and counts.
  */
 export function ThreatHistory({ project, points }: ThreatHistoryProps) {
   const [range, setRange] = useState<Range>("month");
@@ -60,8 +50,7 @@ export function ThreatHistory({ project, points }: ThreatHistoryProps) {
   const { from, to } = lastDays(range);
   const list = spans(points, from, to);
   const time = timeAt(list);
-  const x = (t: number) => LEFT + ((t - from) / (to - from)) * (RIGHT - LEFT);
-  const laneY = (level: LevelPoint["level"]) => TOP + (LEVELS.length - 1 - LEVELS.indexOf(level)) * LANE;
+  const x = (t: number) => ((t - from) / (to - from)) * LINE_BOX.w;
   const spent = [...LEVELS].reverse().filter((l) => time[l] > 0);
   const summary = spent.map((l) => `${LEVEL_LABEL[l]} for ${duration(time[l])}`).join(", ");
   const recent = changes(points).slice(0, SHOWN);
@@ -69,7 +58,7 @@ export function ThreatHistory({ project, points }: ThreatHistoryProps) {
   const counted = steps(points, from, to);
   const stats = findingStats(counted);
   const scale = Math.max(1, stats?.peak ?? 0);
-  const y = (n: number) => FTOP + FH - (n / scale) * FH;
+  const line = counted.length > 0 ? stepLine(counted, from, to, total, scale) : "";
   const rangeName = range === "year" ? "year" : RANGE_LABEL[range];
   const findingsLabel = stats
     ? `Open findings of ${project} over the last ${rangeName}: ${stats.start} at the start, ${stats.now} now, at most ${stats.peak}.`
@@ -116,90 +105,40 @@ export function ThreatHistory({ project, points }: ThreatHistoryProps) {
         </ToggleGroup>
       </div>
 
-      <svg
-        className="lv-chart"
-        viewBox={`0 0 ${W} ${LEVELS_H}`}
-        role="img"
-        aria-label={`Threat level of ${project} over the last ${rangeName}: ${summary || "nothing recorded in this range"}.`}
-      >
-        {LEVELS.map((l) => (
-          <g key={l} className="lv-lane" data-level={l}>
-            <line x1={LEFT} x2={RIGHT} y1={laneY(l) + LANE / 2} y2={laneY(l) + LANE / 2} />
-            <text x={0} y={laneY(l) + LANE / 2 + 4}>
-              {LEVEL_LABEL[l]}
-            </text>
-          </g>
-        ))}
-        {since > from && <rect className="lv-before" x={LEFT} y={TOP} width={Math.max(0, x(since) - LEFT)} height={LANE * LEVELS.length} />}
-        {list.map((s, i) => {
-          const next = list[i + 1];
-          return (
-            <g key={s.from}>
-              <rect
-                className="lv-span"
-                data-level={s.point.level}
-                x={x(s.from)}
-                y={laneY(s.point.level) + 5}
-                width={Math.max(2, x(s.to) - x(s.from))}
-                height={LANE - 10}
-                rx={4}
-              >
-                <title>{`${LEVEL_LABEL[s.point.level]} from ${short(s.from)} to ${short(s.to)}: ${s.point.why}`}</title>
-              </rect>
-              {next && <line className="lv-step" x1={x(s.to)} x2={x(s.to)} y1={laneY(s.point.level) + LANE / 2} y2={laneY(next.point.level) + LANE / 2} />}
-            </g>
-          );
-        })}
-      </svg>
-      <svg className="lv-chart" viewBox={`0 0 ${W} ${AXIS + 6}`} role="img" aria-label={findingsLabel}>
-        <g>
-          <g className="lv-lane" aria-hidden="true">
-            <line x1={LEFT} x2={RIGHT} y1={FTOP + FH} y2={FTOP + FH} />
-            <text x={0} y={FTOP + 10}>
-              Findings
-            </text>
-            <text x={LEFT - 8} y={FTOP + 4} textAnchor="end" className="lv-scale">
-              {scale}
-            </text>
-          </g>
-          {since > from && <rect className="lv-before" x={LEFT} y={FTOP} width={Math.max(0, x(since) - LEFT)} height={FH} />}
-          {counted.map((s) => {
-            let below = 0;
-            return (
-              <g key={s.from} className="lv-count">
-                <title>{`${short(s.from)} to ${short(s.to)}: ${countLine(s.point)}`}</title>
-                {COUNTED.map((sev) => {
-                  const n = s.point[sev];
-                  if (n === 0) return null;
-                  const top = y(below + n);
-                  const bottom = y(below);
-                  below += n;
-                  return (
-                    <rect
-                      key={sev}
-                      className="lv-bar"
-                      data-severity={sev}
-                      x={x(s.from)}
-                      y={top}
-                      width={Math.max(1, x(s.to) - x(s.from))}
-                      height={bottom - top}
-                    />
-                  );
-                })}
-                {s.point.act > 0 && <line className="lv-act" x1={x(s.from)} x2={x(s.to)} y1={y(s.point.act)} y2={y(s.point.act)} />}
-              </g>
-            );
-          })}
-        </g>
-        <g className="lv-axis" aria-hidden="true">
-          <text x={LEFT} y={AXIS}>
-            {day(from)}
-          </text>
-          <text x={RIGHT} y={AXIS} textAnchor="end">
-            now
-          </text>
-        </g>
-      </svg>
+      <div className="lv-plot">
+        <svg className="lv-chart" viewBox={`0 0 ${LINE_BOX.w} ${LINE_BOX.h}`} preserveAspectRatio="none" role="img" aria-label={findingsLabel}>
+          <line className="lv-base" x1={0} x2={LINE_BOX.w} y1={LINE_BOX.h} y2={LINE_BOX.h} />
+          {line && (
+            <>
+              <path className="lv-area" d={`${line} V${LINE_BOX.h} H${x(counted[0].from)} Z`} />
+              <path className="lv-act" d={stepLine(counted, from, to, (p) => p.act, scale)} />
+              <path className="lv-total" d={line} />
+            </>
+          )}
+          {counted.map((s) => (
+            <rect key={s.from} className="lv-hit" x={x(s.from)} y={0} width={Math.max(1, x(s.to) - x(s.from))} height={LINE_BOX.h}>
+              <title>{`${short(s.from)} to ${short(s.to)}: ${countLine(s.point)}`}</title>
+            </rect>
+          ))}
+        </svg>
+        <svg
+          className="lv-levels"
+          viewBox={`0 0 ${LINE_BOX.w} 1`}
+          preserveAspectRatio="none"
+          role="img"
+          aria-label={`Threat level of ${project} over the last ${rangeName}: ${summary || "nothing recorded in this range"}.`}
+        >
+          {list.map((s) => (
+            <rect key={s.from} className="lv-span" data-level={s.point.level} x={x(s.from)} y={0} width={Math.max(1, x(s.to) - x(s.from))} height={1}>
+              <title>{`${LEVEL_LABEL[s.point.level]} from ${short(s.from)} to ${short(s.to)}: ${s.point.why}`}</title>
+            </rect>
+          ))}
+        </svg>
+        <span className="lv-axis meta" aria-hidden="true">
+          <span>{day(Math.max(from, since))}</span>
+          <span>now</span>
+        </span>
+      </div>
 
       <h3 className="section-label">Changes of level</h3>
       <ol className="lv-changes">
@@ -220,15 +159,17 @@ export function ThreatHistory({ project, points }: ThreatHistoryProps) {
         ))}
       </ol>
       <div className="lv-legend" aria-hidden="true">
-        {COUNTED.map((sev) => (
-          <span key={sev} className="legend">
-            <span className="lv-swatch" data-severity={sev} />
-            {sev === "low" ? `${SEVERITY_LABEL.low} and unknown` : SEVERITY_LABEL[sev]}
-          </span>
-        ))}
+        <span className="legend">
+          <span className="lv-total-key" />
+          Open findings
+        </span>
         <span className="legend">
           <span className="lv-act-key" />
           To act on now
+        </span>
+        <span className="legend">
+          <span className="lv-level-key" />
+          Threat level
         </span>
       </div>
       <p className="hint">

@@ -61,3 +61,21 @@ input.intel-search { height: 32px; flex: 1; }
 .software-list > li { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .software-list .grow { flex: 1; min-width: 0; }
 .software-list > li > :last-child { max-width: 55%; }
+
+/* Settings › Appearance: one card per theme, each previewed in its own colours (data-theme on the preview). */
+.themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; margin: 4px 0 0; padding: 0; border: 0; }
+.theme-option { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 10px; border-radius: 14px; background: var(--raised); border: 1px solid var(--line-soft); cursor: pointer; transition: border-color var(--t-fast), box-shadow var(--t-fast); }
+.theme-option:hover { border-color: var(--line-strong); }
+.theme-option input { position: absolute; opacity: 0; pointer-events: none; }
+.theme-option:has(input:checked) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), 0 0 18px var(--accent-wash); }
+.theme-option:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.theme-name { font-weight: 500; }
+.theme-preview { display: grid; grid-template-rows: auto 1fr auto; gap: 8px; height: 76px; margin-bottom: 4px; padding: 10px; border-radius: 10px; background: radial-gradient(ellipse 80% 90% at 30% 40%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 75%), var(--bg); border: 1px solid var(--line); }
+.theme-bar { width: 46%; height: 6px; border-radius: 3px; background: var(--accent); box-shadow: 0 0 10px var(--accent-glow); }
+.theme-line { align-self: center; height: 1px; background: var(--line-strong); }
+.theme-dots { display: flex; gap: 5px; }
+.theme-dots span { width: 7px; height: 7px; border-radius: 50%; background: var(--crit); }
+.theme-dots [data-severity="high"] { background: var(--high); }
+.theme-dots [data-severity="moderate"] { background: var(--med); }
+.appearance-mode { display: flex; align-items: center; gap: 14px; }
+.appearance-mode > span { font-weight: 500; }

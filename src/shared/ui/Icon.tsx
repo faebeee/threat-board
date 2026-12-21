@@ -17,7 +17,9 @@ export type IconName =
   | "minus"
   | "branch"
   | "brief"
-  | "radar";
+  | "radar"
+  | "sun"
+  | "moon";
 const PATHS: Record<IconName, ReactNode> = {
   logo: (
     <>
@@ -73,6 +75,13 @@ const PATHS: Record<IconName, ReactNode> = {
     </>
   ),
   close: <path d="M18 6 6 18M6 6l12 12" />,
+  sun: (
+    <>
+      <circle cx="12" cy="12" r="4" />
+      <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+    </>
+  ),
+  moon: <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" />,
   x: <path d="M18 6 6 18M6 6l12 12" />,
   external: <path d="M14 3h7v7M21 3l-9 9M19 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5" />,
   chevron: <path d="m6 9 6 6 6-6" />,

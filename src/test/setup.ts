@@ -49,5 +49,7 @@ afterEach(() => {
   cleanup();
   tauri.resetTauri();
   localStorage.clear();
+  delete document.documentElement.dataset.theme;
+  delete document.documentElement.dataset.mode;
   vi.useRealTimers();
 });

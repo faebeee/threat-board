@@ -69,7 +69,7 @@ Where code goes:
 - Read the board with `useSnapshot()`. Do not pass the snapshot down through props.
 - Call the backend through `api.*` inside `useAction()` from `@/shared/ui`, so a failure is shown as a toast. Never leave a rejected promise unhandled. Do not update local state optimistically: the backend emits `changed` and the new snapshot flows down.
 - Keep state as low as possible. Derived data is computed during render, or with `useMemo` in a hook when it is expensive.
-- No inline styles. Use classes and the CSS custom properties from `styles/global.css`; add variants to `styles/components.css`. No new hex colors.
+- No inline styles. Use classes and the CSS custom properties from `styles/global.css`; add variants to `styles/components.css`. No new hex colors: a colour is a token, and a token that differs between themes is set in every theme block at the top of `global.css`. For a tint of a token use `color-mix(in srgb, var(--accent) 20%, transparent)`, never an `rgba()` of its value, so it follows the theme. Every theme has a light mode too: no white or black `rgba()` for highlights, wells or shadows; use `--raised`, `--hover`, `--sheen`, `--sunken` and `--shadow`.
 - Accessibility:
   - Use real elements (`button`, `dialog`, `table`, `a`).
   - Every control has an accessible name, and icon-only buttons have an `aria-label`.

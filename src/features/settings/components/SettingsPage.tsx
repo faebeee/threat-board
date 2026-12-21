@@ -1,15 +1,17 @@
 import { SoftwareSettings } from "@/features/software";
+import { AppearanceSettings } from "./AppearanceSettings";
 import { ChecksSettings } from "./ChecksSettings";
 import { ProjectsSettings } from "./ProjectsSettings";
 import { SourcesSettings } from "./SourcesSettings";
 
-export type SettingsTab = "projects" | "software" | "sources" | "checks";
+export type SettingsTab = "projects" | "software" | "sources" | "checks" | "appearance";
 
 const TABS: { id: SettingsTab; label: string }[] = [
   { id: "projects", label: "Projects" },
   { id: "software", label: "Software" },
   { id: "sources", label: "Sources" },
   { id: "checks", label: "Checks & alerts" },
+  { id: "appearance", label: "Appearance" },
 ];
 
 export interface SettingsPageProps {
@@ -36,6 +38,7 @@ export function SettingsPage({ tab, onTab, onAddProject }: SettingsPageProps) {
           {tab === "software" && <SoftwareSettings />}
           {tab === "sources" && <SourcesSettings />}
           {tab === "checks" && <ChecksSettings />}
+          {tab === "appearance" && <AppearanceSettings />}
         </section>
       </div>
     </div>

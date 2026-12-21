@@ -21,6 +21,7 @@ export { Sparkline, type SparklineProps } from "./Sparkline";
 export { StatusDot, type DotState } from "./StatusDot";
 export { Table, type TableRowProps } from "./Table";
 export { Tabs } from "./Tabs";
+export { applyMode, applyTheme, MODES, startAppearance, THEMES, useMode, useShownMode, useTheme, type Mode, type ThemeId } from "./theme";
 export { ToggleGroup } from "./ToggleGroup";
 export { useAction, useCopy, useToast } from "./toastContext";
 export { ToastProvider } from "./ToastProvider";

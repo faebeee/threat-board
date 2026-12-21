@@ -16,7 +16,7 @@ The start screen always shows the situation across all your projects; it has no 
 - **Daily summary** and **live intel**: the latest briefing, and the news that concerns your code.
 - **Act now**: the most urgent findings, with their fix.
 
-The rail on the left leads to the Board (every finding in lists), Exposure history, Briefings, the Situation room and Settings.
+The rail on the left leads to the Board (every finding in lists), Exposure history, Briefings, the Situation room and Settings. Settings, Appearance picks one of five colour themes (Teal, Violet, Lime, Magenta, Graphite) and dark, light or the system's mode; the sun or moon in the title bar switches dark and light too. The choice is kept on this computer.
 
 ## Situation room
 

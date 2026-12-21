@@ -33,6 +33,15 @@ describe("TopBar", () => {
     expect(screen.queryByRole("button", { name: /All projects/ })).toBeNull();
   });
 
+  it("switches between dark and light mode", async () => {
+    const { user } = setup();
+    await user.click(screen.getByRole("button", { name: "Switch to light mode" }));
+    expect(document.documentElement.dataset.mode).toBe("light");
+    await user.click(screen.getByRole("button", { name: "Switch to dark mode" }));
+    expect(document.documentElement.dataset.mode).toBe("dark");
+    expect(localStorage.getItem("mode")).toBe("dark");
+  });
+
   it("checks now, but not while a check runs", async () => {
     const refresh = vi.spyOn(api, "refresh").mockResolvedValue();
     const { user, unmount } = setup();
