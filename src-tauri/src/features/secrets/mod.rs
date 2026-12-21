@@ -197,7 +197,8 @@ mod tests {
     fn every_pattern_passes_the_quick_check() {
         let key = fake("", 80);
         let samples = [
-            "AKIAQ7ZKWXBTRVLCYDHF".to_string(),
+            // Made up; built from parts so that secret scanners do not take it for a real key.
+            ["AKIA", "Q7ZKWXBTRVLCYDHF"].concat(),
             fake("ghs_", 36),
             fake("github_pat_", 70),
             fake("glpat-", 20),
