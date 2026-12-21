@@ -257,6 +257,8 @@ pub async fn kev(c: &Client) -> Res<HashMap<String, Kev>> {
                     description: text(&k["shortDescription"]),
                     added: text(&k["dateAdded"]),
                     ransomware: k["knownRansomwareCampaignUse"] == "Known",
+                    vendor: text(&k["vendorProject"]),
+                    product: text(&k["product"]),
                 },
             )
         })

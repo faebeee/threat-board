@@ -46,7 +46,8 @@ src/
     intel/              Advisories and news, merged, grouped and ranked for your code
     summary/            The daily summary on the board: the latest briefing, short
     briefings/          The briefings screen: one briefing a day, kept, browsed and searched
-    settings/           The settings screen: projects and GitHub repositories, GitHub sign-in, sources, checks and the summary's settings
+    software/           Software you use: tracking it from the catalog or by name, suggestions, and the overview's panel
+    settings/           The settings screen: projects and GitHub repositories, GitHub sign-in, software, sources, checks and the summary's settings
     onboarding/         First run, before any folder is added
   shared/
     api/                The boundary to the backend: commands, events, window access, the live snapshot

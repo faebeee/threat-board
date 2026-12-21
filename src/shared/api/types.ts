@@ -152,9 +152,11 @@ export interface Advisory {
   url: string;
   packages: string[];
   exploited: boolean;
-  /** "past": a malicious version was in a lockfile earlier. */
-  status: "affected" | "installed" | "past" | "none";
+  /** "past": a malicious version was in a lockfile earlier. "uses": CISA lists it as exploited in tracked software. */
+  status: "affected" | "installed" | "past" | "uses" | "none";
   folders: string[];
+  /** Names of the tracked software it concerns. */
+  products: string[];
 }
 
 export interface NewsItem {
@@ -167,7 +169,12 @@ export interface NewsItem {
   cves: string[];
   /** Reports with the same value are about the same event. */
   group: string;
-  mentions: { label: string; finding: boolean; folders: string[] }[];
+  /**
+   * What it names that concerns you. With `product`, `label` is tracked software and `finding` says that a CVE it
+   * names affects the tracked version or is exploited in that product; otherwise `label` is a CVE (`finding`) or
+   * an installed package.
+   */
+  mentions: { label: string; finding: boolean; folders: string[]; product?: boolean }[];
 }
 
 export interface Source {
@@ -178,6 +185,8 @@ export interface Source {
   enabled: boolean;
   lastFetch: number;
   error: string | null;
+  /** The tracked software this source was added for; it goes when the software does. */
+  product?: string | null;
 }
 
 export interface Settings {
@@ -198,6 +207,8 @@ export interface Settings {
   extensionLookup: boolean;
   /** Ask GitHub Releases once a day whether there is a new version of the app. */
   updates: boolean;
+  /** Ask the US National Vulnerability Database which CVEs affect the versions of tracked software. */
+  nvd: boolean;
 }
 
 /** Which findings a prompt for a coding agent asks to fix: packages to act on now and critical or high risks, or everything open. */
@@ -237,6 +248,7 @@ export type RiskKind =
   | "deprecated"
   | "unmaintained"
   | "maintainer"
+  | "software"
   | "code";
 
 export interface Place {
@@ -447,6 +459,8 @@ export interface Snapshot {
   fixes: FixRun[];
   summary: Summary | null;
   machine: MachineSummary;
+  /** The software you use: what is tracked, what was found, and the catalog. */
+  software: SoftwareView;
   histories: HistoryInfo[];
   github: GithubAccount;
   /** A device sign-in to GitHub in progress. */
@@ -457,6 +471,74 @@ export interface Snapshot {
   summaryError: string | null;
   /** A new version of the app that can be installed. */
   update: AppUpdate | null;
+}
+
+/** Where tracked software is used. */
+export type SoftwareScope = "computer" | "infrastructure" | "projects";
+
+/** What is checked for tracked software. */
+export type SoftwareCheck = "news" | "cisa" | "feed" | "osv" | "nvd" | "support";
+
+/** A piece of third-party software you track. Mirrors `software::ProductView`. */
+export interface TrackedSoftware {
+  id: string;
+  name: string;
+  kind: "app" | "tool" | "platform" | "service" | "custom";
+  /** The version that is checked: the one set, else the one found on this computer. */
+  version: string;
+  setVersion: string;
+  foundVersion: string;
+  /** The app bundle or command it was found as. */
+  foundAt: string;
+  scope: SoftwareScope;
+  /** Projects whose files show they use it. */
+  projects: string[];
+  covers: SoftwareCheck[];
+  /** The words it is recognised by in news. */
+  names: string[];
+  /** When its vulnerabilities were last looked up; 0 if never. */
+  checked: number;
+  error: string | null;
+  vulnerabilities: number;
+  /** "Support for 1.28 ended on 28 June 2025", when it ended or ends within 90 days. */
+  support: string | null;
+  /** A newer release of its line. */
+  latest: string | null;
+}
+
+/** Software of the catalog found on this computer or in a project, not tracked yet. */
+export interface SoftwareSuggestion {
+  id: string;
+  name: string;
+  kind: TrackedSoftware["kind"];
+  version: string;
+  place: string;
+  projects: string[];
+}
+
+/** An entry of the software catalog. */
+export interface CatalogProduct {
+  id: string;
+  name: string;
+  kind: TrackedSoftware["kind"];
+  names: string[];
+}
+
+export interface SoftwareView {
+  products: TrackedSoftware[];
+  suggestions: SoftwareSuggestion[];
+  catalog: CatalogProduct[];
+}
+
+/** What to track: an entry of the catalog, or software of your own by name. Mirrors `software::TrackInput`. */
+export interface TrackSoftware {
+  /** A catalog id; empty for software of your own. */
+  catalog: string;
+  name: string;
+  /** More words that name it in news, for software of your own. */
+  names: string[];
+  version: string;
+  scope: SoftwareScope;
 }
 
 /** One installed package, for the exposure globe and the dependency rings. */

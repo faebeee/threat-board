@@ -4,8 +4,12 @@ import { ago, day, plural } from "./format";
 /** The folder id the backend gives findings about this computer rather than a project. */
 export const MACHINE_ID = "this-computer";
 
-/** The display name of a monitored folder, or an empty string if it is gone. */
-export const folderName = (folders: Folder[], id: string): string => (id === MACHINE_ID ? "This computer" : (folders.find((f) => f.id === id)?.name ?? ""));
+/** The folder id the backend gives findings about tracked software rather than a project. */
+export const SOFTWARE_ID = "your-software";
+
+/** The display name of a monitored folder, this computer or your software, or an empty string if it is gone. */
+export const folderName = (folders: Folder[], id: string): string =>
+  id === MACHINE_ID ? "This computer" : id === SOFTWARE_ID ? "Your software" : (folders.find((f) => f.id === id)?.name ?? "");
 
 /** Lockfiles that could not be read fully, plus manifests without a supported lockfile. */
 export const coverageGaps = (folder: Folder): number => folder.lockfiles.filter((l) => l.warning).length + folder.uncovered.length;

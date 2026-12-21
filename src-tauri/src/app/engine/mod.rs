@@ -7,6 +7,7 @@ mod fixes;
 mod folders;
 mod github;
 mod news;
+mod software;
 mod updates;
 
 pub use folders::Place;

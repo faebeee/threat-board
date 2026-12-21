@@ -9,7 +9,7 @@ mod workflows;
 
 pub use workflows::{as_packages, is_commit};
 
-use crate::features::{code, containers, eol, health, history, machine, maintainers, projects, secrets};
+use crate::features::{code, containers, eol, health, history, machine, maintainers, projects, secrets, software};
 use crate::shared::findings::{Place, Risk, rank};
 use crate::shared::model::*;
 use crate::shared::paths::{is_skipped, relative};
@@ -70,10 +70,12 @@ pub fn inspect(root: &Path, packages: &[Installed]) -> Threats {
         } else {
             eol::read(&name, &text, &rel, &mut out.runtimes);
         }
+        software::detect_file(&name, &rel, &text, &mut out.products);
     }
     for i in &out.images {
         out.runtimes.extend(containers::runtimes(i));
     }
+    software::detect_images(&out.images, &mut out.products);
     out.scripts = scripts::find(root, packages);
     out
 }
@@ -120,8 +122,9 @@ fn owner(root: &Path) -> String {
 pub fn risks(s: &State) -> Vec<Risk> {
     let mut out = vec![];
     let machine = s.machine_folder();
+    let software = s.software_folder();
     let today = now();
-    for f in s.folders.iter().chain(machine.as_ref()) {
+    for f in s.folders.iter().chain(machine.as_ref()).chain(software.as_ref()) {
         let mut add =
             |kind: &'static str, id: String, severity: &'static str, title: String, detail: String, advice: String, places: Vec<Place>, url: String| {
                 let id = format!("{kind}:{id}");
@@ -147,6 +150,9 @@ pub fn risks(s: &State) -> Vec<Risk> {
             };
         if f.id == MACHINE {
             machine::risks(&s.machine, &s.listings, today, &mut add);
+        }
+        if f.id == SOFTWARE {
+            software::risks(s, &mut add);
         }
         for m in &f.scan.threats.mcp {
             machine::mcp_risks(m, false, &mut add);

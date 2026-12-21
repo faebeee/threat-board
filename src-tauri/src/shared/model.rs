@@ -80,6 +80,14 @@ pub struct State {
     /// `marketplace|extension id` -> what the marketplace says about it.
     pub listings: HashMap<String, Listing>,
     pub github: Option<GithubAccount>,
+    /// Third-party software the user tracks: apps, tools, platforms and services outside the lockfiles.
+    pub products: Vec<Product>,
+    /// Product id -> what the vulnerability databases said about its version at the last lookup.
+    pub product_checks: HashMap<String, ProductCheck>,
+    /// Software of the catalog found on this computer at the last check, tracked or not.
+    pub found: Vec<FoundProduct>,
+    /// Catalog ids the user does not want suggested again.
+    pub ignored_products: BTreeSet<String>,
 }
 
 /// A large part of the state that is saved in a file of its own, and written only after it was changed. Reading
@@ -182,7 +190,87 @@ pub struct Listing {
 /// Id that findings about this computer, rather than a project, carry as their folder.
 pub const MACHINE: &str = "this-computer";
 
+/// Id that findings about tracked software carry as their folder.
+pub const SOFTWARE: &str = "your-software";
+
+/// A piece of third-party software the user tracks.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Product {
+    /// The catalog id, or `custom:` and a slug of the name.
+    pub id: String,
+    pub name: String,
+    /// Words news has to use to be about it. Catalog entries bring their own; these are the user's.
+    pub names: Vec<String>,
+    /// The version the user set; empty to use the one found on this computer.
+    pub version: String,
+    /// computer | infrastructure | projects
+    pub scope: String,
+    pub added: i64,
+}
+
+/// What the vulnerability databases said about one tracked product at one version.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ProductCheck {
+    pub checked: i64,
+    pub version: String,
+    pub vulns: Vec<ProductVuln>,
+    /// Why the last lookup failed; the earlier answer is kept.
+    pub error: Option<String>,
+}
+
+/// A vulnerability that affects the tracked version of a product.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ProductVuln {
+    pub id: String,
+    pub cve: Option<String>,
+    pub summary: String,
+    /// critical | high | moderate | low | unknown
+    pub severity: String,
+    pub score: Option<f32>,
+    /// The first version that fixes it, when the database says.
+    pub fixed: Option<String>,
+    pub published: String,
+    pub url: String,
+    /// osv | nvd
+    pub source: String,
+}
+
+/// Software of the catalog found on this computer.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct FoundProduct {
+    pub id: String,
+    pub version: String,
+    /// Where it was found: an app bundle or a command.
+    pub place: String,
+}
+
+/// Software of the catalog that a project's files show it uses.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ProductUse {
+    pub id: String,
+    pub path: String,
+}
+
 impl State {
+    /// The tracked software as a folder, so its risks are listed and ranked like a project's.
+    pub fn software_folder(&self) -> Option<Folder> {
+        (!self.products.is_empty()).then(|| Folder { id: SOFTWARE.into(), name: "Your software".into(), baselined: true, ..Default::default() })
+    }
+
+    /// The name of a folder, of this computer or of the tracked software; empty if it is gone.
+    pub fn folder_name(&self, id: &str) -> String {
+        match id {
+            MACHINE => "This computer".into(),
+            SOFTWARE => "Your software".into(),
+            _ => self.folders.iter().find(|f| f.id == id).map_or(String::new(), |f| f.name.clone()),
+        }
+    }
+
     /// This computer as a folder, so its tools are ranked like a project's packages.
     pub fn machine_folder(&self) -> Option<Folder> {
         (self.settings.machine && self.machine.scanned > 0).then(|| Folder {
@@ -383,6 +471,8 @@ pub struct Settings {
     pub extension_lookup: bool,
     /// Ask GitHub Releases once a day whether there is a new version of the app.
     pub updates: bool,
+    /// Ask the US National Vulnerability Database which CVEs affect the versions of tracked software.
+    pub nvd: bool,
 }
 
 impl Default for Settings {
@@ -400,6 +490,7 @@ impl Default for Settings {
             machine: true,
             extension_lookup: false,
             updates: true,
+            nvd: false,
         }
     }
 }
@@ -449,6 +540,8 @@ pub struct Threats {
     pub code: Vec<CodeIssue>,
     /// Account the folder's own repository belongs to.
     pub owner: String,
+    /// Software of the catalog the folder's files show it uses, such as Kubernetes manifests or Terraform providers.
+    pub products: Vec<ProductUse>,
 }
 
 /// A line of a project's own code that a rule flagged. What the rule says is kept once per rule: in `CodeScan`
@@ -714,6 +807,9 @@ pub struct Kev {
     pub description: String,
     pub added: String,
     pub ransomware: bool,
+    /// The vendor and product as CISA names them, such as "Google" and "Chromium V8".
+    pub vendor: String,
+    pub product: String,
 }
 
 /// An entry of the worldwide advisory stream.
@@ -756,6 +852,8 @@ pub struct Source {
     pub last_fetch: i64,
     pub error: Option<String>,
     pub since_id: Option<String>,
+    /// The tracked product this source was added for; it goes when the product does.
+    pub product: Option<String>,
 }
 
 /// One news item from a source.

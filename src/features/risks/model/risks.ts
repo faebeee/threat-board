@@ -17,6 +17,7 @@ export const RISK_KINDS: { id: RiskKind; label: string; always?: boolean }[] = [
   { id: "credential", label: "Credentials" },
   { id: "mcp", label: "MCP servers" },
   { id: "extension", label: "Extensions" },
+  { id: "software", label: "Your software" },
 ];
 
 /** The kinds to offer as tabs: the usual ones, and the others only when there is something of that kind. */
@@ -43,6 +44,12 @@ export const RISK_DISMISS_REASONS: Record<RiskKind, TriageReason[]> = {
   deprecated: [reason("Upgrade is planned", "planned", 90), ACCEPTED],
   unmaintained: [reason("Replacement is planned", "planned", 180), reason("Small and stable", "accepted", 365), ACCEPTED],
   maintainer: [reason("Checked: the release is genuine", "other", 0), reason("Handover was announced", "other", 0), ACCEPTED],
+  software: [
+    reason("Update is planned", "planned", 30),
+    reason("Not exposed where we use it", "mitigated", 90),
+    reason("Wrong match", "wrong_match", 0),
+    ACCEPTED,
+  ],
 };
 
 export const isOpenRisk = (r: Risk): boolean => !r.dismissed;

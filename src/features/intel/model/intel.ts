@@ -3,6 +3,7 @@
  * current project (DESIGN_SPEC.md §9). The backend decides what is affected; this only ranks it.
  */
 import type { Advisory, Folder, NewsItem, PackageRow, Severity, Snapshot } from "@/shared/api";
+import { folderName, SOFTWARE_ID } from "@/shared/lib/folders";
 import { toSeconds } from "@/shared/lib/format";
 import type { Band } from "@/shared/lib/urgency";
 import { mustRemove } from "@/features/packages";
@@ -76,7 +77,7 @@ export function buildIntel(board: Snapshot, folder: Folder | null): IntelItem[] 
   const names = (ids: string[]) =>
     ids
       .filter((id) => !folder || id === folder.id)
-      .map((id) => board.folders.find((f) => f.id === id)?.name)
+      .map((id) => folderName(board.folders, id))
       .filter(Boolean)
       .join(", ");
   const rows = board.packages.filter((p) => p.tier !== "dismissed" && (!folder || p.folderId === folder.id));
@@ -109,7 +110,23 @@ export function buildIntel(board: Snapshot, folder: Folder | null): IntelItem[] 
     let relevant = false;
     const pkgList = a.packages.slice(0, 3).join(", ");
 
-    if (here && a.status === "affected") {
+    const product = a.products?.join(", ") ?? "";
+    if (here && a.folders.includes(SOFTWARE_ID) && (a.status === "affected" || a.status === "uses")) {
+      // Tracked software outside the lockfiles: an affected version, or an exploited flaw in something you use.
+      relevant = true;
+      const affected = a.status === "affected";
+      band = affected ? (a.exploited ? "act" : sev === "critical" || sev === "high" ? "today" : "week") : "today";
+      tag = affected ? `you use ${product} · affected version` : `you use ${product}`;
+      note = affected
+        ? `The version of ${product} you use is affected. Update it.`
+        : `CISA lists this as exploited in ${product}, which you use. Make sure it is up to date.`;
+      evidence.push({ kind: "ok", text: `You track ${product} as software you use` });
+      evidence.push(
+        affected
+          ? { kind: "ok", text: "The version you use is affected" }
+          : { kind: "unknown", text: "Your version was not checked against it. Set the version in Settings to know" },
+      );
+    } else if (here && a.status === "affected") {
       relevant = true;
       const row = hit[0];
       const version = row ? row.installs[0]?.version : "";
@@ -176,8 +193,9 @@ export function buildIntel(board: Snapshot, folder: Folder | null): IntelItem[] 
 
   function fromNews(n: NewsItem): IntelItem {
     const mentions = n.mentions.filter((m) => inScope(m.folders));
-    const findings = mentions.filter((m) => m.finding);
-    const pkgs = mentions.filter((m) => !m.finding);
+    const findings = mentions.filter((m) => m.finding && !m.product);
+    const pkgs = mentions.filter((m) => !m.finding && !m.product);
+    const products = mentions.filter((m) => m.product);
     const source = board.sources.find((s) => s.id === n.sourceId)?.name ?? "News";
     const evidence: Evidence[] = [];
     let band: Band = "fyi";
@@ -202,6 +220,25 @@ export function buildIntel(board: Snapshot, folder: Folder | null): IntelItem[] 
       }
       for (const p of pkgs)
         evidence.push({ kind: "unknown", text: `Mentions ${p.label}, installed in ${names(p.folders)}. Read on to see whether your version is concerned` });
+    }
+    if (products.length) {
+      const hit = products.find((p) => p.finding);
+      const label = products.map((p) => p.label).join(", ");
+      if (hit && RANK[band] > RANK.today) {
+        band = "today";
+        tag = `you use ${hit.label}`;
+        note = `Names a vulnerability in ${hit.label}, which you use. Make sure it is up to date.`;
+      } else if (band === "fyi") {
+        band = n.cves.length ? "today" : "week";
+        tag = `you use ${products[0].label}`;
+        note = `About ${label}, which you use. Read on to see whether your version is concerned.`;
+      }
+      for (const p of products)
+        evidence.push(
+          p.finding
+            ? { kind: "ok", text: `A vulnerability it names concerns ${p.label}, which you use` }
+            : { kind: "unknown", text: `Mentions ${p.label}, which you use` },
+        );
     }
     if (!fresh && band === "week") band = "fyi";
 

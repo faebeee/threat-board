@@ -43,10 +43,11 @@ Each feature is a folder with a `mod.rs`. Its parts are private modules, and `mo
 | `summary` | The local model that words a briefing | |
 | `history` | Versions the lockfiles held over the git history | projects |
 | `machine` | This computer: credentials, tools, extensions, MCP servers | secrets |
+| `software` | Software you use: the catalog, detection on this computer and in project files, OSV and NVD lookups, news and CISA matching, its risks | packages, eol |
 | `github` | Sign-in and mirrors of monitored repositories | projects, history |
 | `packages` | Advisories, matching, ranking, dismissals, inventory, SBOM and VEX | projects, health |
-| `risks` | Every risk of a folder, from the features that find them | projects, secrets, code, eol, containers, machine, history, health |
-| `intel` | News sources, grouping, mentions of your packages | packages, history |
+| `risks` | Every risk of a folder, from the features that find them | projects, secrets, code, eol, containers, machine, history, health, software |
+| `intel` | News sources, grouping, mentions of your packages and your software | packages, history, software |
 | `changes` | What is new, worse or resolved since you last looked | packages |
 | `fix` | Fixes on a new branch | packages, projects, risks |
 | `briefings` | Daily briefings and trends | packages, changes, intel, summary |

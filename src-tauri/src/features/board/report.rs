@@ -15,12 +15,8 @@ const LEVELS: [&str; 4] = ["clear", "guarded", "elevated", "severe"];
 pub fn weekly(s: &State, at: i64) -> String {
     let from = at - WEEK;
     let name = |id: &str| {
-        s.folders.iter().find(|f| f.id == id).map_or_else(
-            || {
-                if id == MACHINE { "This computer".into() } else { id.to_string() }
-            },
-            |f| f.name.clone(),
-        )
+        let n = s.folder_name(id);
+        if n.is_empty() { id.to_string() } else { n }
     };
     let mut out = vec![format!("# Security report, {} to {}", date(from), date(at)), String::new()];
     out.push(format!("Written by Situation Board on this computer on {}. Covers {}.", date(at), plural(s.folders.len(), "project", "projects")));

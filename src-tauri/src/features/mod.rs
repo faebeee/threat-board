@@ -21,4 +21,5 @@ pub mod reach;
 pub mod releases;
 pub mod risks;
 pub mod secrets;
+pub mod software;
 pub mod summary;

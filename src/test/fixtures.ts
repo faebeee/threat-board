@@ -1,6 +1,7 @@
 /** Factories for test data. Each returns a complete, valid object; pass only what a test is about. */
 import type { IntelItem } from "@/features/intel";
 import type {
+  TrackedSoftware,
   Advisory,
   Briefing,
   BriefingMeta,
@@ -125,6 +126,7 @@ export const makeAdvisory = (o: Partial<Advisory> = {}): Advisory => ({
   packages: ["lodash"],
   exploited: false,
   status: "affected",
+  products: [],
   folders: ["/work/shop"],
   ...o,
 });
@@ -166,6 +168,7 @@ export const makeSettings = (o: Partial<Settings> = {}): Settings => ({
   machine: true,
   extensionLookup: false,
   updates: true,
+  nvd: false,
   ...o,
 });
 
@@ -200,6 +203,7 @@ export const makeSnapshot = (o: Partial<Snapshot> = {}): Snapshot => ({
   fixes: [],
   summary: null,
   machine: { scanned: 0, tools: 0, extensions: 0, mcpServers: 0, credentials: 0 },
+  software: { products: [], suggestions: [], catalog: [] },
   histories: [],
   github: { login: null, method: null, error: null, deviceFlow: true },
   githubDevice: null,
@@ -271,3 +275,24 @@ export function makeBriefingMeta(o: Partial<BriefingMeta> = {}): BriefingMeta {
   const { id, from, to, written, headline, model, counts } = makeBriefing();
   return { id, from, to, written, headline, model, counts, ...o };
 }
+
+/** Tracked software, as Settings and the board show it. */
+export const makeSoftware = (o: Partial<TrackedSoftware> = {}): TrackedSoftware => ({
+  id: "1password",
+  name: "1Password",
+  kind: "app",
+  version: "8.10.30",
+  setVersion: "",
+  foundVersion: "8.10.30",
+  foundAt: "/Applications/1Password.app",
+  scope: "computer",
+  projects: [],
+  covers: ["news", "feed", "nvd"],
+  names: ["1Password", "AgileBits"],
+  checked: NOW - 600,
+  error: null,
+  vulnerabilities: 0,
+  support: null,
+  latest: null,
+  ...o,
+});

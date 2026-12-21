@@ -1,6 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
   AgentPrompt,
+  SoftwareScope,
+  TrackSoftware,
   PromptScope,
   Briefing,
   Inventory,
@@ -81,6 +83,14 @@ export const api = {
   agentPrompt: (folderId: string, scope: PromptScope) => invoke<AgentPrompt>("agent_prompt", { folderId, scope }),
   /** Installs the new version in `snapshot.update` and restarts the app; rejects when it cannot be installed. */
   installUpdate: () => invoke<void>("install_update"),
+  /** Starts tracking software from the catalog or by name; resolves with its id. */
+  trackSoftware: (input: TrackSoftware) => invoke<string>("track_software", { input }),
+  /** Sets the version of tracked software, empty for the one found on this computer, and where it is used. */
+  updateSoftware: (id: string, version: string, scope: SoftwareScope) => invoke<void>("update_software", { id, version, scope }),
+  /** Stops tracking software, with the news source added for it. */
+  untrackSoftware: (id: string) => invoke<void>("untrack_software", { id }),
+  /** Stops suggesting software the app found. */
+  ignoreSoftware: (id: string) => invoke<void>("ignore_software", { id }),
 };
 
 export type Api = typeof api;

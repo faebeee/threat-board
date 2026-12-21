@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeAdvisory, makeFinding, makeFolder, makeNews, makePackage, makeSnapshot, makeSource, NOW } from "@/test/fixtures";
+import { SOFTWARE_ID } from "@/shared/lib/folders";
 import { buildIntel, filterIntel, otherSources, type IntelItem } from "./intel";
 
 describe("buildIntel", () => {
@@ -77,6 +78,25 @@ describe("buildIntel", () => {
     const byId = Object.fromEntries(buildIntel(snapshot, null).map((i) => [i.id, i]));
     expect(byId["news:hot"].band).toBe("act");
     expect(byId["news:old"]).toMatchObject({ band: "fyi", relevant: true });
+  });
+
+  it("ranks news and exploited flaws about the software you use", () => {
+    const you = [SOFTWARE_ID];
+    const snapshot = makeSnapshot({
+      news: [
+        makeNews({ id: "named", cves: [], mentions: [{ label: "1Password", finding: false, folders: you, product: true }] }),
+        makeNews({ id: "hit", cves: ["CVE-9"], mentions: [{ label: "Docker Desktop", finding: true, folders: you, product: true }] }),
+      ],
+      advisories: [
+        makeAdvisory({ id: "uses", cve: "CVE-7", packages: [], exploited: true, status: "uses", folders: you, products: ["Grafana"] }),
+        makeAdvisory({ id: "affected", cve: "CVE-8", packages: [], exploited: true, status: "affected", folders: you, products: ["Grafana"] }),
+      ],
+    });
+    const byId = Object.fromEntries(buildIntel(snapshot, null).map((i) => [i.id, i]));
+    expect(byId["news:named"]).toMatchObject({ band: "week", relevant: true, tag: "you use 1Password" });
+    expect(byId["news:hit"]).toMatchObject({ band: "today", tag: "you use Docker Desktop" });
+    expect(byId["adv:uses"]).toMatchObject({ band: "today", relevant: true, tag: "you use Grafana" });
+    expect(byId["adv:affected"]).toMatchObject({ band: "act", tag: "you use Grafana · affected version" });
   });
 
   it("sorts by urgency, then by date", () => {

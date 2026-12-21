@@ -177,7 +177,7 @@ pub fn record(s: &mut State, rows: &[PackageRow], risks: &[Risk], quiet: &HashSe
         }
     }
     let mut open = items;
-    let exists = |id: &str| id == MACHINE || s.folders.iter().any(|f| f.id == id);
+    let exists = |id: &str| id == MACHINE || id == SOFTWARE || s.folders.iter().any(|f| f.id == id);
     for (key, item) in before {
         if open.contains_key(&key) || dismissed.contains(key.as_str()) || !exists(&item.folder_id) {
             continue;
@@ -224,9 +224,7 @@ fn section(kind: &str, title: &str, mut items: Vec<Item>) -> Option<Section> {
 
 /// What the app says about a period, before any model words it. `mentions` maps news ids to the packages they name.
 pub fn build(s: &State, rows: &[PackageRow], from: i64, to: i64, mentions: &HashMap<String, Vec<String>>) -> Briefing {
-    let project = |id: &str| {
-        if id == MACHINE { "This computer".to_string() } else { s.folders.iter().find(|f| f.id == id).map_or(String::new(), |f| f.name.clone()) }
-    };
+    let project = |id: &str| s.folder_name(id);
     let within = |at: i64| at >= from && at < to;
     let in_period: Vec<&Event> = s.events.iter().filter(|e| within(e.at)).collect();
     // One line per finding: the latest thing that happened to it.

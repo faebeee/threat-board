@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeFolder, NOW } from "@/test/fixtures";
-import { coverageGaps, describeFolder, describeHistory, folderLocation, folderName, homeRelative, MACHINE_ID, repoUrl, sumOf } from "./folders";
+import { coverageGaps, describeFolder, describeHistory, folderLocation, folderName, homeRelative, MACHINE_ID, repoUrl, SOFTWARE_ID, sumOf } from "./folders";
 
 describe("folders", () => {
   beforeEach(() => vi.useFakeTimers({ now: NOW * 1000, toFake: ["Date"] }));
@@ -15,6 +15,7 @@ describe("folders", () => {
     expect(folderName([makeFolder()], "/work/shop")).toBe("shop");
     expect(folderName([], "gone")).toBe("");
     expect(folderName([], MACHINE_ID)).toBe("This computer");
+    expect(folderName([], SOFTWARE_ID)).toBe("Your software");
     expect(coverageGaps(gappy)).toBe(2);
     expect(sumOf([makeFolder(), makeFolder()], (f) => f.packageCount)).toBe(240);
     expect(homeRelative("/Users/me/work/shop")).toBe("~/work/shop");

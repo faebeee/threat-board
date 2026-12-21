@@ -2,8 +2,9 @@
 //! the lookups that follow (exploit predictions, release dates, package health, support dates, extensions,
 //! lockfile history, removed malware, Opengrep and Trivy).
 use super::Engine;
-use crate::features::{code, containers, eol, github, health, history, intel, machine, maintainers, packages, reach, releases, risks};
+use crate::features::{code, containers, eol, github, health, history, intel, machine, maintainers, packages, reach, releases, risks, software};
 use crate::shared::model::*;
+use crate::shared::text::plural;
 use std::path::Path;
 use tauri::Runtime;
 
@@ -39,6 +40,7 @@ impl<R: Runtime> Engine<R> {
         }
 
         self.check(&mut errors).await;
+        self.software_lookups(&mut errors).await;
         self.listings(&mut errors).await;
         self.support_dates(&mut errors).await;
         self.news(manual, &mut errors).await;
@@ -117,17 +119,43 @@ impl<R: Runtime> Engine<R> {
         }
     }
 
-    /// Checks the tools, extensions and stored credentials of this computer, when the user allowed it.
+    /// Checks the tools, extensions and stored credentials of this computer, and looks for the apps and tools of the
+    /// software catalog, when the user allowed it.
     async fn scan_machine(&self) {
         if !self.lock().settings.machine {
             return;
         }
         let Some(home) = machine::home() else { return };
         self.progress("Checking this computer");
-        if let Ok(found) = tauri::async_runtime::spawn_blocking(move || machine::scan(&home)).await {
+        let at = home.clone();
+        if let Ok(found) = tauri::async_runtime::spawn_blocking(move || machine::scan(&at)).await {
             let mut s = self.lock();
             let baselined = s.machine.baselined;
             s.machine = Machine { baselined, ..found };
+        }
+        self.progress("Looking for the software you use");
+        let found = software::detect_computer(Some(&home)).await;
+        self.lock().found = found;
+    }
+
+    /// Asks OSV, and NVD when allowed, which vulnerabilities affect the versions of the tracked software.
+    pub(super) async fn software_lookups(&self, errors: &mut Vec<String>) {
+        let jobs = software::due(&mut self.lock(), now());
+        if jobs.is_empty() {
+            return;
+        }
+        self.progress(&format!("Checking {} for vulnerabilities", plural(jobs.len(), "tracked product", "tracked products")));
+        let results = software::lookup(&self.http, jobs, now()).await;
+        let mut s = self.lock();
+        for (id, mut check) in results {
+            if let Some(e) = &check.error {
+                errors.push(format!("{} could not be checked: {e}", s.products.iter().find(|p| p.id == id).map_or(id.as_str(), |p| p.name.as_str())));
+                // Keep the earlier answer for the same version, marked with the error.
+                if let Some(old) = s.product_checks.get(&id).filter(|o| o.version == check.version) {
+                    check = ProductCheck { error: check.error.clone(), ..old.clone() };
+                }
+            }
+            s.product_checks.insert(id, check);
         }
     }
 
@@ -211,13 +239,18 @@ impl<R: Runtime> Engine<R> {
         self.lock().publishers.extend(found);
     }
 
-    /// Support dates change rarely, so once a day is enough.
-    async fn support_dates(&self, errors: &mut Vec<String>) {
-        if now() - self.lock().last_cycles < 86_400 {
-            return;
-        }
+    /// Support dates change rarely, so once a day is enough, unless tracked software has none yet.
+    pub(super) async fn support_dates(&self, errors: &mut Vec<String>) {
+        let extra = {
+            let s = self.lock();
+            let extra = software::eol_products(&s);
+            if now() - s.last_cycles < 86_400 && extra.iter().all(|p| s.cycles.contains_key(*p)) {
+                return;
+            }
+            extra
+        };
         self.progress("Loading support dates");
-        let (cycles, failed) = eol::cycles(&self.http).await;
+        let (cycles, failed) = eol::cycles(&self.http, &extra).await;
         let mut s = self.lock();
         s.cycles.extend(cycles);
         if failed == 0 {

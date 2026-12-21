@@ -1,11 +1,13 @@
+import { SoftwareSettings } from "@/features/software";
 import { ChecksSettings } from "./ChecksSettings";
 import { ProjectsSettings } from "./ProjectsSettings";
 import { SourcesSettings } from "./SourcesSettings";
 
-export type SettingsTab = "projects" | "sources" | "checks";
+export type SettingsTab = "projects" | "software" | "sources" | "checks";
 
 const TABS: { id: SettingsTab; label: string }[] = [
   { id: "projects", label: "Projects" },
+  { id: "software", label: "Software" },
   { id: "sources", label: "Sources" },
   { id: "checks", label: "Checks & alerts" },
 ];
@@ -31,6 +33,7 @@ export function SettingsPage({ tab, onTab, onAddProject }: SettingsPageProps) {
         </nav>
         <section className="content" aria-label={TABS.find((t) => t.id === tab)?.label}>
           {tab === "projects" && <ProjectsSettings onAdd={onAddProject} />}
+          {tab === "software" && <SoftwareSettings />}
           {tab === "sources" && <SourcesSettings />}
           {tab === "checks" && <ChecksSettings />}
         </section>

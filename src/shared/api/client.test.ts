@@ -52,6 +52,10 @@ async function callAll() {
   await api.stopFix("run");
   await api.installUpdate();
   await api.agentPrompt("f", "urgent");
+  await api.trackSoftware({ catalog: "1password", name: "", names: [], version: "", scope: "computer" });
+  await api.updateSoftware("1password", "8.10.30", "computer");
+  await api.untrackSoftware("1password");
+  await api.ignoreSoftware("docker");
 }
 
 describe("api", () => {

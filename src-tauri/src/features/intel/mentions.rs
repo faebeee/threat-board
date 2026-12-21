@@ -12,6 +12,9 @@ pub struct Mention {
     /// True when the item names a vulnerability found in a folder, false when it only names a package in use.
     pub finding: bool,
     pub folders: Vec<String>,
+    /// True when it names tracked software rather than a package; `finding` then says that a CVE it names
+    /// affects the tracked version, or is exploited in that product.
+    pub product: bool,
 }
 
 /// Package names that are also ordinary words; a news item has to spell them `name.js` to count.
@@ -218,12 +221,12 @@ pub fn mentions(n: &NewsItem, (by_name, by_cve): &Index) -> Vec<Mention> {
     let mut mentions: Vec<Mention> = vec![];
     for cve in &n.cves {
         if let Some(f) = by_cve.get(cve.as_str()) {
-            mentions.push(Mention { label: cve.clone(), finding: true, folders: f.clone() });
+            mentions.push(Mention { label: cve.clone(), finding: true, folders: f.clone(), product: false });
         }
     }
     for label in package_mentions(&format!("{} {}", n.title, n.summary), by_name) {
         let folders = by_name[&label].1.clone();
-        mentions.push(Mention { label, finding: false, folders });
+        mentions.push(Mention { label, finding: false, folders, product: false });
     }
     mentions
 }

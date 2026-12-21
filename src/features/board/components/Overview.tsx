@@ -30,6 +30,8 @@ export interface OverviewProps {
   onOpenProject?: (folderId: string) => void;
   /** Links another project. */
   onAddProject?: () => void;
+  /** Opens the software section of Settings. */
+  onManageSoftware?: () => void;
 }
 
 const MODES = ["projects", "map"] as const;
@@ -40,7 +42,7 @@ const LAYOUTS = ["globe", "flat"] as const;
  * situation in one band and a card per project with what to do next. Map: threat level and open findings on the
  * left, the exposure map in the middle, the daily summary and top intel on the right, and what to act on below.
  */
-export function Overview({ busy, onOpenBoard, onOpenBriefings, onOpenProject, onAddProject }: OverviewProps) {
+export function Overview({ busy, onOpenBoard, onOpenBriefings, onOpenProject, onAddProject, onManageSoftware }: OverviewProps) {
   const snapshot = useSnapshot();
   // The overview always shows every project.
   const view = useBoardView(snapshot, null);
@@ -84,6 +86,7 @@ export function Overview({ busy, onOpenBoard, onOpenBriefings, onOpenProject, on
           onOpenBriefings={onOpenBriefings}
           onOpenProject={onOpenProject}
           onAddProject={onAddProject}
+          onManageSoftware={onManageSoftware}
         />
         {sheetPanel}
       </>

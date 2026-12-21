@@ -1,7 +1,7 @@
 //! The snapshot: everything the board shows, put together from every feature after each change.
 use crate::features::changes::Changes;
 use crate::features::packages::PackageRow;
-use crate::features::{changes, containers, intel, packages, risks};
+use crate::features::{changes, containers, intel, packages, risks, software};
 use crate::shared::findings::Risk;
 use crate::shared::model::*;
 use crate::shared::naming::ACTIONS;
@@ -25,6 +25,7 @@ pub struct Snapshot {
     fixes: Vec<FixRun>,
     summary: Option<Summary>,
     machine: MachineView,
+    software: software::SoftwareView,
     histories: Vec<HistoryView>,
     github: GithubView,
     #[serde(flatten)]
@@ -171,6 +172,7 @@ pub fn snapshot(s: &State, status: Status) -> Snapshot {
             error: s.github.as_ref().and_then(|a| a.error.clone()),
             device_flow: crate::features::github::CLIENT_ID.is_some(),
         },
+        software: software::view(s),
         machine: MachineView {
             scanned: if s.settings.machine { s.machine.scanned } else { 0 },
             tools: s.machine.packages.iter().filter(|p| !p.lockfile.ends_with(".json")).count(),

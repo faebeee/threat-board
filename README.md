@@ -165,6 +165,29 @@ Homebrew, Go binaries and extensions from the marketplaces have no vulnerability
 
 This computer appears on the exposure globe next to the projects, and its findings count under "What changed" like a project's.
 
+## Your software
+
+Lockfiles don't list the apps, tools and services you rely on: a password manager, Docker, Kubernetes, a cloud provider. Track them in Settings, Software: pick one of about 70 from the catalog, or name your own. Each one can have a version (left empty, the version found on this computer is used) and a place where it is used: this computer, your infrastructure or your projects.
+
+For tracked software the app watches:
+
+| What | How |
+| --- | --- |
+| News | Reports from your sources that name it (with the names the catalog knows, such as "AgileBits" for 1Password) show "you use …" in the intel stream and count as concerning you |
+| Exploited vulnerabilities | Entries of CISA's Known Exploited Vulnerabilities list whose vendor and product match it are ranked Today, or Act now when your version is affected |
+| The vendor's feed | Tracking software from the catalog adds its vendor's security feed, when it has one (Docker, 1Password, Chrome, HashiCorp, Jenkins, Microsoft, Grafana, PostgreSQL, Tailscale, GitLab, Slack, Cloudflare, Kubernetes), to your sources; stopping removes it again |
+| Vulnerabilities of your version | With a version: OSV for open-source software it knows (Kubernetes, Helm, Terraform, Vault, Grafana, Docker, Git, Ollama and others), and, when "Look up versions in the National Vulnerability Database" is on, NVD for the rest. Each is asked at most once a day and when the version changes |
+| Support | endoflife.date's support dates, for software it covers: a line out of support is a risk, and so is a newer release of your line |
+
+Its risks appear on the board under "Your software". The overview shows what needs an update.
+
+The app also suggests software to track, never adds it by itself:
+
+- On this computer, with "Check this computer" on: apps in `/Applications` and `~/Applications` that the catalog knows (their version is read from the app), the command-line tools of the catalog (`docker --version`, `kubectl version --client`, `terraform version` and so on), and the version of macOS.
+- In your projects: Kubernetes manifests, Kustomize and Helm charts, Terraform files and their providers (AWS, Azure, Google Cloud, Cloudflare, Vault, Kubernetes), Docker and the database, web server and tool images of Dockerfiles and Compose files, and deploy configurations (Vercel, Netlify, Firebase, Fly.io, Cloudflare Workers, Supabase, AWS SAM and CDK, GitHub Actions, GitLab CI, Jenkins).
+
+"Don't suggest" hides a suggestion for good.
+
 ## Triage
 
 Dismissing a finding asks for a reason and a date to look at it again (30 days to a year, or never). The app also records what was true at that moment: whether your code imported the package, whether CISA listed it as exploited, and its EPSS score. The finding opens again, with the reason shown, when:
@@ -252,7 +275,10 @@ A changed lockfile triggers a new scan. Everything is checked again on the inter
 | GitHub | Names of the actions you pin with "Apply on a new branch". For monitored GitHub repositories: the account's repository list when you open the picker, the branch head at each check, and git fetches of those repositories, signed with your token |
 | Package registries | Whatever your package manager sends when you apply a fix |
 | Image registries | Names of the images you scan with Trivy, which also downloads its vulnerability database |
-| endoflife.date | Nothing about your code |
+| endoflife.date | Nothing about your code. The ids of the tracked software it covers, such as `kubernetes` |
+| OSV, for your software | Names and versions of the tracked software that OSV knows, such as `k8s.io/kubernetes` 1.28.3, once a day and when a version changes |
+| NVD (National Vulnerability Database) | Only when "Look up versions in the National Vulnerability Database" is on: the vendor, product and version of each tracked piece of software, as a CPE such as `cpe:2.3:a:1password:1password:8.10.30`, once a day and when a version changes. Nothing about your code |
+| Vendor security feeds | Nothing about your code: the feed of each tracked product that has one, read like your other news sources |
 | GitHub advisories, CISA | Nothing about your code |
 | GitHub (codeload.github.com) | Only when Opengrep is installed and code scanning is on: a download of the opengrep-rules repository, at most once a week. Nothing about your code |
 | Your news sources | Nothing about your code |
@@ -274,6 +300,7 @@ The backend in `src-tauri/src/` is cut into feature modules the same way as the 
 - `features/secrets`, `features/containers`, `features/eol`: credentials in files, container images (and Trivy), end of support
 - `features/code`: code scanning, with the app's own rules and Opengrep
 - `features/machine`: credentials, global tools, editor extensions, their marketplace listings and MCP servers of this computer
+- `features/software`: the software you use: the catalog, finding it on this computer and in projects, its lookups at OSV and NVD, and its mentions in news and CISA's list
 - `features/history`: versions the lockfiles held over the git history
 - `features/health`, `features/releases`, `features/reach`: package health, release dates, and calls to the functions an advisory names
 - `features/maintainers`: who published installed npm versions, and changes of maintainer or provenance

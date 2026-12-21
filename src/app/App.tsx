@@ -134,6 +134,7 @@ export function Workspace({ progress }: { /** What the backend is doing, or empt
                 show("project");
               }}
               onAddProject={choose}
+              onManageSoftware={() => openSettings("software")}
             />
           ) : (
             <Board

@@ -1,7 +1,7 @@
 //! The commands the window calls, registered in `lib.rs`. Each one hands over to the engine or a feature; none
 //! holds logic of its own beyond reading its arguments.
 use super::engine::{Engine, Place};
-use crate::features::{board, briefings, fix, github, history, packages, summary};
+use crate::features::{board, briefings, fix, github, history, packages, software, summary};
 use crate::shared::model::{Settings, now};
 use std::sync::Arc;
 use tauri::State;
@@ -130,6 +130,30 @@ pub fn toggle_source(engine: Eng, id: String, enabled: bool) {
 #[tauri::command]
 pub async fn set_x_token(engine: Eng<'_>, token: String) -> Result<(), String> {
     engine.set_x_token(&token).await
+}
+
+/// Starts tracking a piece of software, from the catalog or by name. Returns its id.
+#[tauri::command]
+pub async fn track_software(engine: Eng<'_>, input: software::TrackInput) -> Result<String, String> {
+    engine.track_software(input).await
+}
+
+/// Sets the version of tracked software, empty for the one found on this computer, and where it is used.
+#[tauri::command]
+pub async fn update_software(engine: Eng<'_>, id: String, version: String, scope: String) -> Result<(), String> {
+    engine.update_software(&id, &version, &scope).await
+}
+
+/// Stops tracking a piece of software.
+#[tauri::command(async)]
+pub fn untrack_software(engine: Eng, id: String) {
+    engine.untrack_software(&id);
+}
+
+/// Stops suggesting software the app found.
+#[tauri::command(async)]
+pub fn ignore_software(engine: Eng, id: String) {
+    engine.ignore_software(&id);
 }
 
 /// Replaces the settings.

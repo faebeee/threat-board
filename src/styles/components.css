@@ -54,3 +54,10 @@ input.intel-search { height: 32px; flex: 1; }
 .device-code { font-family: var(--mono); font-size: 20px; font-weight: 600; letter-spacing: 0.12em; padding: 6px 12px; border: 1px solid var(--line); border-radius: 8px; }
 .branch-input { max-width: 140px; }
 .repo-list { max-height: 280px; overflow-y: auto; }
+
+/* Your software: the version field in Settings and the overview list. */
+.software-version { width: 9em; }
+.software-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.software-list > li { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.software-list .grow { flex: 1; min-width: 0; }
+.software-list > li > :last-child { max-width: 55%; }

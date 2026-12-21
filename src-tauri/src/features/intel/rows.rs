@@ -1,6 +1,6 @@
 //! The intel stream: published advisories and news items, each with how it concerns the projects.
 use super::mentions::{Index, Mention, mentions};
-use crate::features::history;
+use crate::features::{history, software};
 use crate::shared::model::*;
 use crate::shared::naming::normal_name;
 use crate::shared::version;
@@ -14,10 +14,13 @@ pub struct AdvisoryRow {
     #[serde(flatten)]
     advisory: AdvisoryView,
     exploited: bool,
-    /// affected | installed | past | none
+    /// affected | installed | past | uses | none. `uses`: CISA lists it as exploited in tracked software, whose
+    /// version is not known to be affected.
     status: &'static str,
     /// Folder ids the status refers to.
     folders: Vec<String>,
+    /// Names of the tracked software it concerns.
+    products: Vec<String>,
 }
 
 /// The advisory as the UI shows it.
@@ -80,12 +83,23 @@ pub fn advisory_rows(s: &State, index: &Index) -> Vec<AdvisoryRow> {
             } else {
                 vec![]
             };
-            let (status, folders) = match (affected.is_empty(), present.is_empty(), past.is_empty()) {
+            let (mut status, mut folders) = match (affected.is_empty(), present.is_empty(), past.is_empty()) {
                 (false, ..) => ("affected", affected),
                 (_, _, false) => ("past", past),
                 (_, false, _) => ("installed", present),
                 _ => ("none", vec![]),
             };
+            let hit = a.cve.as_deref().map(|c| software::cve_products(s, c)).unwrap_or_default();
+            let mut products: Vec<String> = hit.iter().map(|p| p.name.clone()).collect();
+            for p in a.cve.as_ref().and_then(|c| s.kev.get(c)).map(|k| software::kev_products(s, k)).unwrap_or_default() {
+                if !products.contains(&p.name) {
+                    products.push(p.name.clone());
+                }
+            }
+            if status == "none" && !products.is_empty() {
+                status = if hit.is_empty() { "uses" } else { "affected" };
+                folders = vec![SOFTWARE.into()];
+            }
             let mut names: Vec<String> = vec![];
             for p in &a.packages {
                 if !names.contains(&p.name) {
@@ -96,6 +110,7 @@ pub fn advisory_rows(s: &State, index: &Index) -> Vec<AdvisoryRow> {
                 exploited: a.kind == "exploited" || a.cve.as_ref().is_some_and(|c| s.kev.contains_key(c)),
                 status,
                 folders,
+                products,
                 advisory: AdvisoryView {
                     id: a.id.clone(),
                     cve: a.cve.clone(),
@@ -112,9 +127,37 @@ pub fn advisory_rows(s: &State, index: &Index) -> Vec<AdvisoryRow> {
         .collect()
 }
 
-/// Every news item, with the CVEs and packages it names that concern the projects.
+/// Every news item, with the CVEs and packages it names that concern the projects, and the tracked software.
 pub fn news_rows(s: &State, index: &Index) -> Vec<NewsRow> {
-    s.news.iter().map(|n| NewsRow { item: n.clone(), mentions: mentions(n, index) }).collect()
+    let matcher = software::Matcher::new(&s.products);
+    s.news
+        .iter()
+        .map(|n| {
+            let mut found = mentions(n, index);
+            found.extend(product_mentions(s, &matcher, n));
+            NewsRow { item: n.clone(), mentions: found }
+        })
+        .collect()
+}
+
+/// The tracked software a news item names, or whose vendor feed it comes from.
+fn product_mentions(s: &State, matcher: &software::Matcher, n: &NewsItem) -> Vec<Mention> {
+    let text = format!("{} {}", n.title, n.summary);
+    let mut ids = matcher.find(&text);
+    let source = s.sources.iter().find(|x| x.id == n.source_id);
+    if let Some(p) = software::from_feed(source, &s.products, &text)
+        && !ids.contains(&p.id.as_str())
+    {
+        ids.insert(0, &p.id);
+    }
+    ids.into_iter()
+        .filter_map(|id| {
+            let p = s.products.iter().find(|p| p.id == id)?;
+            let finding =
+                n.cves.iter().any(|c| software::cve_products(s, c).iter().any(|x| x.id == id) || s.kev.get(c).is_some_and(|k| software::kev_names(id, k)));
+            Some(Mention { label: p.name.clone(), finding, folders: vec![SOFTWARE.into()], product: true })
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -139,5 +182,46 @@ mod tests {
         assert_eq!(got, [("affected", vec!["f".to_string()], 1), ("installed", vec!["f".to_string()], 1), ("none", vec![], 1)]);
         s.news.push(NewsItem { id: "n".into(), title: "a".into(), ..Default::default() });
         assert_eq!(news_rows(&s, &index).len(), 1);
+    }
+
+    #[test]
+    fn finds_tracked_software_in_news_and_exploited_flaws() {
+        let mut s = State::default();
+        s.products.push(Product { id: "grafana".into(), name: "Grafana".into(), version: "11.0.0".into(), ..Default::default() });
+        s.kev.insert("CVE-7".into(), Kev { vendor: "Grafana Labs".into(), product: "Grafana".into(), ..Default::default() });
+        s.product_checks.insert(
+            "grafana".into(),
+            ProductCheck {
+                version: "11.0.0".into(),
+                vulns: vec![ProductVuln { id: "CVE-8".into(), cve: Some("CVE-8".into()), ..Default::default() }],
+                ..Default::default()
+            },
+        );
+        s.advisories = vec![
+            Advisory { id: "kev".into(), cve: Some("CVE-7".into()), ..Default::default() },
+            Advisory { id: "hit".into(), cve: Some("CVE-8".into()), ..Default::default() },
+            Advisory { id: "other".into(), cve: Some("CVE-9".into()), ..Default::default() },
+        ];
+        let index = super::super::mentions::index(&s, &[]);
+        let rows = advisory_rows(&s, &index);
+        let got: Vec<_> = rows.iter().map(|r| (r.status, r.folders.clone(), r.products.clone())).collect();
+        let you = || vec![SOFTWARE.to_string()];
+        assert_eq!(got, [("uses", you(), vec!["Grafana".to_string()]), ("affected", you(), vec!["Grafana".to_string()]), ("none", vec![], vec![])]);
+
+        s.sources.push(Source { id: "rss:g".into(), product: Some("grafana".into()), ..Default::default() });
+        s.news = vec![
+            NewsItem { id: "named".into(), title: "Grafana fixes a flaw".into(), ..Default::default() },
+            NewsItem {
+                id: "feed".into(),
+                source_id: "rss:g".into(),
+                title: "Security release 11.0.1".into(),
+                cves: vec!["CVE-7".into()],
+                ..Default::default()
+            },
+            NewsItem { id: "none".into(), title: "Nothing here".into(), ..Default::default() },
+        ];
+        let got: Vec<Vec<(String, bool, bool)>> =
+            news_rows(&s, &index).iter().map(|r| r.mentions.iter().map(|m| (m.label.clone(), m.finding, m.product)).collect()).collect();
+        assert_eq!(got, [vec![("Grafana".to_string(), false, true)], vec![("Grafana".to_string(), true, true)], vec![]]);
     }
 }

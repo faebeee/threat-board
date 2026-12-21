@@ -103,11 +103,17 @@ const RUNTIMES: &[(&str, &str)] = &[
     ("rails", "Rails"),
 ];
 
-/// Loads the support dates of every product we know, so the request says nothing about the code.
-/// Returns the cycles of every product and how many could not be loaded.
-pub async fn cycles(c: &reqwest::Client) -> (HashMap<String, Vec<Cycle>>, usize) {
+/// Loads the support dates of every product we know, so the request says nothing about the code, and of the
+/// `extra` products of the tracked software. Returns the cycles of every product and how many could not be loaded.
+pub async fn cycles(c: &reqwest::Client, extra: &[&str]) -> (HashMap<String, Vec<Cycle>>, usize) {
     use futures::{StreamExt, stream};
-    let results: Vec<(String, Res<Value>)> = stream::iter(RUNTIMES.iter().map(|r| r.0.to_string()).collect::<Vec<_>>())
+    let mut ids: Vec<String> = RUNTIMES.iter().map(|r| r.0.to_string()).collect();
+    for id in extra {
+        if !ids.iter().any(|i| i == id) {
+            ids.push(id.to_string());
+        }
+    }
+    let results: Vec<(String, Res<Value>)> = stream::iter(ids)
         .map(|id| async move {
             let url = format!("https://endoflife.date/api/{id}.json");
             (id, get_json(c.get(url)).await)
