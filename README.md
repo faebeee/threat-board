@@ -2,7 +2,9 @@
 
 A desktop app that tells you which published vulnerabilities reach your code, and keeps the security news next to it.
 
-![The overview: threat level, open findings, the exposure map as a globe with four projects, the daily summary, live intel and the findings to act on now](docs/screenshot.png)
+![The overview with demo data: the threat level, open findings by severity, a card per project with its next fix, the packages several projects share, tracked software, the daily summary and live intel](docs/overview.png)
+
+The screenshots show the app's [demo data](#the-overview), not real projects.
 
 ## The overview
 
@@ -20,9 +22,17 @@ The rail on the left leads to the Board (every finding in lists), Exposure histo
 
 For screenshots, Settings, Appearance can show **demo data** instead of your projects: five made-up projects (storefront, billing-api, ledger-service, insights and docs-site) with real, well-known advisories such as Log4Shell, made-up news, briefings and history. Your projects are still checked in the background, and nothing can be dismissed, fixed or changed until you turn it off. The switch is kept between restarts.
 
+## The board
+
+![The board with demo data: the threat level, findings by severity, the top action, the daily summary, the table of vulnerable packages and the live intel stream](docs/board.png)
+
+Every finding in lists, for all projects or the one chosen at the top. The threat level, the open findings by severity and the top action lead, then the daily summary and what changed since you last marked the board as seen. **Exposure** lists the vulnerable packages, most urgent first, with the installed version and the fix, the severity, the advisory, how the package gets in (direct, or transitive, and how often your code imports it) and the project. Filter them by Act now, In your code, Indirect or Dev only, or switch to Other risks and Containers. **Live intel** runs beside it, grouped by how soon to act: Act now, Today, This week.
+
 ## Situation room
 
-A screen for a second monitor (⌘5): the exposure globe of every project fills it, with the threat level and the open findings by severity over it, the live intel about your code streams down the right edge, and the daily summary closes it at the bottom. Everything sits on one surface, divided only by thin lines. Click a severity to open the Board filtered to it, a report or a dot to open its details, and a project to bring the globe to it.
+![The situation room with demo data: the threat level and its numbers in a column on the left, the exposure globe with five projects and two callouts, the live intel down the right edge and the daily summary at the bottom](docs/situation-room.png)
+
+A screen for a second monitor (⌘5): the exposure globe of every project fills it, with the threat level, the open findings by severity and the key numbers of the [security posture](#security-posture) in a column on its left, the live intel about your code streams down the right edge, and the daily summary closes it at the bottom. Everything sits on one surface, divided only by thin lines. Click a severity to open the Board filtered to it, a report or a dot to open its details, and a project to bring the globe to it.
 
 ## Run it
 
@@ -224,7 +234,13 @@ The details of a finding show the command. "Apply on a new branch" runs it in a 
 
 ## Project detail
 
-Open a project from the overview to see it in depth. Like the Situation room, it is one surface: the threat level and the open findings are drawn beside a 3D helix of its dependencies, and the findings and the intel about the project run down the right edge. The project sits in the middle, and its installed packages wind round it as a helix in loose shells: the ones the project declares, what those pull in, deeper dependencies, and the ones only needed for development. Drag to turn it and scroll to zoom. Switch the stage from **Helix** to **Paths** to follow up on the findings: each is a line from the project through the packages that pull it in, by depth, to the vulnerable one with its fixed version, and a click opens its details. Each vulnerable package glows in its shell with the chain of packages that brings it in, such as `tailwindcss › fast-glob › micromatch`, so you can see which dependency to update when you do not use the vulnerable one directly. The chain is the shortest one in the lockfile's dependency graph, following runtime dependencies before development ones. It is read from npm, yarn, pnpm and bun lockfiles, `Cargo.lock`, `uv.lock`, `poetry.lock`, `pdm.lock` and `packages.lock.json`; other formats give no chain.
+![A project with demo data, its dependencies as paths: a line from the project through the packages that pull in each vulnerable one, with the findings and the intel about the project on the right](docs/project-paths.png)
+
+Open a project from the overview to see it in depth. Like the Situation room, it is one surface: the threat level, the open findings and the posture numbers stand in a column beside a 3D helix of its dependencies, and the findings and the intel about the project run down the right edge. The project sits in the middle, and its installed packages wind round it as a helix in loose shells: the ones the project declares, what those pull in, deeper dependencies, and the ones only needed for development. Drag to turn it and scroll to zoom.
+
+![The same project as a helix: its installed packages wind round it in shells, the vulnerable ones lit with the chain that brings them in](docs/project-helix.png)
+
+Switch the stage from **Helix** to **Paths** to follow up on the findings: each is a line from the project through the packages that pull it in, by depth, to the vulnerable one with its fixed version, and a click opens its details. Each vulnerable package glows in its shell with the chain of packages that brings it in, such as `tailwindcss › fast-glob › micromatch`, so you can see which dependency to update when you do not use the vulnerable one directly. The chain is the shortest one in the lockfile's dependency graph, following runtime dependencies before development ones. It is read from npm, yarn, pnpm and bun lockfiles, `Cargo.lock`, `uv.lock`, `poetry.lock`, `pdm.lock` and `packages.lock.json`; other formats give no chain.
 
 Under it, a line shows the project's **open findings over the last 30 days**, with the ones to act on now as a dashed line under it. After every check the app keeps a point whenever the project's level (Severe, Elevated, Guarded or Clear) or its counts change, in its state on this computer; the overview's "Threat over time" shows those levels and counts in full for all projects together. The history starts with the first check after you update; older levels can't be worked out from what was kept.
 
