@@ -75,12 +75,10 @@ pub struct Status {
 #[serde(rename_all = "camelCase")]
 pub struct UpdateView {
     pub version: String,
-    /// The release notes.
+    /// The release notes, as Markdown.
     pub notes: String,
-    /// Being downloaded and installed; the app restarts when it is done.
-    pub installing: bool,
-    /// Why the last install failed.
-    pub error: Option<String>,
+    /// The release page on GitHub.
+    pub url: String,
 }
 
 /// A device sign-in to GitHub that waits for the user to enter the code.

@@ -34,6 +34,8 @@ pub struct State {
     pub dismissed: BTreeMap<String, Dismissal>,
     /// Urgent findings the user has already been notified about.
     pub notified: BTreeSet<String>,
+    /// The newest version of the app the user was notified about, so each release is announced once.
+    pub notified_release: String,
     pub settings: Settings,
     pub last_check: i64,
     pub last_x_check: i64,

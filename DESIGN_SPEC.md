@@ -155,7 +155,7 @@ Behaviour:
 
 ### 4.5 Status bar
 
-One item per enabled source: dot + name + time since last successful poll. Dot states: accent = OK, amber = rate limited / retrying, red = failing (tooltip with the error), hollow grey = off. Right side: AI triage state and model ("AI triage · Claude Opus 5.5", "AI triage off", "AI triage · no API key"). Clicking any item opens Settings › Sources & triage.
+One item per enabled source: dot + name + time since last successful poll. Dot states: accent = OK, amber = rate limited / retrying, red = failing (tooltip with the error), hollow grey = off. Right side: AI triage state and model ("AI triage · Claude Opus 5.5", "AI triage off", "AI triage · no API key"). Clicking any item opens Settings › Sources & triage. When GitHub has a newer release of the app, an accent item at the right end says "Version 0.6.0 is out · See what's new" and opens the release page; its tooltip says to pull and run `pnpm install:app`. A system notification announces each new version once.
 
 ## 5. Report detail sheet
 

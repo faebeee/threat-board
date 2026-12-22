@@ -1,34 +1,23 @@
 import { screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
-import { api } from "@/shared/api";
+import { describe, expect, it } from "vitest";
 import { makeSnapshot } from "@/test/fixtures";
 import { renderWithBoard } from "@/test/render";
+import { openUrl } from "@/test/tauri";
 import { UpdateNotice } from "./UpdateNotice";
 
-const update = { version: "0.2.0", notes: "Faster saves", installing: false, error: null };
+const update = { version: "0.6.0", notes: "## New\n- Faster saves", url: "https://github.com/faebeee/threat-board/releases/tag/v0.6.0" };
 
 describe("UpdateNotice", () => {
-  it("shows nothing while there is no new version", () => {
+  it("shows nothing while there is no newer release", () => {
     renderWithBoard(<UpdateNotice />);
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 
-  it("installs the new version on request", async () => {
-    const install = vi.spyOn(api, "installUpdate").mockResolvedValue();
+  it("opens the release page of the newer version", async () => {
     const { user } = renderWithBoard(<UpdateNotice />, { snapshot: makeSnapshot({ update }) });
-    await user.click(screen.getByRole("button", { name: "Version 0.2.0 is ready · Restart to update" }));
-    expect(install).toHaveBeenCalledOnce();
-  });
-
-  it("shows why an install failed", async () => {
-    vi.spyOn(api, "installUpdate").mockRejectedValue("Version 0.2.0 could not be installed: offline. Try again later.");
-    const { user } = renderWithBoard(<UpdateNotice />, { snapshot: makeSnapshot({ update }) });
-    await user.click(screen.getByRole("button", { name: /Restart to update/ }));
-    expect(await screen.findByText(/could not be installed: offline/)).toBeInTheDocument();
-  });
-
-  it("says that it is installing", () => {
-    renderWithBoard(<UpdateNotice />, { snapshot: makeSnapshot({ update: { ...update, installing: true } }) });
-    expect(screen.getByRole("status")).toHaveTextContent("Installing version 0.2.0…");
+    const button = screen.getByRole("button", { name: "Version 0.6.0 is out · See what's new" });
+    expect(button).toHaveAttribute("title", "Pull the latest changes and run pnpm install:app to update");
+    await user.click(button);
+    expect(openUrl).toHaveBeenCalledWith(update.url);
   });
 });

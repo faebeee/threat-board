@@ -223,15 +223,13 @@ export interface AgentPrompt {
   risks: number;
 }
 
-/** A new version of the app, found on GitHub Releases. */
+/** A newer release of the app, found on GitHub. It carries no build: you update from a clone. */
 export interface AppUpdate {
   version: string;
-  /** The release notes. */
+  /** The release notes, as Markdown. */
   notes: string;
-  /** Being downloaded and installed; the app restarts when it is done. */
-  installing: boolean;
-  /** Why the last install failed. */
-  error: string | null;
+  /** The release page on GitHub. */
+  url: string;
 }
 
 export type RiskKind =
@@ -470,7 +468,7 @@ export interface Snapshot {
   hasOpengrep: boolean;
   writingSummary: boolean;
   summaryError: string | null;
-  /** A new version of the app that can be installed. */
+  /** A newer release of the app than this one. */
   update: AppUpdate | null;
   /** How exposed the projects are, how big their supply chain is, and what the checks saw. Mirrors `posture::PostureView`. */
   posture: PostureView;

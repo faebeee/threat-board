@@ -34,7 +34,6 @@ futures = "0.3.34"
 chrono = "0.4.46"
 url = "2.5.9"
 keyring = "4.2.0"
-tauri-plugin-updater = "2"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

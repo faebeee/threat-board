@@ -119,8 +119,8 @@ export function ChecksSettings() {
         <span>
           Check for new versions of the app
           <span className="hint block">
-            Asks GitHub Releases once a day whether there is a new version, and offers to install it. Releases are signed, and one with a signature that does
-            not match is refused. Sends nothing about your code.
+            Asks GitHub once a day whether there is a newer release, and notifies you once per version with a link to what changed. You update from your clone.
+            Sends nothing about your code.
           </span>
         </span>
       </label>

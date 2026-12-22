@@ -88,8 +88,6 @@ export const api = {
   stopFix: (id: string) => invoke<void>("stop_fix", { id }),
   /** A prompt asking a coding agent to fix one project's open findings. */
   agentPrompt: (folderId: string, scope: PromptScope) => invoke<AgentPrompt>("agent_prompt", { folderId, scope }),
-  /** Installs the new version in `snapshot.update` and restarts the app; rejects when it cannot be installed. */
-  installUpdate: () => invoke<void>("install_update"),
   /** Starts tracking software from the catalog or by name; resolves with its id. */
   trackSoftware: (input: TrackSoftware) => invoke<string>("track_software", { input }),
   /** Sets the version of tracked software, empty for the one found on this computer, and where it is used. */

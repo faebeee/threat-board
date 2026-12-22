@@ -14,7 +14,7 @@ app/              Puts the features together
     github.rs     Signing in, adding repositories, keeping mirrors current
     fixes.rs      Planning and running fixes
     briefings.rs  Writing and finding daily briefings
-    updates.rs    Looking for a new version of the app and installing it
+    updates.rs    Looking for a newer release of the app on GitHub and announcing it once
     folders.rs    Adding and removing folders, dismissals, settings, revealing files
   store.rs        The state files, the keychain, cleaning up after a cut-off run
   commands.rs     The Tauri commands: thin, they only hand over

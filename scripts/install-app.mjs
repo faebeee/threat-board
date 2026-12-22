@@ -31,16 +31,13 @@ function writable(dir) {
   }
 }
 
-// Update packages are signed in the release workflow; a local build has no signing key and needs none.
-const local = ["--config", JSON.stringify({ bundle: { createUpdaterArtifacts: false } })];
-
 if (process.platform !== "darwin") {
-  run("pnpm", ["tauri", "build", ...local]);
+  run("pnpm", ["tauri", "build"]);
   console.log(`\nBuilt the installers of ${productName} in ${bundles}. Run the one for your system to install it.`);
   process.exit(0);
 }
 
-run("pnpm", ["tauri", "build", "--bundles", "app", ...local]);
+run("pnpm", ["tauri", "build", "--bundles", "app"]);
 const built = join(bundles, "macos", `${productName}.app`);
 if (!existsSync(built)) {
   console.error(`The build finished, but ${built} is missing.`);

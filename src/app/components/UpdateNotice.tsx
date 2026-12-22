@@ -1,21 +1,14 @@
-import { api, useSnapshot } from "@/shared/api";
+import { openExternal, useSnapshot } from "@/shared/api";
 import { useAction } from "@/shared/ui";
 
-/** Offers the new version of the app, when the backend found one, and installs it on request. */
+/** Says that a newer release of the app is out, when the backend found one, and opens its release page. */
 export function UpdateNotice() {
   const { update } = useSnapshot();
   const run = useAction();
   if (!update) return null;
-  if (update.installing) {
-    return (
-      <span className="update" role="status">
-        Installing version {update.version}…
-      </span>
-    );
-  }
   return (
-    <button className="update" title={update.error ?? (update.notes || undefined)} onClick={() => run(api.installUpdate())}>
-      Version {update.version} is ready · Restart to update
+    <button className="update" title="Pull the latest changes and run pnpm install:app to update" onClick={() => run(openExternal(update.url))}>
+      Version {update.version} is out · See what's new
     </button>
   );
 }

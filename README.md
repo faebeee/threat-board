@@ -51,7 +51,7 @@ Needs Node, pnpm and Rust.
 
 No builds are published: releases on GitHub carry the source and release notes only, you build the app from a clone of this repository, and CI only runs the tests. To update, pull the latest changes and run `pnpm install && pnpm install:app` again.
 
-The app can still ask GitHub Releases once a day whether there is a new version and offer "Restart to update", checking the download's signature against the public key built into the app. As releases carry no builds, it finds none. Turn the check off under Settings, Checks & alerts. Development builds never check.
+Once a day the app asks GitHub for the latest release of this repository. When it is newer than the version you run, you get a notification (once per version) and the status bar says "Version 0.6.0 is out · See what's new", which opens the release notes. The app installs nothing itself. Turn the check off under Settings, Checks & alerts. Development builds never check.
 
 ## GitHub repositories
 
@@ -317,7 +317,7 @@ A changed lockfile triggers a new scan. Everything is checked again on the inter
 | VS Code Marketplace, Open VSX | Ids of your installed editor extensions, at most once a week, when "Look up editor extensions" is on |
 | npm, PyPI, crates.io | Name and version of each installed package and global tool, once, to find its release date. Packages from private registries in `.npmrc` are left out. Can be turned off in Settings |
 | npm | Name and version of each direct npm dependency and of the version before it, once each, to see who published them. Packages from private registries in `.npmrc` are left out. Off with package health |
-| GitHub Releases | Nothing about your code: once a day, a request for the latest release's `latest.json`, to offer a new version of the app. Can be turned off in Settings |
+| GitHub (api.github.com) | Nothing about your code: once a day, a request for the latest release of this app's repository, to tell you about a new version. Can be turned off in Settings |
 | deps.dev | Names of direct dependencies and vulnerable packages (npm, PyPI, crates.io, Go, Maven, NuGet, RubyGems), at most once a week each, and their source repositories, for package health and release notes. Packages from private registries in `.npmrc` are left out. Can be turned off in Settings |
 | GitHub | Names of the actions you pin with "Apply on a new branch". For monitored GitHub repositories: the account's repository list when you open the picker, the branch head at each check, and git fetches of those repositories, signed with your token |
 | Package registries | Whatever your package manager sends when you apply a fix |

@@ -56,8 +56,6 @@ pub struct Engine<R: Runtime = Wry> {
     summary_job: tokio::sync::Mutex<()>,
     /// Every briefing written, newest first. Saved in their own file, next to the state.
     briefings: Mutex<Vec<briefing::Briefing>>,
-    /// A new version of the app that can be installed.
-    update: Mutex<Option<tauri_plugin_updater::Update>>,
     /// Id of the running fix, and the switch that stops it.
     fix: Mutex<Option<(String, watch::Sender<bool>)>>,
 }
@@ -90,7 +88,6 @@ impl<R: Runtime> Engine<R> {
             summary_job: Default::default(),
             briefings: Mutex::new(briefings),
             fix: Default::default(),
-            update: Default::default(),
             x_token: Mutex::new(x_token),
             github_token: Mutex::new(github_token),
             device_run: Default::default(),
@@ -145,10 +142,6 @@ impl<R: Runtime> Engine<R> {
 
     fn status(&self) -> MutexGuard<'_, board::Status> {
         self.status.lock().unwrap_or_else(|p| p.into_inner())
-    }
-
-    fn pending_update(&self) -> MutexGuard<'_, Option<tauri_plugin_updater::Update>> {
-        self.update.lock().unwrap_or_else(|p| p.into_inner())
     }
 
     fn x_token(&self) -> Option<String> {
