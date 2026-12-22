@@ -118,6 +118,7 @@ Derived data is computed in hooks next to the view that needs it. `useBoardView`
 - `system.ts`: opening links, picking folders, dropping folders on the window, dragging the window.
 - `types.ts`: the shapes the backend sends. They mirror the `serde` structs in Rust. When a Rust struct changes, change it here too.
 - `useLiveSnapshot`, `SnapshotProvider`, `useSnapshot`: the live board.
+- `demo.ts`, `demoData.ts`: demo mode, for screenshots. While it is on (`setDemo`, kept in local storage), `client.ts` answers every reading command from `demoData.ts`, refuses every change with `DEMO_REFUSAL` (a refresh and marking the board seen just do nothing), and `useLiveSnapshot` reloads and hides the backend's progress. The backend knows nothing of it. When a reading command is added, answer it in `demoInvoke` too, or demo mode refuses it.
 
 So a component never sees a command name or an event string. In tests, `src/test/setup.ts` mocks the Tauri modules once for every test.
 

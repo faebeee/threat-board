@@ -1,5 +1,6 @@
 import { screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { api, isDemo } from "@/shared/api";
 import { renderWithBoard } from "@/test/render";
 import { AppearanceSettings } from "./AppearanceSettings";
 
@@ -34,5 +35,18 @@ describe("AppearanceSettings", () => {
     expect(document.documentElement.dataset.mode).toBe("light");
     await user.click(screen.getByRole("button", { name: "Match the system" }));
     expect(localStorage.getItem("mode")).toBe("system");
+  });
+
+  it("turns demo data on and off, so the board shows the made-up projects", async () => {
+    const { user } = renderWithBoard(<AppearanceSettings />);
+    const box = screen.getByRole("checkbox", { name: /Show demo data instead of your projects/ });
+    expect(box).not.toBeChecked();
+    await user.click(box);
+    expect(box).toBeChecked();
+    expect(isDemo()).toBe(true);
+    expect((await api.snapshot()).folders.map((f) => f.name)).toContain("storefront");
+    await user.click(box);
+    expect(box).not.toBeChecked();
+    expect(isDemo()).toBe(false);
   });
 });

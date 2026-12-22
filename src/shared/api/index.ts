@@ -8,4 +8,5 @@ export { SnapshotProvider } from "./SnapshotProvider";
 export { useSnapshot } from "./snapshotContext";
 export { chooseSaveFile, dragWindow, onFolderDrop, openExternal, pickFolders } from "./system";
 export * from "./types";
+export { DEMO_REFUSAL, isDemo, setDemo, useDemo } from "./demo";
 export { useLiveSnapshot, type LiveSnapshot } from "./useLiveSnapshot";

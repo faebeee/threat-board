@@ -1,4 +1,5 @@
-import { invoke } from "@tauri-apps/api/core";
+import { invoke as tauriInvoke } from "@tauri-apps/api/core";
+import { demoInvoke, isDemo } from "./demo";
 import type {
   AgentPrompt,
   SoftwareScope,
@@ -19,6 +20,12 @@ import type {
   Trend,
   LevelHistory,
 } from "./types";
+
+/** Sends a command to the backend, or answers it from the demo data while demo mode is on. */
+function invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+  if (isDemo()) return demoInvoke<T>(command, args);
+  return args === undefined ? tauriInvoke<T>(command) : tauriInvoke<T>(command, args);
+}
 
 /**
  * Typed wrappers around the Tauri commands registered in `src-tauri/src/lib.rs`.

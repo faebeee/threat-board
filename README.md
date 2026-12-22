@@ -18,6 +18,8 @@ The start screen always shows the situation across all your projects; it has no 
 
 The rail on the left leads to the Board (every finding in lists), Exposure history, Briefings, the Situation room and Settings. Settings, Appearance picks one of five colour themes (Teal, Violet, Lime, Magenta, Graphite) and dark, light or the system's mode; the sun or moon in the title bar switches dark and light too. The choice is kept on this computer.
 
+For screenshots, Settings, Appearance can show **demo data** instead of your projects: five made-up projects (storefront, billing-api, ledger-service, insights and docs-site) with real, well-known advisories such as Log4Shell, made-up news, briefings and history. Your projects are still checked in the background, and nothing can be dismissed, fixed or changed until you turn it off. The switch is kept between restarts.
+
 ## Situation room
 
 A screen for a second monitor (⌘5): the exposure globe of every project fills it, with the threat level and the open findings by severity over it, the live intel about your code streams down the right edge, and the daily summary closes it at the bottom. Everything sits on one surface, divided only by thin lines. Click a severity to open the Board filtered to it, a report or a dot to open its details, and a project to bring the globe to it.
