@@ -19,7 +19,7 @@ export function BriefingList({ list, query, onQuery, selected, onSelect }: Brief
       <Panel.Header>
         <Panel.Title>Briefings</Panel.Title>
       </Panel.Header>
-      <Panel.Body className="stack tight">
+      <Panel.Body className="padded stack tight">
         <input
           type="search"
           aria-label="Search briefings"

@@ -34,7 +34,7 @@ export function HistoryView() {
         <Panel.Header>
           <Panel.Title>Was a package ever installed?</Panel.Title>
         </Panel.Header>
-        <Panel.Body className="stack">
+        <Panel.Body className="padded stack">
           <p className="hint narrow">
             Searches the lockfiles of every project as far back as its git history goes, on the current branch, and the changes not committed yet.
           </p>

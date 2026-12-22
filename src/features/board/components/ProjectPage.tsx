@@ -11,12 +11,14 @@ import { AgentPromptPanel } from "./AgentPromptPanel";
 import { BoardSheet } from "./BoardSheet";
 import { ChainFindings } from "./ChainFindings";
 import { DependencyCloud } from "./DependencyCloud";
+import { DependencyPaths } from "./DependencyPaths";
 import { DepthBars } from "./DepthBars";
 import { FindingsLine } from "./FindingsLine";
 import { PostureReadout, ProjectPosture } from "@/features/posture";
 import { ThreatReadout } from "./ThreatReadout";
 import { useBoardView } from "../hooks/useBoardView";
 import { useInventory } from "../hooks/useInventory";
+import { useStoredChoice } from "../hooks/useStoredChoice";
 import { useThreatHistory } from "../hooks/useThreatHistory";
 import { litBy, type MapFilter } from "../model/exposureMap";
 import { buildRings, byUrgency } from "../model/rings";
@@ -34,10 +36,13 @@ export interface ProjectPageProps {
   onSettings: () => void;
 }
 
+/** How the stage shows the dependencies: as a helix in 3D, or as the path to each finding. */
+const VIEWS = ["helix", "paths"] as const;
+
 /**
  * One project in detail (DESIGN_SPEC.md §16.13), on one surface like the situation room: its dependencies as a 3D
- * cloud with the threat level and open findings drawn over them, each finding with the chain that pulls it in and the
- * intel about it down the right edge, its open findings over time as a line under the cloud, then its lockfiles,
+ * helix, or as the path to each finding, with the threat level and open findings drawn over them, each finding with the chain that pulls it in and the
+ * intel about it down the right edge, its open findings over time as a line under them, then its lockfiles,
  * depth and changes, and a prompt that asks a coding agent to fix it, all divided only by hairlines.
  */
 export function ProjectPage({ folder, onScope, onBack, onOpenBoard, onSettings }: ProjectPageProps) {
@@ -47,6 +52,7 @@ export function ProjectPage({ folder, onScope, onBack, onOpenBoard, onSettings }
   const levels = useThreatHistory(folder?.id ?? null);
   const run = useAction();
   const [filter, setFilter] = useState<MapFilter>("vulnerable");
+  const [stage, setStage] = useStoredChoice("project-stage", VIEWS);
   const [sheet, setSheet] = useState<SheetTarget | null>(null);
   const posture = useRef<HTMLDivElement>(null);
   const reduced = useReducedMotion();
@@ -118,7 +124,7 @@ export function ProjectPage({ folder, onScope, onBack, onOpenBoard, onSettings }
           </button>
         </header>
 
-        <section className="pj-stage" aria-label="Dependencies">
+        <section className="pj-stage readout-stage" aria-label="Dependencies">
           <div className="hud">
             <ThreatReadout threat={view.threat} counts={view.counts} scope={folder.name} onSelect={(s) => onOpenBoard(s)} />
             <PostureReadout folderId={folder.id} onDetails={() => posture.current?.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" })} />
@@ -130,8 +136,24 @@ export function ProjectPage({ folder, onScope, onBack, onOpenBoard, onSettings }
               </ToggleGroup>
             </div>
           </div>
+          <div className="pj-view">
+            <ToggleGroup label="Show dependencies as" value={stage} onChange={setStage}>
+              <ToggleGroup.Item value="helix">Helix</ToggleGroup.Item>
+              <ToggleGroup.Item value="paths">Paths</ToggleGroup.Item>
+            </ToggleGroup>
+          </div>
           <div className="pj-rings">
-            <DependencyCloud name={folder.name} layout={rings} onOpen={(key) => setSheet({ kind: "package", key })} />
+            {stage === "paths" ? (
+              <DependencyPaths
+                name={folder.name}
+                layout={rings}
+                findings={findings}
+                newKeys={view.newKeys}
+                onOpen={(key) => setSheet({ kind: "package", key })}
+              />
+            ) : (
+              <DependencyCloud name={folder.name} layout={rings} onOpen={(key) => setSheet({ kind: "package", key })} />
+            )}
           </div>
           <FindingsLine project={folder.name} points={levels} />
           <div className="map-foot">
@@ -151,9 +173,16 @@ export function ProjectPage({ folder, onScope, onBack, onOpenBoard, onSettings }
               <span className="key-dot" data-level="critical" />
               Vulnerable
             </span>
+            {stage === "helix" && open.length > 0 && (
+              <button className="link-btn" onClick={() => setStage("paths")}>
+                See how they get in
+              </button>
+            )}
             <span className="spacer" />
             <span className="meta">
-              Each shell is one depth · a line traces how a vulnerable package gets in · drag to turn, scroll to zoom, select a finding to open it
+              {stage === "paths"
+                ? "Each column is one depth · a line traces how a vulnerable package gets in · select one to open it"
+                : "Each shell is one depth · drag to turn, scroll to zoom, select a finding to open it"}
             </span>
           </div>
         </section>

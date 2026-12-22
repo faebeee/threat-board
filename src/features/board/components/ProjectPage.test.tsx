@@ -86,18 +86,41 @@ describe("ProjectPage", () => {
 
   it("draws the cloud once the installed packages arrive", async () => {
     setup();
-    const rings = screen.getByRole("group", { name: /Dependency cloud/ });
+    const rings = screen.getByRole("group", { name: /Dependency helix/ });
     expect(rings).toHaveAccessibleName(/Direct: loading/);
     expect(await screen.findByRole("group", { name: /Direct: 2 packages, 1 vulnerable/ })).toBeInTheDocument();
   });
 
   it("opens a finding's details from the cloud and from the list", async () => {
     const { user } = setup();
-    await user.click(within(screen.getByRole("group", { name: /Dependency cloud/ })).getByRole("button", { name: /^lodash/ }));
+    await user.click(within(screen.getByRole("group", { name: /Dependency helix/ })).getByRole("button", { name: /^lodash/ }));
     expect(await screen.findByRole("dialog")).toHaveTextContent("lodash");
     await user.keyboard("{Escape}");
     await user.click(within(screen.getByRole("list", { name: "Findings" })).getByRole("button", { name: /qs/ }));
     expect(await screen.findByRole("dialog")).toHaveTextContent("qs");
+  });
+
+  it("switches the stage to the paths, opens a finding from them, and keeps the choice", async () => {
+    localStorage.removeItem("project-stage");
+    const { user, unmount } = setup();
+    const views = screen.getByRole("group", { name: "Show dependencies as" });
+    expect(within(views).getByRole("button", { name: "Helix" })).toHaveAttribute("aria-pressed", "true");
+    await user.click(within(views).getByRole("button", { name: "Paths" }));
+    expect(screen.queryByRole("group", { name: /Dependency helix/ })).not.toBeInTheDocument();
+    const paths = await screen.findByRole("list", { name: "Paths to 2 findings" });
+    await user.click(within(paths).getByRole("button", { name: /^qs/ }));
+    expect(await screen.findByRole("dialog")).toHaveTextContent("qs");
+    unmount();
+    setup();
+    expect(screen.getByRole("list", { name: "Paths to 2 findings" })).toBeInTheDocument();
+    localStorage.removeItem("project-stage");
+  });
+
+  it("leads from the helix to the paths", async () => {
+    const { user } = setup();
+    await user.click(screen.getByRole("button", { name: "See how they get in" }));
+    expect(screen.getByRole("list", { name: "Paths to 2 findings" })).toBeInTheDocument();
+    localStorage.removeItem("project-stage");
   });
 
   it("dims what the filter does not light", async () => {
@@ -126,7 +149,7 @@ describe("ProjectPage", () => {
     const stage = screen.getByRole("region", { name: "Dependencies" });
     expect(within(stage).getByText("Threat level · shop")).toBeInTheDocument();
     expect(within(stage).getByRole("list", { name: "Open findings: 2 packages" })).toBeInTheDocument();
-    expect(within(stage).getByRole("group", { name: /Dependency cloud/ })).toBeInTheDocument();
+    expect(within(stage).getByRole("group", { name: /Dependency helix/ })).toBeInTheDocument();
     const side = screen.getByRole("complementary", { name: "Findings in shop" });
     expect(within(side).getByRole("list", { name: "Findings" })).toBeInTheDocument();
     expect(within(side).getByRole("group", { name: "Intel about shop" })).toBeInTheDocument();

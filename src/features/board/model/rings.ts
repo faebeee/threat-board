@@ -4,7 +4,7 @@
  * circle centred on the project, or on the cluster of projects, the same for the same packages every time.
  */
 import type { InstalledPackage, PackageRow, Severity } from "@/shared/api";
-import { hash, urgencyRank } from "./exposureMap";
+import { hash, unit, urgencyRank } from "./exposureMap";
 import { monogram } from "./globe";
 
 /** The rings from the inside out: what the project declares, what that pulls in, deeper still, and development only. */
@@ -119,7 +119,6 @@ export interface ClusterInput {
 
 const TAU = Math.PI * 2;
 const GOLDEN = Math.PI * (3 - Math.sqrt(5));
-const unit = (text: string) => hash(text) / 4294967296;
 const SEVERITY_ORDER: Severity[] = ["critical", "high", "moderate", "low", "unknown"];
 /** Findings closer than this (radians) are pushed apart, so their labels do not sit on each other. */
 const MIN_GAP = 0.32;
@@ -148,8 +147,7 @@ export function buildCluster({
 }): RingsLayout {
   const spots = clusterSpots(projects.length);
   const placed = projects.map((p, i): RingProject => {
-    const worst = p.rows.filter(lit).sort((a, b) => SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity))[0];
-    return { id: p.id, name: p.name, monogram: monogram(p.name), machine: p.machine ?? false, level: worst?.severity, ...spots[i] };
+    return { id: p.id, name: p.name, monogram: monogram(p.name), machine: p.machine ?? false, level: worstSeverity(p.rows.filter(lit)), ...spots[i] };
   });
   const sources = projects.map((p, i) => ({ id: p.id, at: { x: placed[i].x, y: placed[i].y }, installed: p.installed, rows: p.rows }));
   return { projects: placed, ...layoutRings(sources, lit, maxDots) };
@@ -271,6 +269,11 @@ function layoutRings(sources: Source[], lit: (row: PackageRow) => boolean, maxDo
 
   const vulnerableCount = Object.fromEntries(RINGS.map((r) => [r, findings.filter((f) => f.ring === r).length])) as Record<Ring, number>;
   return { dots, findings, counts, vulnerable: vulnerableCount };
+}
+
+/** The worst severity among `rows`, which colours a project's emblem, or undefined when there are none. */
+export function worstSeverity(rows: PackageRow[]): Severity | undefined {
+  return SEVERITY_ORDER.find((s) => rows.some((r) => r.severity === s));
 }
 
 /** Orders findings for the list: lit ones first, then act-now, then by severity and name. */

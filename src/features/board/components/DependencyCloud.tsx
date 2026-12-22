@@ -4,7 +4,7 @@ import { buildCloud, cloudSummary, dragTurn, hit, zoomBy, type CloudTarget } fro
 import { drawCloud } from "../model/cloudDraw";
 import { monogram } from "../model/globe";
 import type { MapColors } from "../model/globeDraw";
-import type { RingsLayout } from "../model/rings";
+import { worstSeverity, type RingsLayout } from "../model/rings";
 import type { Camera } from "../model/sphere";
 
 export interface DependencyCloudProps {
@@ -49,8 +49,8 @@ function readColors(el: Element): MapColors {
 }
 
 /**
- * The dependency cloud (DESIGN_SPEC.md §16.13): the project as a lit core in the middle and its installed packages as
- * a breathing cloud of dots around it, one shell per depth, with each finding glowing in its severity's colour at the
+ * The dependency helix (DESIGN_SPEC.md §16.13): the project as a lit core in the middle and its installed packages as
+ * a breathing helix of dots winding round it, one shell per depth, with each finding glowing in its severity's colour at the
  * end of the chain that pulls it in. Drag to turn it, scroll to zoom; it spins slowly when left alone and holds still
  * with Reduce Motion. Each finding is also a button, reachable from the keyboard, that lights its chain and opens it.
  */
@@ -67,7 +67,7 @@ export function DependencyCloud({ name, layout, onOpen = () => {}, compact = fal
   const dragging = useRef<{ x: number; y: number; moved: boolean } | null>(null);
   const targets = useRef<CloudTarget[]>([]);
   const kick = useRef<() => void>(() => {});
-  const level = cloud.findings.find((f) => f.lit)?.row.severity ?? null;
+  const level = worstSeverity(cloud.findings.filter((f) => f.lit).map((f) => f.row)) ?? null;
   // The loop reads the newest values without starting again on each change.
   const latest = useRef({ cloud, pointed, level, name });
   useEffect(() => {
@@ -164,14 +164,14 @@ export function DependencyCloud({ name, layout, onOpen = () => {}, compact = fal
 
   if (compact) {
     return (
-      <div className="cloud" data-compact role="img" aria-label={label ?? `Dependency cloud of ${name}`}>
+      <div className="cloud" data-compact role="img" aria-label={label ?? `Dependency helix of ${name}`}>
         <canvas ref={canvas} className="cloud-canvas" aria-hidden="true" />
       </div>
     );
   }
 
   return (
-    <div className="cloud" role="group" aria-label={`Dependency cloud of ${name}. ${cloudSummary(layout)}.`}>
+    <div className="cloud" role="group" aria-label={`Dependency helix of ${name}. ${cloudSummary(layout)}.`}>
       <canvas
         ref={canvas}
         className="cloud-canvas"
@@ -210,7 +210,7 @@ export function DependencyCloud({ name, layout, onOpen = () => {}, compact = fal
           if (!dragging.current) point(null);
         }}
       />
-      <ul className="sr" aria-label="Findings in the cloud">
+      <ul className="sr" aria-label="Findings in the helix">
         {cloud.findings.map((f) => (
           <li key={f.row.key}>
             <button onFocus={() => point(f.row.key)} onBlur={() => point(null)} onClick={() => onOpen(f.row.key)}>

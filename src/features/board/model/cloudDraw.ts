@@ -1,5 +1,5 @@
 /**
- * Draws the dependency cloud (DESIGN_SPEC.md §16.13) on a 2D canvas: a glow, faint threads from the project to what
+ * Draws the dependency helix (DESIGN_SPEC.md §16.13) on a 2D canvas: a glow, faint threads from the project to what
  * it declares, every package as a dot that fades with distance, the project as a lit core, and the findings with
  * their chains, back to front. Pure apart from the context it draws on, so tests can record the calls.
  */

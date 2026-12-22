@@ -23,6 +23,17 @@ export function hash(text: string): number {
   return h >>> 0;
 }
 
+/**
+ * A stable number from 0 up to 1 for `text`. Texts that are nearly the same, such as `a#x` and `a#y`, get unrelated
+ * numbers: `hash` alone keeps them close together, so the result is mixed once more (murmur3's last step).
+ */
+export function unit(text: string): number {
+  let h = hash(text);
+  h = Math.imul(h ^ (h >>> 16), 0x85ebca6b);
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
 /** A small seeded random number generator (mulberry32): the same seed gives the same map every time. */
 export function seeded(seed: number): () => number {
   let a = seed >>> 0;

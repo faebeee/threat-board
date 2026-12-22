@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { InstalledPackage } from "@/shared/api";
 import { makePackage } from "@/test/fixtures";
-import { arcPath, BAND, buildCluster, buildRings, byUrgency, clusterSpots, CORE_RADIUS, polar, RING_RADIUS, ringOf, round } from "./rings";
+import { arcPath, BAND, buildCluster, buildRings, byUrgency, clusterSpots, CORE_RADIUS, polar, RING_RADIUS, ringOf, round, worstSeverity } from "./rings";
 
 const pkg = (name: string, o: Partial<InstalledPackage> = {}): InstalledPackage => ({
   ecosystem: "npm",
@@ -117,6 +117,23 @@ describe("buildRings", () => {
     expect(rings.dots.filter((d) => d.ring === "indirect")).toHaveLength(75);
     expect(rings.dots.filter((d) => d.ring === "direct")).toHaveLength(25);
     expect(rings.counts?.indirect).toBe(300);
+  });
+
+  it("keeps the dots it does draw all the way round the project", () => {
+    const many = Array.from({ length: 1200 }, (_, i) => pkg(`p${i}`, { via: ["a"] }));
+    const { dots } = buildRings({ installed: many, rows: [], lit: all, maxDots: 300 });
+    const quarters = [0, 0, 0, 0];
+    for (const d of dots) quarters[(d.x < 0 ? 1 : 0) + (d.y < 0 ? 2 : 0)]++;
+    // Evenly spread, each quarter gets 75.
+    expect(Math.min(...quarters)).toBeGreaterThan(45);
+  });
+});
+
+describe("worstSeverity", () => {
+  it("finds the worst, whatever the order, and nothing without findings", () => {
+    expect(worstSeverity([micromatch, next])).toBe("critical");
+    expect(worstSeverity([micromatch])).toBe("moderate");
+    expect(worstSeverity([])).toBeUndefined();
   });
 });
 

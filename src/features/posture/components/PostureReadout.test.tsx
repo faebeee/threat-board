@@ -14,8 +14,8 @@ describe("PostureReadout", () => {
     renderWithBoard(<PostureReadout />);
     expect(stats()).toEqual([
       ["12%", "Exploit chance", "hot"],
-      ["1", "Past target", "warm"],
       ["0", "Exploited", null],
+      ["1", "Past target", "warm"],
       ["100%", "Checked", null],
     ]);
     expect(screen.queryByRole("button", { name: "Details" })).toBeNull();
@@ -31,8 +31,8 @@ describe("PostureReadout", () => {
     const { user } = renderWithBoard(<PostureReadout folderId="/work/shop" onDetails={onDetails} />, { snapshot });
     expect(stats()).toEqual([
       ["—", "Exploit chance", null],
-      ["1", "Past target", "warm"],
       ["1", "Exploited", "hot"],
+      ["1", "Past target", "warm"],
       ["75%", "Checked", "warm"],
     ]);
     expect(screen.getByText(/Installed while exploited in attacks, the longest for 4 days/)).toBeInTheDocument();

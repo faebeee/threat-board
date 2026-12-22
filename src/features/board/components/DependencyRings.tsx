@@ -12,6 +12,7 @@ import {
   RINGS,
   round,
   SCALE_RADIUS,
+  worstSeverity,
   type RingFinding,
   type RingProject,
   type RingsLayout,
@@ -120,7 +121,7 @@ export function DependencyRings({ name, layout, onOpen, onProject, selected = nu
       <circle r={round(extent)} className="ring-core-glow" aria-hidden="true" />
       {projects.length === 0 ? (
         <g aria-hidden="true">
-          <Emblem letters={monogram(name)} level={findings.find((f) => f.lit)?.row.severity} />
+          <Emblem letters={monogram(name)} level={worstSeverity(findings.filter((f) => f.lit).map((f) => f.row))} />
         </g>
       ) : (
         projects.map((p) => {

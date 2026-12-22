@@ -45,7 +45,7 @@ export function SituationRoom({ busy, onOpenBoard, onOpenBriefings, onOpenProjec
 
   return (
     <div className="instrument room">
-      <section className="room-stage" aria-label="Exposure">
+      <section className="room-stage readout-stage" aria-label="Exposure">
         <div className="hud">
           <ThreatReadout threat={view.threat} counts={view.counts} scope="all projects" onSelect={(s) => onOpenBoard(s)} />
           <PostureReadout />

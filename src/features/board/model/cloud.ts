@@ -1,13 +1,13 @@
 /**
- * The dependency cloud (DESIGN_SPEC.md §16.13): a project's installed packages as dots in 3D shells around it, one
- * shell per depth, and its findings with the chains that pull them in. It takes the rings' layout, so the depth of
+ * The dependency helix (DESIGN_SPEC.md §16.13): a project's installed packages as dots in a helix that winds round it
+ * in 3D shells, one shell per depth, and its findings with the chains that pull them in. It takes the rings' layout, so the depth of
  * each package, the findings and their chains are worked out once, and gives each package a spot in space that is the
  * same every time. `wobble` makes the cloud breathe like something alive; `see` projects a point with perspective.
  */
 import type { PackageRow } from "@/shared/api";
 import { plural } from "@/shared/lib/format";
 import { SEVERITY_LABEL } from "@/shared/lib/severity";
-import { hash } from "./exposureMap";
+import { unit } from "./exposureMap";
 import { RING_LABEL, RINGS, type Ring, type RingsLayout } from "./rings";
 import { fibonacci, normalize, slerp, turn, type Camera, type Stage, type Vec3 } from "./sphere";
 
@@ -20,13 +20,18 @@ const JITTER = 0.07;
 /** How far away the eye is, in cloud radii: the nearer, the stronger the perspective. */
 const EYE = 3.2;
 
-const unit = (text: string) => hash(text) / 4294967296;
+/** How far a dot may sit beside the helix, in radians round the axis, so it reads as a band of dots and not as a wire. */
+export const BAND_WIDTH = 0.7;
 
-/** A direction for `key`, spread evenly over the sphere and the same for the same key every time. */
+/**
+ * A direction for `key` on the helix: one turn round the upright axis from top to bottom, the same for the same key
+ * every time. Most dots sit near the middle of the band. Every shell winds in step, so the shells form one helix.
+ */
 export function direction(key: string): Vec3 {
-  const y = 1 - 2 * unit(`${key}#y`);
+  const down = unit(`${key}#y`);
+  const y = 1 - 2 * down;
   const r = Math.sqrt(Math.max(0, 1 - y * y));
-  const t = 2 * Math.PI * unit(`${key}#t`);
+  const t = 2 * Math.PI * down + (unit(`${key}#t`) + unit(`${key}#s`) - 1) * BAND_WIDTH;
   return { x: r * Math.cos(t), y, z: r * Math.sin(t) };
 }
 
@@ -68,7 +73,7 @@ export interface Cloud {
 }
 
 /**
- * Places the rings' packages in space. Dots take a direction from their key and the radius of their depth's shell,
+ * Places the rings' packages in space. Dots take a direction on the helix from their key and the radius of their depth's shell,
  * give or take a little. Findings are spread evenly, so none hides another, on the shell of their depth; the packages
  * of their chain lie between the project and them, bending a little towards where they sit themselves.
  */

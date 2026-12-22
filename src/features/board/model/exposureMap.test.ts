@@ -1,12 +1,23 @@
 import { describe, expect, it } from "vitest";
 import { makeFolder, makePackage } from "@/test/fixtures";
 import { MACHINE_ID } from "@/shared/lib/folders";
-import { findingsLine, hash, litBy, mapProjects, seeded, urgencyRank } from "./exposureMap";
+import { findingsLine, hash, litBy, mapProjects, seeded, unit, urgencyRank } from "./exposureMap";
 
 describe("exposure map helpers", () => {
   it("hashes text stably", () => {
     expect(hash("lodash")).toBe(hash("lodash"));
     expect(hash("lodash")).not.toBe(hash("lodas"));
+  });
+
+  it("gives nearly equal texts unrelated numbers from 0 up to 1", () => {
+    const names = Array.from({ length: 400 }, (_, i) => `npm|package-${i}@1.0.0`);
+    const a = names.map((n) => unit(`${n}#a`));
+    const b = names.map((n) => unit(`${n}#b`));
+    expect([...a, ...b].every((x) => x >= 0 && x < 1)).toBe(true);
+    // Unrelated numbers are a third apart on average.
+    const apart = a.reduce((sum, x, i) => sum + Math.abs(x - b[i]), 0) / names.length;
+    expect(apart).toBeGreaterThan(0.28);
+    expect(unit("lodash")).toBe(unit("lodash"));
   });
 
   it("gives the same numbers for the same seed, between 0 and 1", () => {

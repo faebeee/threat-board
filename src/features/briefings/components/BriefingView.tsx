@@ -21,7 +21,7 @@ export function BriefingView({ briefing: b, onOpen, canOpen }: BriefingViewProps
         <Panel.Title>{briefingDay(b)}</Panel.Title>
         <span className="hint">{periodLabel(b.from, b.to)}</span>
       </Panel.Header>
-      <Panel.Body className="stack">
+      <Panel.Body className="padded stack">
         <p className="briefing-headline">{b.headline}</p>
         {b.points.length > 0 && (
           <div className="briefing-narrative">

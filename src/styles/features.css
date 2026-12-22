@@ -145,7 +145,7 @@
 .pc-title .meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pc-new { height: 20px; padding: 0 7px; display: inline-flex; align-items: center; border-radius: 999px; background: var(--accent-wash); color: var(--accent); font-family: var(--sans); font-size: 11px; font-weight: 600; }
 .pc-body { display: flex; align-items: center; gap: 16px; }
-/* The project's dependency cloud in small (DependencyCloud, compact): a picture that breathes, not a control. */
+/* The project's dependency helix in small (DependencyCloud, compact): a picture that breathes, not a control. */
 .pc-cloud { position: relative; width: 136px; height: 136px; flex: none; margin: -8px -4px -8px -8px; }
 .cloud[data-compact] .cloud-canvas { cursor: inherit; pointer-events: none; }
 .pc-facts { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
@@ -282,20 +282,117 @@
 .pj-lockfiles .mono { font-size: 12.5px; }
 .pj-warning { font-size: 12px; color: var(--high-text); }
 .pj-lockfiles + .hint { margin-top: 10px; }
-.pj-stage { grid-area: stage; position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; container: stage / inline-size; }
+.pj-stage { grid-area: stage; position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; container: stage / size; }
 .pj-rings { position: relative; flex: 1; min-height: 0; margin: 14px 24px 0; }
-/* The dependency cloud (DependencyCloud) fills its box; the canvas draws it centred and as large as the box allows. */
+/* The dependency helix (DependencyCloud) fills its box; the canvas draws it centred and as large as the box allows. */
 .cloud { position: absolute; inset: 0; border-radius: 12px; }
 .cloud-canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
 .cloud-canvas[data-pointing] { cursor: pointer; }
 .cloud-canvas:active { cursor: grabbing; }
 /* The findings' buttons are read out but not seen; while one has the keyboard, the cloud shows the focus ring. */
 .cloud:has(button:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
-/* On a wide stage the readout floats over the left and the cloud keeps clear of it; on a narrow one it sits above it. */
-@container stage (min-width: 820px) {
-  .pj-rings { margin-left: min(340px, 34cqi); }
+/* The switch between the helix and the paths, in the stage's top right corner. */
+.pj-view { position: absolute; z-index: 1; top: 16px; right: 22px; }
+.pj-view .segmented { background: color-mix(in srgb, var(--bg) 55%, transparent); }
+/*
+ * The paths (DependencyPaths): four columns by depth, a dot for every package on top and a row for every finding below.
+ * The fan of lines on the left and the rows' height are drawn to the sizes in DependencyPaths.tsx.
+ */
+.paths { position: absolute; inset: 40px 0 0 44px; overflow: hidden auto; overscroll-behavior: contain; }
+.paths-depths { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0 0 0 56px; padding: 0; list-style: none; }
+.paths-depths li { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 0 12px 10px 4px; }
+.paths-depths .section-label { margin: 0; font-size: 10.5px; letter-spacing: 0.06em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.paths-count { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 8px; font-size: 12px; color: var(--crit-text); }
+.paths-count strong { font-family: var(--display); font-size: 20px; font-weight: 300; line-height: 1.2; font-variant-numeric: tabular-nums; color: var(--text); }
+.paths-dots { display: block; width: 100%; max-width: 190px; }
+.paths-dots path { fill: none; stroke: var(--accent); stroke-width: 0.55; stroke-linecap: round; stroke-opacity: 0.9; }
+[data-ring="indirect"] .paths-dots path { stroke-opacity: 0.6; }
+[data-ring="deep"] .paths-dots path { stroke-opacity: 0.4; }
+[data-ring="dev"] .paths-dots path { stroke: var(--muted); stroke-opacity: 0.6; }
+.paths [data-level] { --sev: var(--muted); --sev-text: var(--text-2); }
+.paths [data-level="critical"] { --sev: var(--crit); --sev-text: var(--crit-text); }
+.paths [data-level="high"] { --sev: var(--high); --sev-text: var(--high-text); }
+.paths [data-level="moderate"] { --sev: var(--med); --sev-text: var(--med-text); }
+.paths [data-level="low"] { --sev: var(--low); --sev-text: var(--low-text); }
+.paths-dots circle { fill: var(--sev); }
+.paths-rows { display: grid; grid-template-columns: 56px minmax(0, 1fr); }
+.paths-rows ul { margin: 0; padding: 0; list-style: none; }
+.paths-fan { display: block; overflow: visible; }
+.path-line { fill: none; stroke: var(--sev); stroke-width: 1.5; stroke-opacity: 0.6; }
+.path-line[data-act] { stroke-width: 2.5; stroke-opacity: 0.95; }
+.path-line[data-ring="dev"] { stroke-dasharray: 4 4; }
+.path-line[data-dim] { stroke-opacity: 0.2; }
+.paths-core { fill: var(--chrome); stroke: var(--sev, var(--accent)); stroke-width: 2; }
+.paths-fan text { font-family: var(--display); font-size: 14px; font-weight: 600; text-anchor: middle; fill: var(--text); }
+.path-row {
+  position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: center; width: 100%; height: 44px; padding: 0;
+  border: 0; border-radius: 0 10px 10px 0; background: none; color: var(--text); text-align: left; cursor: pointer;
 }
-@container stage (max-width: 819.98px) {
+.path-row[data-act] { background: color-mix(in srgb, var(--sev) 9%, transparent); }
+.path-row:hover { background: var(--hover); }
+.path-row:focus-visible { outline-offset: -2px; }
+.path-row[data-dim] { opacity: 0.4; }
+.path-row > * { grid-row: 1; }
+/* The line from the fan to the finding's dot, which sits 10 px into its column. */
+.path-track { position: absolute; left: 0; top: 50%; width: 10px; border-top: 1.5px solid color-mix(in srgb, var(--sev) 60%, transparent); translate: 0 -50%; }
+.path-row[data-act] .path-track { border-top: 2.5px solid var(--sev); }
+.path-row[data-ring="indirect"] .path-track { width: calc(25% + 10px); }
+.path-row[data-ring="deep"] .path-track { width: calc(50% + 10px); }
+.path-row[data-ring="dev"] .path-track { width: calc(75% + 10px); border-top-style: dashed; }
+.path-row [data-ring="direct"] { grid-column: 1; }
+.path-row [data-ring="indirect"] { grid-column: 2; }
+.path-row [data-ring="deep"] { grid-column: 3; }
+.path-row [data-ring="dev"] { grid-column: 4; }
+/* Nothing follows a finding in its row but the reason of one to act on now, so its name may take the rest of the row. */
+.path-row .path-end { grid-column-end: -1; }
+.path-row[data-act][data-ring="direct"] .path-end { grid-column-end: 2; }
+.path-step { position: relative; align-self: stretch; padding: 4px 6px 0 18px; font-size: 11.5px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.path-step::before { content: ""; position: absolute; left: 6px; top: 50%; width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--sev); background: var(--chrome); translate: 0 -50%; }
+.path-end { position: relative; display: flex; flex-direction: column; min-width: 0; padding: 0 4px 0 24px; }
+.path-end::before { content: ""; position: absolute; left: 4px; top: 50%; width: 13px; height: 13px; border-radius: 50%; background: var(--sev); box-shadow: 0 0 0 5px color-mix(in srgb, var(--sev) 20%, transparent); translate: 0 -50%; }
+.path-name { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 12.5px; line-height: 1.3; }
+.path-name strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.path-parent { flex: none; font-size: 11.5px; color: var(--text-2); }
+.path-fix { display: flex; gap: 8px; font-size: 11.5px; line-height: 1.3; color: var(--muted); white-space: nowrap; }
+.path-score { color: var(--sev-text); font-variant-numeric: tabular-nums; }
+.path-why { grid-column: 2 / -1; padding: 0 10px 0 4px; font-size: 12px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.path-why strong { margin-right: 6px; color: var(--sev-text); }
+.paths-quiet, .paths-scale { margin: 8px 0 0 60px; }
+/*
+ * On a wide stage the readout floats over the left with all its numbers in one column, each with its label beside it,
+ * and the cloud or the globe keeps clear of it. On a narrow stage the numbers go back to rows; on the project detail the
+ * readout then sits above the cloud. The project detail and the situation room share this (.readout-stage).
+ */
+@container stage (min-width: 680px) {
+  .pj-rings { margin-left: 250px; }
+  .room .map-stage { width: auto; margin-left: 250px; }
+  .readout-stage .hud { max-width: 340px; }
+  .readout-stage .readout-counts, .readout-stage .readout-posture, .readout-stage .readout-posture ul { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 0; width: 200px; }
+  .readout-stage .readout-counts li + li, .readout-stage .readout-posture li + li { border-left: 0; }
+  .readout-stage .readout-counts li button, .readout-stage .readout-posture li {
+    display: grid; grid-template-columns: 68px minmax(0, 1fr); column-gap: 14px; align-items: baseline; width: 100%; padding: 3px 0;
+  }
+  .readout-stage .readout-counts .n, .readout-stage .readout-posture .n { font-size: 26px; line-height: 1.15; }
+  .readout-stage .readout-counts .k, .readout-stage .readout-posture .k { font-size: 13px; letter-spacing: 0; text-transform: none; color: var(--text-2); }
+  .readout-stage .readout-counts button:hover .k, .readout-stage .readout-counts button:focus-visible .k { color: var(--text); }
+  .readout-stage .readout-posture .link-btn { align-self: flex-start; margin: 6px 0 0 82px; }
+}
+/* Narrow columns: the reason keeps clear of the fixed version, and the last column has room for the finding and its fix only. */
+@container stage (max-width: 900px) {
+  .path-why { padding-left: 28px; }
+  .path-row[data-ring="dev"] :is(.path-parent, .path-score) { display: none; }
+}
+/* Without the readout beside them the paths take the whole width. */
+@container stage (max-width: 679.98px) { .paths { left: 0; } }
+/* On a low stage the column closes up, so it ends above the findings line or the legend. */
+@container stage (min-width: 680px) and (max-height: 680px) {
+  .readout-stage .hud { gap: 6px; padding-top: 12px; }
+  .readout-stage .readout-posture { padding-top: 6px; }
+  .readout-stage .readout-counts li button, .readout-stage .readout-posture li { padding: 1px 0; }
+  .readout-stage .readout-counts .n, .readout-stage .readout-posture .n { font-size: 20px; }
+  .readout-stage .readout-posture .link-btn { margin-top: 2px; }
+}
+@container stage (max-width: 679.98px) {
   .pj-stage .hud { position: static; max-width: none; padding-bottom: 0; }
 }
 /*
@@ -443,7 +540,7 @@
 .depth-meter::-moz-meter-bar { background: var(--accent); border-radius: 3px; }
 
 @container workspace (max-width: 1099.98px) {
-  .pj-surface { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto clamp(540px, 70vh, 760px) auto auto auto auto; grid-template-areas: "head" "stage" "side" "strip" "posture" "prompt"; }
+  .pj-surface { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto clamp(560px, 70vh, 760px) auto auto auto auto; grid-template-areas: "head" "stage" "side" "strip" "posture" "prompt"; }
   .pj-side { height: auto; min-height: 0; max-height: 560px; border-left: 0; border-top: 1px solid var(--line-soft); }
 }
 @container workspace (max-width: 759.98px) {
@@ -573,7 +670,7 @@
   grid-template-rows: minmax(0, 1fr) auto;
   grid-template-areas: "stage intel" "summary intel";
 }
-.room-stage { grid-area: stage; position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; container: stage / inline-size; }
+.room-stage { grid-area: stage; position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; container: stage / size; }
 /* The callouts give way to the readout when the stage gets narrow: first the top one, then both. */
 @container stage (max-width: 779.98px) {
   .room .map-callout[data-at="top"] { display: none; }

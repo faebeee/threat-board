@@ -24,7 +24,7 @@ export interface ProjectCardProps {
 const CARD_DOTS = 400;
 
 /**
- * One project on the overview (DESIGN_SPEC.md §16.4): its worst finding, its dependency cloud in small, its open
+ * One project on the overview (DESIGN_SPEC.md §16.4): its worst finding, its dependency helix in small, its open
  * findings by severity and how their count moved over two weeks, and the one thing to do next.
  */
 export function ProjectCard({ project, installed, onOpen, onOpenProject }: ProjectCardProps) {
@@ -63,7 +63,7 @@ export function ProjectCard({ project, installed, onOpen, onOpenProject }: Proje
 
       <div className="pc-body">
         <div className="pc-cloud">
-          <DependencyCloud name={folder.name} layout={layout} compact label={`Dependency cloud of ${folder.name}: ${plural(total, "vulnerable package")}`} />
+          <DependencyCloud name={folder.name} layout={layout} compact label={`Dependency helix of ${folder.name}: ${plural(total, "vulnerable package")}`} />
         </div>
         <div className="pc-facts">
           <div className="pc-counts">

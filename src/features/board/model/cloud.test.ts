@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { InstalledPackage } from "@/shared/api";
 import { makePackage } from "@/test/fixtures";
-import { buildCloud, cloudSummary, direction, dragTurn, findingLabel, hit, placeAt, see, SHELL, wobble, zoomBy } from "./cloud";
+import { BAND_WIDTH, buildCloud, cloudSummary, direction, dragTurn, findingLabel, hit, placeAt, see, SHELL, wobble, zoomBy } from "./cloud";
 import { buildRings } from "./rings";
 import { angleBetween } from "./sphere";
 
@@ -38,6 +38,20 @@ describe("buildCloud", () => {
     }
     expect(buildCloud(layout).dots).toEqual(cloud.dots);
     expect(direction("lodash")).not.toEqual(direction("express"));
+  });
+
+  it("winds the packages round the project once as a helix, from top to bottom", () => {
+    const dirs = Array.from({ length: 800 }, (_, i) => direction(`npm|package-${i}@1.0.${i % 7}`));
+    const TAU = 2 * Math.PI;
+    for (const d of dirs) {
+      // The higher a dot, the earlier in the turn: its angle follows its height, give or take the band's width.
+      const off = Math.atan2(d.z, d.x) - (TAU * (1 - d.y)) / 2;
+      expect(Math.abs(off - TAU * Math.round(off / TAU))).toBeLessThanOrEqual(BAND_WIDTH + 1e-9);
+    }
+    // It is filled along its whole length: evenly spread, each eighth gets 100.
+    const parts = Array.from({ length: 8 }, () => 0);
+    for (const d of dirs) parts[Math.min(7, Math.floor((1 - d.y) * 4))]++;
+    expect(Math.min(...parts)).toBeGreaterThan(65);
   });
 
   it("spreads the findings apart and lays their chains out from the project towards them", () => {
