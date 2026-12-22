@@ -1,4 +1,4 @@
-/* Situation Board — tokens and components from DESIGN_SPEC.md. Several colour themes, each dark or light. */
+/* Threat Board — tokens and components from DESIGN_SPEC.md. Several colour themes, each dark or light. */
 /*
  * Colour themes (DESIGN_SPEC.md §16.2), chosen in Settings › Appearance and set as data-theme on <html>, each in a dark
  * and a light mode (data-mode). Each sets

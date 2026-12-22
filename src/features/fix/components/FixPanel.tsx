@@ -48,8 +48,8 @@ export function FixPanel({ target }: FixPanelProps) {
       ) : (
         <>
           <p className="hint">
-            Situation Board can do this on a new git branch. It works in a temporary copy, so your files and your current branch stay as they are, and nothing
-            is pushed.
+            Threat Board can do this on a new git branch. It works in a temporary copy, so your files and your current branch stay as they are, and nothing is
+            pushed.
           </p>
           {plan.tests && (
             <label className="check-row">

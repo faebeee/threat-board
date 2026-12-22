@@ -28,7 +28,7 @@ export function FirstRun({ onChoose, onGithub }: FirstRunProps) {
             <Icon name="folder" size={40} color="var(--accent)" width={1.6} />
             <Panel.Title level={1}>Link your first project</Panel.Title>
             <p>
-              Drop a project folder anywhere on this window, choose one, or monitor a repository on GitHub. Situation Board reads its lockfiles, checks every
+              Drop a project folder anywhere on this window, choose one, or monitor a repository on GitHub. Threat Board reads its lockfiles, checks every
               installed version against published advisories, and ranks security news by how much it concerns your code.
             </p>
             <span className="inline-form centered">

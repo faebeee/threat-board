@@ -88,11 +88,11 @@ pub fn openvex(s: &State, folder: &Folder) -> Value {
     json!({
         "@context": "https://openvex.dev/ns/v0.2.0",
         "@id": format!("urn:uuid:{}", uuid(&folder.id)),
-        "author": "Situation Board",
+        "author": "Threat Board",
         "role": "Document creator",
         "timestamp": rfc3339(now),
         "version": 1,
-        "tooling": format!("Situation Board {}", env!("CARGO_PKG_VERSION")),
+        "tooling": format!("Threat Board {}", env!("CARGO_PKG_VERSION")),
         "statements": statements,
     })
 }
@@ -166,7 +166,7 @@ pub fn cyclonedx(s: &State, folder: &Folder) -> Value {
         "version": 1,
         "metadata": {
             "timestamp": rfc3339(now()),
-            "tools": { "components": [{ "type": "application", "name": "Situation Board", "version": env!("CARGO_PKG_VERSION") }] },
+            "tools": { "components": [{ "type": "application", "name": "Threat Board", "version": env!("CARGO_PKG_VERSION") }] },
             "component": { "type": "application", "bom-ref": "project", "name": folder.name },
         },
         "components": components.into_values().collect::<Vec<_>>(),

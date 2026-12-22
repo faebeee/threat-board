@@ -1,4 +1,4 @@
-# Situation Board
+# Threat Board
 
 A desktop app that tells you which published vulnerabilities reach your code, and keeps the security news next to it.
 
@@ -43,7 +43,7 @@ pnpm tauri build    # installable app
 pnpm install:app    # build a release and install it
 ```
 
-`pnpm install:app` puts the app in `/Applications` on macOS (or `~/Applications` when that is not writable), replacing the copy there. A running copy is quit first and started again afterwards. On Windows and Linux it builds the installers and prints where they are.
+`pnpm install:app` puts the app in `/Applications` on macOS (or `~/Applications` when that is not writable), replacing the copy there. A running copy is quit first and started again afterwards. The app used to be called Situation Board: a copy installed under that name is quit and removed, and the new one keeps its projects, settings and sign-ins. On Windows and Linux it builds the installers and prints where they are.
 
 Needs Node, pnpm and Rust.
 

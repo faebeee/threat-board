@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <title>Situation Board</title>
+  <defs>
+    <linearGradient id="plate" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#17343a"/><stop offset="1" stop-color="#05090b"/></linearGradient>
+    <linearGradient id="edge" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7dd3c8" stop-opacity=".45"/><stop offset=".5" stop-color="#7dd3c8" stop-opacity=".08"/><stop offset="1" stop-color="#7dd3c8" stop-opacity=".12"/></linearGradient>
+    <radialGradient id="glow"><stop offset="0" stop-color="#ff6161" stop-opacity=".6"/><stop offset="1" stop-color="#ff6161" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#plate)"/>
+  <rect x="103" y="103" width="818" height="818" rx="182" fill="none" stroke="url(#edge)" stroke-width="6"/>
+  <circle cx="512.0" cy="512.0" r="184.8" fill="url(#glow)"/>
+  <circle cx="316.7" cy="597.6" r="17.0" fill="#1f5a5a"/>
+  <circle cx="337.5" cy="656.1" r="17.0" fill="#1f5a5a"/>
+  <circle cx="369.1" cy="564.3" r="17.0" fill="#1f5a5a"/>
+  <circle cx="393.3" cy="683.3" r="17.0" fill="#1f5a5a"/>
+  <circle cx="630.7" cy="340.7" r="17.0" fill="#1f5a5a"/>
+  <circle cx="654.9" cy="459.7" r="17.0" fill="#1f5a5a"/>
+  <circle cx="686.5" cy="367.9" r="17.0" fill="#1f5a5a"/>
+  <circle cx="707.3" cy="426.4" r="17.0" fill="#1f5a5a"/>
+  <circle cx="412.6" cy="759.6" r="48.5" fill="#3abeb0"/>
+  <circle cx="611.4" cy="264.4" r="48.5" fill="#3abeb0"/>
+  <circle cx="500.1" cy="302.7" r="51.0" fill="#3ecbbb"/>
+  <circle cx="523.9" cy="721.3" r="51.0" fill="#3ecbbb"/>
+  <circle cx="389.4" cy="342.3" r="53.5" fill="#41d8c6"/>
+  <circle cx="634.6" cy="681.7" r="53.5" fill="#41d8c6"/>
+  <circle cx="363.7" cy="457.1" r="56.0" fill="#45e6d2"/>
+  <circle cx="660.3" cy="566.9" r="56.0" fill="#45e6d2"/>
+  <circle cx="512.0" cy="512.0" r="88" fill="#ff6161"/>
+</svg>

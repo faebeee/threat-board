@@ -36,7 +36,7 @@ describe("Rail", () => {
     render(<Rail view="overview" onView={vi.fn()} showViews={false} />);
     expect(screen.queryByRole("button", { name: "Overview" })).toBeNull();
     expect(screen.getByRole("button", { name: "Settings" })).toBeInTheDocument();
-    expect(screen.getByRole("navigation", { name: "Screens" })).toHaveTextContent("Situation Board");
+    expect(screen.getByRole("navigation", { name: "Screens" })).toHaveTextContent("Threat Board");
   });
 
   it("shows the version of the app under Settings", () => {

@@ -59,7 +59,7 @@ impl<R: Runtime> Engine<R> {
         let first = update.as_ref().is_some_and(|u| first_notice(&mut self.lock(), &u.version));
         if let (true, Some(u)) = (first, update.as_ref()) {
             let body = "See what changed on the release page, then pull and run pnpm install:app to update.";
-            let _ = self.app.notification().builder().title(format!("Situation Board {} is out", u.version)).body(body).show();
+            let _ = self.app.notification().builder().title(format!("Threat Board {} is out", u.version)).body(body).show();
             self.commit();
         }
         self.status().update = update;

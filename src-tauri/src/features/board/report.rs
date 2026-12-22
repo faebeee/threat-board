@@ -19,7 +19,7 @@ pub fn weekly(s: &State, at: i64) -> String {
         if n.is_empty() { id.to_string() } else { n }
     };
     let mut out = vec![format!("# Security report, {} to {}", date(from), date(at)), String::new()];
-    out.push(format!("Written by Situation Board on this computer on {}. Covers {}.", date(at), plural(s.folders.len(), "project", "projects")));
+    out.push(format!("Written by Threat Board on this computer on {}. Covers {}.", date(at), plural(s.folders.len(), "project", "projects")));
 
     // Each project now and a week ago, from the recorded threat levels.
     let rows: Vec<(String, Option<&LevelPoint>, Option<&LevelPoint>)> = s

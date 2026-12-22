@@ -53,7 +53,7 @@ export function GithubSettings() {
           </p>
         ) : (
           <>
-            <p>Enter this code on GitHub to let Situation Board read your repositories:</p>
+            <p>Enter this code on GitHub to let Threat Board read your repositories:</p>
             <span className="inline-form centered">
               <code className="device-code" aria-label="Sign-in code">
                 {githubDevice.userCode}

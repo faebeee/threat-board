@@ -125,8 +125,8 @@ export function SourcesSettings() {
         )}
         <p className="hint">
           X only allows access through its paid API, which bills every post it returns. Create a bearer token in the{" "}
-          <ExternalLink href="https://console.x.com">X developer console</ExternalLink> and set a spending limit there. Situation Board reads 10 posts per
-          source at first, then only new ones, up to 50 per check.
+          <ExternalLink href="https://console.x.com">X developer console</ExternalLink> and set a spending limit there. Threat Board reads 10 posts per source
+          at first, then only new ones, up to 50 per check.
         </p>
       </form>
 

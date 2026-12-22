@@ -58,7 +58,7 @@ pub fn prompt(s: &State, folder_id: &str, scope: Scope, at: i64) -> Option<Agent
         None => format!("`{}`", folder.path),
     };
     out.push(format!(
-        "Situation Board, a security scanner that runs on my computer, checked this project on {} and found {} and {} to fix. The project is {place}. Paths below are relative to its root.",
+        "Threat Board, a security scanner that runs on my computer, checked this project on {} and found {} and {} to fix. The project is {place}. Paths below are relative to its root.",
         short_day(if folder.last_scan > 0 { folder.last_scan } else { at }),
         plural(n_packages, "vulnerable package", "vulnerable packages"),
         plural(n_risks, "other risk", "other risks"),
@@ -193,7 +193,7 @@ fn risk(r: &Risk, n: usize, out: &mut Vec<String>) {
 
 fn more(out: &mut Vec<String>, total: usize) {
     if total > MAX_ITEMS {
-        out.extend([String::new(), format!("And {} more, which Situation Board lists. Fix the ones above first.", total - MAX_ITEMS)]);
+        out.extend([String::new(), format!("And {} more, which Threat Board lists. Fix the ones above first.", total - MAX_ITEMS)]);
     }
 }
 
@@ -241,7 +241,7 @@ mod tests {
         let p = prompt(&s, "f", Scope::All, 2 * 86_400).unwrap();
         let t = &p.text;
         assert_eq!((p.packages, p.risks), (3, 1), "{t}");
-        assert!(t.starts_with("# Fix the security findings in shop\n\nSituation Board, a security scanner"), "{t}");
+        assert!(t.starts_with("# Fix the security findings in shop\n\nThreat Board, a security scanner"), "{t}");
         assert!(t.contains("found 3 vulnerable packages and 1 other risk to fix. The project is `/work/shop`."), "{t}");
         assert!(t.contains("## How to work"), "{t}");
         assert!(t.contains("### 1. lodash 4.17.15 (npm): critical, act now"), "{t}");

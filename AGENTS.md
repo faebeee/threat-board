@@ -4,7 +4,7 @@ Rules for anyone changing this repository, people and coding agents alike. They 
 
 ## The project
 
-Situation Board is a Tauri 2 desktop app. It watches local project folders, matches their lockfiles against published vulnerabilities, and ranks security news by how much it concerns that code. Everything stays on the user's computer.
+Threat Board is a Tauri 2 desktop app. It watches local project folders, matches their lockfiles against published vulnerabilities, and ranks security news by how much it concerns that code. Everything stays on the user's computer.
 
 - `src-tauri/`: Rust backend. It scans, ranks and stores; it is the single source of truth.
 - `src/`: React 19 + TypeScript (strict) frontend, built by Vite. It shows the backend's snapshot and sends commands back. It ranks and stores nothing.

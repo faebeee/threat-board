@@ -128,7 +128,7 @@ describe("App", () => {
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("menu")).toBeNull();
     await user.click(screen.getByRole("button", { name: /All projects/ }));
-    await user.click(screen.getByText("Situation Board"));
+    await user.click(screen.getByText("Threat Board"));
     expect(screen.queryByRole("menu")).toBeNull();
   });
 

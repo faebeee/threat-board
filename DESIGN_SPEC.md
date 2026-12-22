@@ -1,4 +1,4 @@
-# Situation Board — design spec
+# Threat Board — design spec
 
 Native desktop app (Tauri 2). One window that answers two questions at a glance:
 
@@ -81,6 +81,7 @@ The four levels also differ in lightness, so they stay distinct for colour-blind
 - Lockfile watching: Rust side (`notify` crate), debounced ~2 s, then rescan.
 - Secrets (Anthropic API key, X bearer token, GitHub token, NVD key) live in the **OS keychain** (`keyring` crate), never in the config file. The UI only shows "In Keychain".
 - Notifications: `@tauri-apps/plugin-notification` for new ACT NOW items; dock/taskbar badge = count of open ACT NOW items.
+- App icon: the dependency helix on a dark teal plate. The front strand of accent dots forms an S, the back strand is dim, and one critical finding (`--crit`) glows in the centre. The drawing is `src-tauri/icons/icon.svg`; after changing it, run `pnpm tauri icon src-tauri/icons/icon.svg` and delete the `ios` and `android` folders it adds.
 - Tray/menu bar icon (optional, phase 2): dot coloured by threat level.
 - Settings is a screen in the main window (§16.8). Project setup and report detail are in-window sheets.
 
@@ -88,7 +89,7 @@ The four levels also differ in lightness, so they stay distinct for colour-blind
 
 ```
 ┌ header 52 ─────────────────────────────────────────────────────────────┐
-│ [lights] ◎ Situation Board  [project ▾ path]  scan meta     ●LIVE [Rescan][⚙] │
+│ [lights] ◎ Threat Board  [project ▾ path]  scan meta     ●LIVE [Rescan][⚙] │
 ├ threat summary (wraps) ────────────────────────────────────────────────┤
 │ [THREAT LEVEL]  [Crit][High][Med][Low]              [Top action  Copy] │
 ├───────────────────────────────────────────┬────────────────────────────┤

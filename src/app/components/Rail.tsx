@@ -24,9 +24,9 @@ export interface RailProps {
 export function Rail({ view, onView, showViews }: RailProps) {
   return (
     <nav className={isMac ? "rail mac" : "rail"} aria-label="Screens" data-tauri-drag-region>
-      <span className="rail-logo" title="Situation Board">
+      <span className="rail-logo" title="Threat Board">
         <Icon name="logo" size={20} color="var(--accent)" width={1.6} />
-        <span className="sr">Situation Board</span>
+        <span className="sr">Threat Board</span>
       </span>
       {showViews &&
         VIEWS.map((v) => (
@@ -51,7 +51,7 @@ export function Rail({ view, onView, showViews }: RailProps) {
       >
         <Icon name="gear" size={18} width={1.6} />
       </button>
-      <span className="rail-version" title={`Situation Board ${APP_VERSION}`}>
+      <span className="rail-version" title={`Threat Board ${APP_VERSION}`}>
         <span aria-hidden="true">v{APP_VERSION}</span>
         <span className="sr">Version {APP_VERSION}</span>
       </span>

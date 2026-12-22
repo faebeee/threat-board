@@ -1,4 +1,4 @@
-//! Situation Board's backend. It watches project folders, matches their lockfiles against published
+//! Threat Board's backend. It watches project folders, matches their lockfiles against published
 //! vulnerabilities, ranks security news by how much it concerns that code, and keeps everything on this computer.
 //!
 //! - `shared`: types and helpers every part uses. It depends on nothing else here.
