@@ -4,6 +4,7 @@ import { parseSummaryLink, type SheetTarget } from "@/shared/lib/links";
 import { plural } from "@/shared/lib/format";
 import { ChangesBar } from "@/features/changes";
 import { IntelCard } from "@/features/intel";
+import { ServicesPanel } from "@/features/services";
 import { SoftwarePanel } from "@/features/software";
 import { DailySummary } from "@/features/summary";
 import { EmptyState, Icon, Panel, ToggleGroup } from "@/shared/ui";
@@ -35,6 +36,8 @@ export interface ProjectsViewProps {
   onAddProject?: () => void;
   /** Opens the software section of Settings. */
   onManageSoftware?: () => void;
+  /** Opens the services section of Settings. */
+  onManageServices?: () => void;
 }
 
 const SORTS: { value: ProjectSort; label: string }[] = [
@@ -48,7 +51,17 @@ const SORTS: { value: ProjectSort; label: string }[] = [
  * The overview with projects first (DESIGN_SPEC.md §16.4): the situation in one band, a card per project with what
  * to do next, the fixes that several projects share, and the daily summary and intel beside them.
  */
-export function ProjectsView({ view, switcher, onSheet, onOpenBoard, onOpenBriefings, onOpenProject, onAddProject, onManageSoftware }: ProjectsViewProps) {
+export function ProjectsView({
+  view,
+  switcher,
+  onSheet,
+  onOpenBoard,
+  onOpenBriefings,
+  onOpenProject,
+  onAddProject,
+  onManageSoftware,
+  onManageServices,
+}: ProjectsViewProps) {
   const snapshot = useSnapshot();
   const inventory = useInventory();
   const trends = useTrends();
@@ -149,6 +162,7 @@ export function ProjectsView({ view, switcher, onSheet, onOpenBoard, onOpenBrief
             <SharedFixes fixes={shared} folders={snapshot.folders} onOpen={(key) => onSheet({ kind: "package", key })} />
           </Panel.Body>
         </Panel>
+        <ServicesPanel onManage={onManageServices} />
         <SoftwarePanel className="ov-software" onManage={onManageSoftware} />
         <DailySummary onOpen={(link) => onSheet(parseSummaryLink(link))} onBriefings={onOpenBriefings} />
         <Panel className="ov-intel">

@@ -17,7 +17,7 @@ pub fn snapshot(engine: Eng) -> board::Snapshot {
 /// Checks everything now.
 #[tauri::command]
 pub async fn refresh(engine: Eng<'_>) -> Result<(), String> {
-    engine.refresh(true).await;
+    tokio::join!(engine.refresh(true), engine.check_services(true));
     Ok(())
 }
 
@@ -148,6 +148,18 @@ pub fn untrack_software(engine: Eng, id: String) {
 #[tauri::command(async)]
 pub fn ignore_software(engine: Eng, id: String) {
     engine.ignore_software(&id);
+}
+
+/// Watches the status page of a service, given by name or address.
+#[tauri::command]
+pub async fn add_service(engine: Eng<'_>, input: String) -> Result<(), String> {
+    engine.add_service(&input).await
+}
+
+/// Stops watching a service.
+#[tauri::command(async)]
+pub fn remove_service(engine: Eng, id: String) {
+    engine.remove_service(&id);
 }
 
 /// Replaces the settings.

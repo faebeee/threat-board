@@ -460,6 +460,7 @@ export interface Snapshot {
   machine: MachineSummary;
   /** The software you use: what is tracked, what was found, and the catalog. */
   software: SoftwareView;
+  services: ServicesView;
   histories: HistoryInfo[];
   github: GithubAccount;
   /** A device sign-in to GitHub in progress. */
@@ -621,6 +622,48 @@ export interface CatalogProduct {
   name: string;
   kind: TrackedSoftware["kind"];
   names: string[];
+}
+
+/** What a status page reports; unknown when its answer can't be understood. */
+export type ServiceStatus = "ok" | "minor" | "major" | "critical" | "maintenance" | "unknown";
+
+/** An open incident or running maintenance on a status page. */
+export interface ServiceEvent {
+  name: string;
+  url: string;
+  /** How far it is, in the page's words, such as "investigating". */
+  phase: string;
+  started: number;
+}
+
+/** A service whose status page is watched. Mirrors `model::Service`. */
+export interface Service {
+  id: string;
+  name: string;
+  /** The status page's address. */
+  url: string;
+  /** Where an UptimeRobot page lists its monitors; empty for other pages. */
+  feed: string;
+  status: ServiceStatus;
+  /** The page's own words, such as "All Systems Operational". */
+  summary: string;
+  /** Names of the parts that do not work as they should. */
+  affected: string[];
+  incidents: ServiceEvent[];
+  /** Maintenance going on right now. */
+  maintenance: ServiceEvent[];
+  /** When the page was last asked. */
+  checked: number;
+  /** When the page last answered; `status` is from then. */
+  reached: number;
+  /** Why the page could not be read the last time. */
+  error: string | null;
+}
+
+/** The watched services, and common ones that can be added. Mirrors `services::ServicesView`. */
+export interface ServicesView {
+  watched: Service[];
+  suggestions: { name: string; url: string }[];
 }
 
 export interface SoftwareView {

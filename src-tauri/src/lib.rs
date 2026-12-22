@@ -78,7 +78,9 @@ pub fn run() {
             track_software,
             update_software,
             untrack_software,
-            ignore_software
+            ignore_software,
+            add_service,
+            remove_service
         ])
         .build(tauri::generate_context!())
         .expect("error while building the application");

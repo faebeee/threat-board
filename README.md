@@ -210,6 +210,12 @@ The app also suggests software to track, never adds it by itself:
 
 "Don't suggest" hides a suggestion for good.
 
+## Services
+
+Is it you, or is GitHub down? Add the status pages of services you rely on in Settings, Services: pick a common one (GitHub, Jira, Confluence, npm, Cloudflare and others) or enter the address of any status page built with Atlassian Statuspage, incident.io or UptimeRobot (on its own domain, or its full `stats.uptimerobot.com/…` link). Others, such as Slack's and GitLab's own pages, can't be read yet.
+
+Each page is read every 5 minutes, and with Check now. The status bar sums them up on every screen, and the overview shows each service with a problem: what its page says, the affected parts and the open incidents with links. In the Situation room they stand round the globe as diamonds, coloured by state. A page that can't be read is shown as unknown, never as working. An UptimeRobot page shows how many of its monitors are down and which; its announcements are not read. Outages are not security findings, so they don't change the threat level.
+
 ## Triage
 
 Dismissing a finding asks for a reason and a date to look at it again (30 days to a year, or never). The app also records what was true at that moment: whether your code imported the package, whether CISA listed it as exploited, and its EPSS score. The finding opens again, with the reason shown, when:
@@ -329,6 +335,7 @@ A changed lockfile triggers a new scan. Everything is checked again on the inter
 | GitHub advisories, CISA | Nothing about your code |
 | GitHub (codeload.github.com) | Only when Opengrep is installed and code scanning is on: a download of the opengrep-rules repository, at most once a week. Nothing about your code |
 | Your news sources | Nothing about your code |
+| Status pages of the services you add | Nothing about your code: a request for the page itself when you add it, then for its public summary or monitor list, every 5 minutes |
 
 Source code stays on your computer; for GitHub repositories it is downloaded to it, never sent anywhere. State is kept in `state.json` in the app's data directory, with Opengrep's results in `code-scans.json` and the lockfile history in `history.json` next to it (they are large and change rarely, so they are only written when they change), copies of GitHub repositories in `repos/` next to it, and the X and GitHub tokens in the system keychain. Set `SITUATION_BOARD_DATA` to run against another data directory.
 
@@ -348,6 +355,7 @@ The backend in `src-tauri/src/` is cut into feature modules the same way as the 
 - `features/code`: code scanning, with the app's own rules and Opengrep
 - `features/machine`: credentials, global tools, editor extensions, their marketplace listings and MCP servers of this computer
 - `features/software`: the software you use: the catalog, finding it on this computer and in projects, its lookups at OSV and NVD, and its mentions in news and CISA's list
+- `features/services`: the status pages of services you rely on
 - `features/history`: versions the lockfiles held over the git history
 - `features/health`, `features/releases`, `features/reach`: package health, release dates, and calls to the functions an advisory names
 - `features/maintainers`: who published installed npm versions, and changes of maintainer or provenance

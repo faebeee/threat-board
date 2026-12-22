@@ -49,7 +49,8 @@ src/
     summary/            The daily summary on the board: the latest briefing, short
     briefings/          The briefings screen: one briefing a day, kept, browsed and searched
     software/           Software you use: tracking it from the catalog or by name, suggestions, and the overview's panel
-    settings/           The settings screen: projects and GitHub repositories, GitHub sign-in, software, sources, checks and the summary's settings
+    services/           Status pages of services: the settings section, the overview's panel, and their sum for the status bar
+    settings/           The settings screen: projects and GitHub repositories, GitHub sign-in, software, services, sources, checks and the summary's settings
     onboarding/         First run, before any folder is added
   shared/
     api/                The boundary to the backend: commands, events, window access, the live snapshot

@@ -17,6 +17,7 @@ import type {
   Posture,
   Risk,
   Settings,
+  Service,
   Snapshot,
   Source,
   Surface,
@@ -208,6 +209,7 @@ export const makeSnapshot = (o: Partial<Snapshot> = {}): Snapshot => ({
   summary: null,
   machine: { scanned: 0, tools: 0, extensions: 0, mcpServers: 0, credentials: 0 },
   software: { products: [], suggestions: [], catalog: [] },
+  services: { watched: [], suggestions: [] },
   histories: [],
   github: { login: null, method: null, error: null, deviceFlow: true },
   githubDevice: null,
@@ -328,6 +330,23 @@ export function makeBriefingMeta(o: Partial<BriefingMeta> = {}): BriefingMeta {
   const { id, from, to, written, headline, model, counts } = makeBriefing();
   return { id, from, to, written, headline, model, counts, ...o };
 }
+
+/** A watched service that works. */
+export const makeService = (o: Partial<Service> = {}): Service => ({
+  id: "github",
+  name: "GitHub",
+  url: "https://www.githubstatus.com",
+  feed: "",
+  status: "ok",
+  summary: "All Systems Operational",
+  affected: [],
+  incidents: [],
+  maintenance: [],
+  checked: NOW - 60,
+  reached: NOW - 60,
+  error: null,
+  ...o,
+});
 
 /** Tracked software, as Settings and the board show it. */
 export const makeSoftware = (o: Partial<TrackedSoftware> = {}): TrackedSoftware => ({

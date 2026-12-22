@@ -261,6 +261,7 @@
 .legend { display: inline-flex; align-items: center; gap: 6px; }
 .key-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
 .key-dot[data-level="critical"] { background: var(--crit); box-shadow: 0 0 6px var(--crit); }
+.key-diamond { width: 7px; height: 7px; background: var(--accent); rotate: 45deg; }
 .key-arc { width: 22px; height: 0; border-top: 1.5px dashed var(--crit); }
 .map-calm { display: flex; align-items: center; gap: 8px; align-self: center; margin: 0 0 14px; padding: 8px 14px; border-radius: 999px; background: var(--accent-wash); border: 1px solid var(--line-strong); color: var(--accent); font-size: 12px; }
 

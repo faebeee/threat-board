@@ -55,6 +55,8 @@ async function callAll() {
   await api.updateSoftware("1password", "8.10.30", "computer");
   await api.untrackSoftware("1password");
   await api.ignoreSoftware("docker");
+  await api.addService("GitHub");
+  await api.removeService("s");
 }
 
 describe("api", () => {

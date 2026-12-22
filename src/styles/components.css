@@ -62,6 +62,15 @@ input.intel-search { height: 32px; flex: 1; }
 .software-list .grow { flex: 1; min-width: 0; }
 .software-list > li > :last-child { max-width: 55%; }
 
+/* Services: the overview's list of problems, and names in a line. */
+.service-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
+.service-list > li { display: flex; flex-direction: column; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+.service-list p { margin: 0; padding-left: 18px; }
+.service-head { display: flex; align-items: baseline; gap: 10px; }
+.service-head > a { font-weight: 500; }
+.service-event { font-size: 13px; }
+.service-chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 16px; }
+
 /* Settings › Appearance: one card per theme, each previewed in its own colours (data-theme on the preview). */
 .themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; margin: 4px 0 0; padding: 0; border: 0; }
 .theme-option { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 10px; border-radius: 14px; background: var(--raised); border: 1px solid var(--line-soft); cursor: pointer; transition: border-color var(--t-fast), box-shadow var(--t-fast); }

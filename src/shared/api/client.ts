@@ -96,6 +96,9 @@ export const api = {
   untrackSoftware: (id: string) => invoke<void>("untrack_software", { id }),
   /** Stops suggesting software the app found. */
   ignoreSoftware: (id: string) => invoke<void>("ignore_software", { id }),
+  /** Watches the status page of a service, given by a common name such as "GitHub" or by its address. */
+  addService: (input: string) => invoke<void>("add_service", { input }),
+  removeService: (id: string) => invoke<void>("remove_service", { id }),
 };
 
 export type Api = typeof api;

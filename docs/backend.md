@@ -11,6 +11,7 @@ app/              Puts the features together
     mod.rs        Construction, saving, notifications, file watching
     checks.rs     The full check and the lookups after it
     news.rs       Reading sources, adding them, the X token
+    services.rs   Watching status pages of services, every 5 minutes, beside the checks
     github.rs     Signing in, adding repositories, keeping mirrors current
     fixes.rs      Planning and running fixes
     briefings.rs  Writing and finding daily briefings
@@ -44,6 +45,7 @@ Each feature is a folder with a `mod.rs`. Its parts are private modules, and `mo
 | `history` | Versions the lockfiles held over the git history | projects |
 | `machine` | This computer: credentials, tools, extensions, MCP servers | secrets |
 | `software` | Software you use: the catalog, detection on this computer and in project files, OSV and NVD lookups, news and CISA matching, its risks | packages, eol |
+| `services` | Status pages of services you rely on: the catalog, reading a page's summary or an UptimeRobot page's monitors, when each is due | |
 | `github` | Sign-in and mirrors of monitored repositories | projects, history |
 | `packages` | Advisories, matching, ranking, dismissals, inventory, SBOM and VEX | projects, health |
 | `risks` | Every risk of a folder, from the features that find them, and the workflow checks (unpinned actions, `pipeline.rs`) | projects, secrets, code, eol, containers, machine, history, health, software |

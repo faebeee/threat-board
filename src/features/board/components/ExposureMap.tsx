@@ -1,14 +1,16 @@
 import { useCallback, useMemo, useRef, useState } from "react";
-import { useSnapshot, type PackageRow } from "@/shared/api";
+import { openExternal, useSnapshot, type PackageRow, type Service } from "@/shared/api";
 import { plural } from "@/shared/lib/format";
 import { MACHINE_ID } from "@/shared/lib/folders";
 import { SEVERITY_LABEL, SEVERITY_SHORT } from "@/shared/lib/severity";
-import { Icon, SeverityChip } from "@/shared/ui";
+import { affectedParts } from "@/features/services";
+import { Icon, SeverityChip, useAction } from "@/shared/ui";
 import { GlobeCanvas } from "./GlobeCanvas";
 import { MapTip } from "./MapTip";
 import { useInventory } from "../hooks/useInventory";
 import { litBy, mapProjects, type MapFilter } from "../model/exposureMap";
 import { buildGlobe, CROWDED, type Depth, type GlobeFinding } from "../model/globe";
+import { satellitesOf } from "../model/satellites";
 
 export interface ExposureMapProps {
   /** The project in focus: the globe holds only it. Null for all projects. */
@@ -21,6 +23,8 @@ export interface ExposureMapProps {
   filter: MapFilter;
   /** Findings new since the board was last marked as seen, for the "new" filter. */
   newKeys: ReadonlySet<string>;
+  /** Watched services to show on a ring round the globe. */
+  services?: Service[];
   onOpen: (key: string) => void;
   /** Focuses on a project, or on all of them again with null. */
   onScope: (folderId: string | null) => void;
@@ -33,10 +37,12 @@ const DEPTH: Record<Depth, string> = { direct: "Direct dependency", indirect: "I
  * by depth, and every open finding a lit dot. Zooming in names more; choosing a project morphs the globe into one
  * of that project alone. Findings and projects are also a list of buttons, for the keyboard and screen readers.
  */
-export function ExposureMap({ scope, busy, callouts, filter, newKeys, onOpen, onScope }: ExposureMapProps) {
+export function ExposureMap({ scope, busy, callouts, filter, newKeys, services = [], onOpen, onScope }: ExposureMapProps) {
   const { folders: projects, packages, machine, settings } = useSnapshot();
   const folders = useMemo(() => mapProjects(projects, machine, settings.machine), [projects, machine, settings.machine]);
   const inventory = useInventory();
+  const run = useAction();
+  const satellites = satellitesOf(services);
   const lit = useMemo(() => litBy(filter, newKeys), [filter, newKeys]);
   const globe = useMemo(() => buildGlobe({ projects: folders, packages, inventory, lit, focus: scope }), [folders, packages, inventory, lit, scope]);
   const [pointed, setPointed] = useState<string | null>(null);
@@ -61,10 +67,10 @@ export function ExposureMap({ scope, busy, callouts, filter, newKeys, onOpen, on
   // The cards' refs never change, so the list only changes with the names.
   const leaders = useMemo(() => (names ? names.split("|").map((name, i) => ({ name, card: i === 0 ? top : bottom })) : []), [names]);
 
-  const point = useCallback((id: string | null, x?: number) => {
+  const point = (id: string | null, x?: number) => {
     setPointed(id);
     if (x !== undefined) setSide(x > 0.62 ? "left" : "right");
-  }, []);
+  };
   const choose = (id: string) => {
     const [kind, rest] = [id.slice(0, id.indexOf(":")), id.slice(id.indexOf(":") + 1)];
     if (kind === "finding") {
@@ -72,6 +78,9 @@ export function ExposureMap({ scope, busy, callouts, filter, newKeys, onOpen, on
       if (f) onOpen(f.keys[0]);
     } else if (kind === "project") {
       if (rest !== MACHINE_ID) onScope(rest === globe.focus ? null : rest);
+    } else if (kind === "service") {
+      const service = services.find((s) => s.id === rest);
+      if (service) run(openExternal(service.url));
     } else {
       // A package that has a finding opens it; the others only show their tip.
       const dot = globe.dots.find((d) => d.key === rest);
@@ -84,6 +93,8 @@ export function ExposureMap({ scope, busy, callouts, filter, newKeys, onOpen, on
   const pointedRow = pointedFinding && rows.get(pointedFinding.keys[0]);
   const pointedProject = pointed?.startsWith("project:") ? globe.projects.find((p) => `project:${p.id}` === pointed) : undefined;
   const pointedDot = pointed?.startsWith("dot:") ? globe.dots.find((d) => `dot:${d.key}` === pointed) : undefined;
+  const pointedService = pointed?.startsWith("service:") ? satellites.find((s) => `service:${s.id}` === pointed) : undefined;
+  const pointedParts = affectedParts(services.find((s) => s.id === pointedService?.id && !s.error) ?? { affected: [] });
   const focused = globe.projects.find((p) => p.id === globe.focus);
 
   const total = folders.reduce((s, f) => s + f.packageCount, 0);
@@ -102,6 +113,7 @@ export function ExposureMap({ scope, busy, callouts, filter, newKeys, onOpen, on
           busy={busy}
           crowded={folders.length > CROWDED}
           callouts={leaders}
+          satellites={satellites}
           tip={tip}
           onPoint={point}
           onPick={choose}
@@ -127,6 +139,12 @@ export function ExposureMap({ scope, busy, callouts, filter, newKeys, onOpen, on
           {pointedDot && (
             <MapTip title={`${pointedDot.name} ${pointedDot.version}`} side={side}>
               {DEPTH[pointedDot.depth]} · {folderName(pointedDot.folderId)}
+            </MapTip>
+          )}
+          {pointedService && (
+            <MapTip title={pointedService.name} side={side}>
+              {pointedService.text} · click for its status page
+              {pointedParts && <span className="hint block">Affected: {pointedParts}</span>}
             </MapTip>
           )}
         </div>
@@ -203,6 +221,13 @@ export function ExposureMap({ scope, busy, callouts, filter, newKeys, onOpen, on
               </li>
             );
           })}
+          {satellites.map((s) => (
+            <li key={s.id}>
+              <button onFocus={() => point(`service:${s.id}`)} onBlur={() => point(null)} onClick={() => choose(`service:${s.id}`)}>
+                {s.name}: {s.text}, open its status page
+              </button>
+            </li>
+          ))}
         </ul>
       </div>
       <div className="map-foot">
@@ -215,6 +240,11 @@ export function ExposureMap({ scope, busy, callouts, filter, newKeys, onOpen, on
         {!focused && globe.findings.some((f) => f.folderIds.length > 1) && (
           <span className="legend">
             <span className="key-arc" /> Shared vulnerable package
+          </span>
+        )}
+        {satellites.length > 0 && (
+          <span className="legend">
+            <span className="key-diamond" /> Service
           </span>
         )}
         <span className="spacer" />

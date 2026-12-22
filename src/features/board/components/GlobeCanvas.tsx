@@ -3,13 +3,14 @@ import { Icon, useReducedMotion, useShownMode, useTheme } from "@/shared/ui";
 import { detail, pick, type Globe } from "../model/globe";
 import { drawGlobe, type Drawn, type MapColors } from "../model/globeDraw";
 import { drag, flyTo, frameOf, hold, retarget, squash, startMotion, step, type Motion } from "../model/globeMotion";
+import type { Satellite } from "../model/satellites";
 import { clampCamera, facing, zoomAt, ZOOM, type Camera, type Stage } from "../model/sphere";
 
 export interface GlobeCanvasProps {
   globe: Globe;
   /** The accessible name: what the globe shows, in numbers. */
   label: string;
-  /** `finding:<name>`, `project:<id>` or `dot:<key>`, as pointed at or focused. */
+  /** `finding:<name>`, `project:<id>`, `dot:<key>` or `service:<id>`, as pointed at or focused. */
   pointed: string | null;
   /** Something chosen from the keyboard list: the globe turns to bring it to the front. */
   focusOn: string | null;
@@ -18,11 +19,13 @@ export interface GlobeCanvasProps {
   crowded: boolean;
   /** The callout cards, in order, and the findings they belong to: each gets a line to its finding. */
   callouts: { name: string; card: RefObject<HTMLElement | null> }[];
+  /** The watched services, on a ring round the globe. */
+  satellites?: Satellite[];
   /** The tooltip's anchor: moved to the pointed thing every frame, and hidden when it turns away. */
   tip: RefObject<HTMLElement | null>;
   /** Something was pointed at, or nothing; `x` is where, as a fraction of the globe's width. */
   onPoint: (id: string | null, x?: number) => void;
-  /** A finding, project or package was clicked. */
+  /** A finding, project, package or service was clicked. */
   onPick: (id: string) => void;
 }
 
@@ -53,7 +56,7 @@ const ZOOM_STEP = 1.6;
  * while nothing moves, the globe is off screen or the window is hidden, and with Reduce Motion it does not spin,
  * drift or pulse. The camera lives outside React, so turning the globe never renders a component.
  */
-export function GlobeCanvas({ globe, label, pointed, focusOn, busy, crowded, callouts, tip, onPoint, onPick }: GlobeCanvasProps) {
+export function GlobeCanvas({ globe, label, pointed, focusOn, busy, crowded, callouts, satellites, tip, onPoint, onPick }: GlobeCanvasProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const reduced = useReducedMotion();
   // The canvas reads the theme's colours when it starts drawing, so it starts again in a new theme or mode.
@@ -65,9 +68,9 @@ export function GlobeCanvas({ globe, label, pointed, focusOn, busy, crowded, cal
   const kick = useRef<() => void>(() => {});
   const [view, setView] = useState({ moved: false, zoomed: false, max: false });
   // The loop reads the newest props without starting again on each change.
-  const latest = useRef({ pointed, busy, crowded, callouts, tip, onPoint, onPick });
+  const latest = useRef({ pointed, busy, crowded, callouts, satellites, tip, onPoint, onPick });
   useEffect(() => {
-    latest.current = { pointed, busy, crowded, callouts, tip, onPoint, onPick };
+    latest.current = { pointed, busy, crowded, callouts, satellites, tip, onPoint, onPick };
     kick.current();
   });
 
@@ -137,6 +140,7 @@ export function GlobeCanvas({ globe, label, pointed, focusOn, busy, crowded, cal
         pointed: p.pointed,
         detail: detail(m.cam.zoom, m.to.focus !== null, m.to.projects.length),
         leaders,
+        satellites: p.satellites,
       });
       const anchor = p.tip.current;
       const spot = p.pointed ? drawn.current.spots.get(p.pointed) : undefined;

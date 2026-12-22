@@ -135,6 +135,7 @@ export function Workspace({ progress }: { /** What the backend is doing, or empt
               }}
               onAddProject={choose}
               onManageSoftware={() => openSettings("software")}
+              onManageServices={() => openSettings("services")}
             />
           ) : (
             <Board
@@ -148,7 +149,7 @@ export function Workspace({ progress }: { /** What the backend is doing, or empt
           )}
         </div>
 
-        <StatusBar onOpenSources={() => openSettings("sources")} />
+        <StatusBar onOpenSources={() => openSettings("sources")} onOpenServices={() => openSettings("services")} />
       </div>
     </div>
   );

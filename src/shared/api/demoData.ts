@@ -23,6 +23,7 @@ import type {
   RepoInfo,
   Risk,
   Severity,
+  Service,
   Snapshot,
   Source,
   SummaryModels,
@@ -597,6 +598,26 @@ function sources(now: number): Source[] {
   }));
 }
 
+/** Made-up services, so that no real one is shown with a problem it does not have. */
+function demoService(now: number, name: string, o: Partial<Service> = {}): Service {
+  const id = name.toLowerCase().replace(" ", "-");
+  return {
+    id,
+    name,
+    url: `https://${id}.example`,
+    feed: "",
+    status: "ok",
+    summary: "All Systems Operational",
+    affected: [],
+    incidents: [],
+    maintenance: [],
+    checked: now - 2 * 60,
+    reached: now - 2 * 60,
+    error: null,
+    ...o,
+  };
+}
+
 function news(now: number): NewsItem[] {
   const item = (n: number, source: string, title: string, summary: string, hoursAgo: number, cves: string[], mentions: NewsItem["mentions"]): NewsItem => ({
     id: `rss:${source}#${n}`,
@@ -1086,6 +1107,20 @@ export function demoSnapshot(now: number): Snapshot {
         { id: "redis", name: "Redis", kind: "platform", names: ["Redis"] },
         { id: "vscode", name: "Visual Studio Code", kind: "app", names: ["Visual Studio Code", "VS Code"] },
       ],
+    },
+    services: {
+      watched: [
+        demoService(now, "Acme Deploy", {
+          status: "minor",
+          summary: "Partially Degraded Service",
+          affected: ["Build queue", "Webhooks"],
+          incidents: [{ name: "Builds start late", url: "https://acme-deploy.example/incidents/1", phase: "identified", started: now - 38 * 60 }],
+        }),
+        demoService(now, "Acme Git"),
+        demoService(now, "Acme Tickets"),
+        demoService(now, "Acme Registry"),
+      ],
+      suggestions: [],
     },
     histories: [STOREFRONT, BILLING, LEDGER, DOCS].map((id, i) => ({
       folderId: id,

@@ -1,8 +1,9 @@
-import { screen, within } from "@testing-library/react";
+import { act, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { Summary } from "@/shared/api";
-import { makeFolder, makeNews, makePackage, makeSettings, makeSnapshot, NOW } from "@/test/fixtures";
+import { makeFolder, makeNews, makePackage, makeService, makeSettings, makeSnapshot, NOW } from "@/test/fixtures";
 import { renderWithBoard } from "@/test/render";
+import { openUrl } from "@/test/tauri";
 import { SituationRoom, type SituationRoomProps } from "./SituationRoom";
 
 const shop = makeFolder();
@@ -47,6 +48,18 @@ describe("SituationRoom", () => {
     expect(onOpenBoard).toHaveBeenCalledWith("high");
     expect(within(stage).getByRole("list", { name: "Security posture" })).toHaveTextContent("1Past target");
     expect(within(stage).queryByRole("button", { name: "Details" })).toBeNull();
+  });
+
+  it("puts the watched services round the globe", async () => {
+    const watched = [makeService(), makeService({ id: "npm", name: "npm", status: "major", summary: "Partial System Outage", affected: ["Installs"] })];
+    const { user } = setup({}, { services: { watched, suggestions: [] } });
+    const list = screen.getByRole("list", { name: "On the globe" });
+    expect(within(list).getByRole("button", { name: "GitHub: All Systems Operational, open its status page" })).toBeInTheDocument();
+    const npm = within(list).getByRole("button", { name: "npm: Partial System Outage, open its status page" });
+    act(() => npm.focus());
+    expect(screen.getByRole("tooltip")).toHaveTextContent("npmPartial System Outage · click for its status pageAffected: Installs");
+    await user.click(npm);
+    expect(openUrl).toHaveBeenCalledWith("https://www.githubstatus.com");
   });
 
   it("lights only what the filter asks for", async () => {

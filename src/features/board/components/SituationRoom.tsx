@@ -69,6 +69,7 @@ export function SituationRoom({ busy, onOpenBoard, onOpenBriefings, onOpenProjec
             callouts={mapCallouts(view.packages)}
             filter={filter}
             newKeys={view.newKeys}
+            services={snapshot.services.watched}
             onOpen={(key) => setSheet({ kind: "package", key })}
             onScope={setFocus}
           />

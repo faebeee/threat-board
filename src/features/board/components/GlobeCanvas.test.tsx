@@ -4,6 +4,7 @@ import { createRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeFolder, makePackage } from "@/test/fixtures";
 import { buildGlobe } from "../model/globe";
+import { satelliteAt } from "../model/satellites";
 import { project } from "../model/sphere";
 import { GlobeCanvas, type GlobeCanvasProps } from "./GlobeCanvas";
 
@@ -132,6 +133,18 @@ describe("GlobeCanvas", () => {
     fireEvent.pointerDown(canvas, { clientX: 400, clientY: 250 });
     fireEvent.pointerUp(canvas, { clientX: 400, clientY: 250 });
     expect(props.onPick).toHaveBeenLastCalledWith(`project:${shop.id}`);
+  });
+
+  it("shows the watched services round the globe and picks one", () => {
+    reduceMotion(true);
+    const ctx = fakeContext();
+    const { canvas, props } = setup({ satellites: [{ id: "gh", name: "GitHub", state: "warn", text: "Degraded" }] });
+    tick();
+    expect(ctx.texts).toEqual(expect.arrayContaining(["GitHub", "Degraded"]));
+    const spot = satelliteAt(0, 1, { yaw: 0, pitch: 0, zoom: 1 }, stage);
+    fireEvent.pointerDown(canvas, { clientX: spot.x, clientY: spot.y });
+    fireEvent.pointerUp(canvas, { clientX: spot.x, clientY: spot.y });
+    expect(props.onPick).toHaveBeenCalledWith("service:gh");
   });
 
   it("turns when dragged, zooms with the buttons, wheel and keys, and resets", async () => {

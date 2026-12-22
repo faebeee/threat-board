@@ -15,6 +15,7 @@ import {
   type Placed,
   type Target,
 } from "./globe";
+import { ORBIT, satelliteAt, type Satellite } from "./satellites";
 import { fromLatLon, offset, project, slerp, type Camera, type Screen, type Stage, type Vec3 } from "./sphere";
 
 /** Lengths of the loops, in milliseconds. */
@@ -129,11 +130,13 @@ export interface DrawState {
   /** Reduce Motion: no pulses, flow or sweep. */
   still: boolean;
   busy: boolean;
-  /** `finding:<name>`, `project:<id>` or `dot:<key>`. */
+  /** `finding:<name>`, `project:<id>`, `dot:<key>` or `service:<id>`. */
   pointed: string | null;
   detail: Detail;
   /** Where callout cards want a line to their finding: the finding's name and the card's edge on screen. */
   leaders: { name: string; x: number; y: number }[];
+  /** The watched services, on a ring round the globe. */
+  satellites?: Satellite[];
 }
 
 /** What a frame left on screen: the targets for the pointer, and where each of them is. */
@@ -194,6 +197,24 @@ interface Label extends LabelBox {
 export function emblemRadius(packages: number, zoom: number, focused: boolean): number {
   if (focused) return 34 * Math.min(1.6, Math.pow(zoom, 0.25));
   return Math.min(22, 10 + Math.sqrt(packages) / 4.5) * Math.min(1.8, Math.pow(zoom, 0.3));
+}
+
+const SATELLITE_COLOR: Record<Satellite["state"], "accent" | "high" | "critical" | "muted"> = {
+  ok: "accent",
+  warn: "high",
+  degraded: "high",
+  error: "critical",
+  off: "muted",
+};
+
+/** A diamond of radius `r`: no other mark on the globe has this shape. */
+function diamond(ctx: MapContext, x: number, y: number, r: number) {
+  ctx.beginPath();
+  ctx.moveTo(x, y - r);
+  ctx.lineTo(x + r, y);
+  ctx.lineTo(x, y + r);
+  ctx.lineTo(x - r, y);
+  ctx.closePath();
 }
 
 /** Paints a frame of the globe and returns what can be pointed at. */
@@ -497,6 +518,66 @@ export function drawGlobe(ctx: MapContext, frame: GlobeFrame, colors: MapColors,
       align: "center",
     });
   }
+
+  // Watched services: diamonds on a ring of their own, hollow while the state is not known.
+  const satellites = s.satellites ?? [];
+  if (satellites.length > 0) {
+    ctx.globalAlpha = 0.16 * fadeOthers(false);
+    ctx.strokeStyle = colors.accent;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([2, 6]);
+    ctx.beginPath();
+    ctx.arc(stage.cx, stage.cy, R * ORBIT, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  satellites.forEach((service, i) => {
+    const p = satelliteAt(i, satellites.length, cam, stage);
+    const id = `service:${service.id}`;
+    const on = s.pointed === id;
+    const ok = service.state === "ok";
+    const a = fadeOthers(false);
+    const r = on ? 8 : ok ? 5 : 6.5;
+    const color = colors[SATELLITE_COLOR[service.state]];
+    ctx.globalAlpha = a;
+    diamond(ctx, p.x, p.y, r);
+    ctx.fillStyle = service.state === "off" ? colors.bg : color;
+    ctx.fill();
+    ctx.strokeStyle = service.state === "off" ? color : colors.bg;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    spots.set(id, p);
+    targets.push({ id, x: p.x, y: p.y, r: 12 });
+    // The name stands outside the ring, else inside, below or above. A problem is spelled out only outside, where it
+    // covers nothing of the globe; the tooltip always says it.
+    const font = `600 12px ${colors.font}`;
+    const subFont = `10.5px ${colors.font}`;
+    const place = (sub: string, inside: boolean) => {
+      ctx.font = font;
+      let w = ctx.measureText(service.name).width;
+      ctx.font = subFont;
+      if (sub) w = Math.max(w, ctx.measureText(sub).width);
+      const tx = inside ? p.x + r + 5 : p.x - r - 5;
+      return { x: inside ? tx : tx - w, y: p.y - 8, w, h: sub ? 30 : 16, tx, sub, align: (inside ? "left" : "right") as CanvasTextAlign };
+    };
+    const said = ok ? "" : service.text;
+    const name = place("", false);
+    labels.push({
+      ...place(said, false),
+      alts: [
+        place("", false),
+        place("", true),
+        { ...name, x: p.x - name.w / 2, y: p.y + r + 3, tx: p.x, align: "center" },
+        { ...name, x: p.x - name.w / 2, y: p.y - r - 18, tx: p.x, align: "center" },
+      ],
+      priority: ok ? 900 : 1100,
+      text: service.name,
+      color: ok ? colors.muted : colors.text,
+      font,
+      subFont,
+      alpha: a,
+    });
+  });
 
   // Labels that fit, most important first; the rest wait until you zoom in.
   for (const l of placeLabels(labels, s.width, s.height)) {

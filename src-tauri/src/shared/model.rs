@@ -90,12 +90,54 @@ pub struct State {
     pub found: Vec<FoundProduct>,
     /// Catalog ids the user does not want suggested again.
     pub ignored_products: BTreeSet<String>,
+    /// Services whose status page is watched, such as GitHub or Jira.
+    pub services: Vec<Service>,
     /// Open vulnerable packages by row key, with when each was first seen open (README "Security posture").
     pub opened: BTreeMap<String, Opened>,
     /// Vulnerable packages that were fixed, for the time it took; kept for 400 days.
     pub closed: Vec<Closed>,
     /// When the app started keeping `opened` and `closed`; ages before it are not known.
     pub tracked_since: i64,
+}
+
+/// A service whose status page is watched, with what the page said last (`features::services`).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Service {
+    /// The status page's own id.
+    pub id: String,
+    pub name: String,
+    /// The status page's address.
+    pub url: String,
+    /// Where an UptimeRobot page lists its monitors; empty for pages with the summary most of them share.
+    pub feed: String,
+    /// ok, minor, major, critical, maintenance or unknown
+    pub status: String,
+    /// The page's own words, such as "All Systems Operational".
+    pub summary: String,
+    /// Names of the parts that do not work as they should.
+    pub affected: Vec<String>,
+    /// Incidents that are not resolved yet.
+    pub incidents: Vec<ServiceEvent>,
+    /// Maintenance going on right now.
+    pub maintenance: Vec<ServiceEvent>,
+    /// When the page was last asked.
+    pub checked: i64,
+    /// When the page last answered; `status` is from then.
+    pub reached: i64,
+    /// Why the page could not be read the last time.
+    pub error: Option<String>,
+}
+
+/// An open incident or running maintenance on a status page.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ServiceEvent {
+    pub name: String,
+    pub url: String,
+    /// How far it is, in the page's words: investigating, identified, monitoring, in progress.
+    pub phase: String,
+    pub started: i64,
 }
 
 /// A vulnerable package that is open, since when, and the most urgent tier it reached.

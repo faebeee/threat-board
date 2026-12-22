@@ -7,6 +7,7 @@ mod fixes;
 mod folders;
 mod github;
 mod news;
+mod services;
 mod software;
 mod updates;
 
@@ -117,6 +118,13 @@ impl<R: Runtime> Engine<R> {
                 tokio::time::sleep(Duration::from_secs(30)).await;
                 u.check_update().await;
                 tokio::time::sleep(Duration::from_secs(86_400)).await;
+            }
+        });
+        let p = engine.clone();
+        tauri::async_runtime::spawn(async move {
+            loop {
+                p.check_services(false).await;
+                tokio::time::sleep(Duration::from_secs(60)).await;
             }
         });
         let e = engine.clone();

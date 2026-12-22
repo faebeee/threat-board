@@ -34,6 +34,11 @@ pub async fn get_json(req: reqwest::RequestBuilder) -> Res<Value> {
     req.send().await.and_then(|r| r.error_for_status()).map_err(explain)?.json().await.map_err(explain)
 }
 
+/// Sends a request and reads its answer as text, such as a web page. A status other than success is an error.
+pub async fn get_text(req: reqwest::RequestBuilder) -> Res<String> {
+    req.send().await.and_then(|r| r.error_for_status()).map_err(explain)?.text().await.map_err(explain)
+}
+
 /// Like `get_json`, but tries once more after a short pause, because a run can involve hundreds of small requests.
 pub async fn get_json_retry(c: &Client, url: &str) -> Res<Value> {
     match get_json(c.get(url)).await {
@@ -54,6 +59,8 @@ mod tests {
         // Port 9 on this computer: nothing listens there, so the request fails without leaving the machine.
         let c = client();
         let r = tauri::async_runtime::block_on(get_json(c.get("http://127.0.0.1:9/")));
+        assert_eq!(r.unwrap_err(), "could not connect");
+        let r = tauri::async_runtime::block_on(get_text(c.get("http://127.0.0.1:9/")));
         assert_eq!(r.unwrap_err(), "could not connect");
         let r = tauri::async_runtime::block_on(get_json_retry(&c, "http://127.0.0.1:9/"));
         assert_eq!(r.unwrap_err(), "could not connect");

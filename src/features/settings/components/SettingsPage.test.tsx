@@ -22,4 +22,9 @@ describe("SettingsPage", () => {
     expect(screen.getByRole("button", { name: "Sources" })).toHaveAttribute("aria-current", "page");
     expect(screen.getByRole("region", { name: "Sources" })).toHaveTextContent("X API token");
   });
+
+  it("has a section for services", () => {
+    renderWithBoard(<SettingsPage tab="services" onTab={() => {}} onAddProject={() => {}} />);
+    expect(screen.getByRole("region", { name: "Services" })).toHaveTextContent("Add a service");
+  });
 });

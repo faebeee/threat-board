@@ -38,6 +38,11 @@ describe("demoSnapshot", () => {
     expect(snapshot.packages.some((p) => p.folderId === "/Users/demo/work/docs-site")).toBe(false);
   });
 
+  it("shows made-up services, one of them with a problem", () => {
+    expect(snapshot.services.watched.filter((s) => s.status !== "ok").map((s) => s.name)).toEqual(["Acme Deploy"]);
+    expect(snapshot.services.watched.every((s) => s.url.endsWith(".example"))).toBe(true);
+  });
+
   it("only refers to projects, rows, risks and news that exist", () => {
     const folders = new Set(snapshot.folders.map((f) => f.id));
     const rows = new Set(snapshot.packages.map((p) => p.key));
