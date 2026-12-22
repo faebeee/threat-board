@@ -1,4 +1,5 @@
 import { isMac } from "@/shared/lib/platform";
+import { APP_VERSION } from "@/shared/lib/version";
 import { Icon, type IconName } from "@/shared/ui";
 
 /** The screens of the window. A project's detail has no button of its own: it is reached from the overview. */
@@ -19,7 +20,7 @@ export interface RailProps {
   showViews: boolean;
 }
 
-/** The narrow bar on the left (DESIGN_SPEC.md §16.3): the mark, the screens and settings. */
+/** The narrow bar on the left (DESIGN_SPEC.md §16.3): the mark, the screens, settings and the version of the app. */
 export function Rail({ view, onView, showViews }: RailProps) {
   return (
     <nav className={isMac ? "rail mac" : "rail"} aria-label="Screens" data-tauri-drag-region>
@@ -50,6 +51,10 @@ export function Rail({ view, onView, showViews }: RailProps) {
       >
         <Icon name="gear" size={18} width={1.6} />
       </button>
+      <span className="rail-version" title={`Situation Board ${APP_VERSION}`}>
+        <span aria-hidden="true">v{APP_VERSION}</span>
+        <span className="sr">Version {APP_VERSION}</span>
+      </span>
     </nav>
   );
 }

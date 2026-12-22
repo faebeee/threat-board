@@ -346,7 +346,7 @@ Severity colours are the same in every theme and keep their meaning and lightnes
 
 ### 16.3 Shell
 
-- **Icon rail** (72 px, left): logo, **Overview**, **Board**, **Exposure history** (a search form over the lockfile history, with a results table and how far back each project goes), **What changed** (opens the changes sheet), **Situation room** (§16.15), and Settings at the bottom, which opens the settings screen. The active item gets the accent wash and a soft glow. Each item has an `aria-label` and a tooltip. On macOS the rail starts below the traffic lights, and the top bar is the drag region.
+- **Icon rail** (72 px, left): logo, **Overview**, **Board**, **Exposure history** (a search form over the lockfile history, with a results table and how far back each project goes), **What changed** (opens the changes sheet), **Situation room** (§16.15), and Settings at the bottom, which opens the settings screen, with the app's version under it ("v0.5.0", 10 px mono in the muted colour; read out as "Version 0.5.0"). The active item gets the accent wash and a soft glow. Each item has an `aria-label` and a tooltip. On macOS the rail starts below the traffic lights, and the top bar is the drag region.
 - **Top bar**: the view title (Space Grotesk 26/500) with a one-line context under it ("4 projects · 2,850 installed packages · checked 2 min ago"). Then the project switcher (§4.1) on every screen but Overview, which always shows all projects and has none. Then LIVE and **Check now**.
 - The rail and top bar are the same on every view.
 

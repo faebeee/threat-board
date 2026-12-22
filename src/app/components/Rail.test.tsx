@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { APP_VERSION } from "@/shared/lib/version";
 import { Rail } from "./Rail";
 
 describe("Rail", () => {
@@ -36,5 +37,12 @@ describe("Rail", () => {
     expect(screen.queryByRole("button", { name: "Overview" })).toBeNull();
     expect(screen.getByRole("button", { name: "Settings" })).toBeInTheDocument();
     expect(screen.getByRole("navigation", { name: "Screens" })).toHaveTextContent("Situation Board");
+  });
+
+  it("shows the version of the app under Settings", () => {
+    render(<Rail view="overview" onView={vi.fn()} showViews={false} />);
+    expect(APP_VERSION).toMatch(/^\d+\.\d+\.\d+/);
+    expect(screen.getByText(`Version ${APP_VERSION}`)).toBeInTheDocument();
+    expect(screen.getByText(`v${APP_VERSION}`)).toHaveAttribute("aria-hidden", "true");
   });
 });

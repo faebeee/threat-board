@@ -39,6 +39,8 @@
 }
 .rail-btn:hover { background: var(--hover); color: var(--text); }
 .rail-btn[aria-current="page"] { background: var(--accent-wash); border-color: var(--line-strong); color: var(--accent); box-shadow: 0 0 18px color-mix(in srgb, var(--accent) 15%, transparent); }
+/* The version of the app, quietly under Settings. */
+.rail-version { max-width: 56px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: 10px; color: var(--muted); font-variant-numeric: tabular-nums; }
 /* macOS draws its window buttons over the top of the rail. */
 .rail.mac { padding-top: 40px; }
 
