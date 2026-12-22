@@ -1,5 +1,6 @@
 # Runs every check that AGENTS.md asks for before work is done: `pnpm check`, and for the backend rustfmt, clippy
-# without warnings and `cargo test` (which includes the layout rules in conventions.rs).
+# without warnings and `cargo test` (which includes the layout rules in conventions.rs). It only tests: no app or
+# frontend bundle is built, and nothing is published. People build the app themselves from a clone (README.md).
 name: CI
 
 on:
@@ -29,7 +30,6 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
-      - run: pnpm build
 
   backend:
     name: Backend
@@ -37,21 +37,15 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 11
-      - uses: actions/setup-node@v4
-        with:
-          node-version: lts/*
-          cache: pnpm
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy, rustfmt
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
-      # The Tauri context embeds the built frontend.
-      - run: pnpm install --frozen-lockfile && pnpm build
+      # The Tauri context embeds the frontend from dist/ when the crate compiles. The tests don't load it, so an empty
+      # page stands in for it instead of building the frontend.
+      - run: mkdir -p dist && echo '<!DOCTYPE html>' > dist/index.html
       - run: cargo fmt --check
         working-directory: src-tauri
       - run: cargo clippy --all-targets -- -D warnings

@@ -37,15 +37,9 @@ Needs Node, pnpm and Rust.
 
 ## Updates
 
-Once a day the app asks GitHub Releases whether there is a new version. When there is, the status bar offers "Restart to update", which downloads it, checks its signature against the public key built into the app, installs it and restarts. A download with a wrong signature is refused. Turn this off under Settings, Checks & alerts. Development builds never check.
+No builds are published: releases on GitHub carry the source and release notes only, you build the app from a clone of this repository, and CI only runs the tests. To update, pull the latest changes and run `pnpm install && pnpm install:app` again.
 
-### Making a release
-
-1. Raise the version in `src-tauri/tauri.conf.json` (and `package.json` and `src-tauri/Cargo.toml` to match).
-2. Push a tag with that version: `git tag v0.2.0 && git push origin v0.2.0`.
-3. The Release workflow builds the app for macOS (Apple silicon and Intel), Linux and Windows, signs the update packages and attaches them to a draft release with a `latest.json`. Publish the draft to make installed copies offer it.
-
-The workflow needs the repository secret `TAURI_SIGNING_PRIVATE_KEY`: the contents of the private key whose public half is in `tauri.conf.json` (`pnpm tauri signer generate` makes a pair). With a password, also set `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Losing the key means installed copies can no longer be updated. To sign and notarize the macOS app so that Gatekeeper opens it without a warning, add `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, `APPLE_ID`, `APPLE_PASSWORD` and `APPLE_TEAM_ID`; without them the app is built unsigned. `pnpm install:app` builds without update packages and needs no key.
+The app can still ask GitHub Releases once a day whether there is a new version and offer "Restart to update", checking the download's signature against the public key built into the app. As releases carry no builds, it finds none. Turn the check off under Settings, Checks & alerts. Development builds never check.
 
 ## GitHub repositories
 
