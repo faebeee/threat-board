@@ -1,6 +1,6 @@
 [package]
 name = "situation-board"
-version = "0.7.0"
+version = "0.8.0"
 description = "Tracks which published vulnerabilities affect your local code"
 edition = "2024"
 
