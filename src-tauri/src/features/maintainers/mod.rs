@@ -38,6 +38,7 @@ fn pairs(s: &State) -> BTreeSet<(String, String, String)> {
     s.folders
         .iter()
         .chain(machine.as_ref())
+        .filter(|f| s.checks(f, Check::PackageHealth))
         .flat_map(|f| &f.scan.packages)
         .filter(|p| p.direct && p.ecosystem == "npm")
         .filter_map(|p| Some((p.name.clone(), p.version.clone(), previous(&s.health, &p.name, &p.version)?.to_string())))
@@ -61,14 +62,11 @@ pub fn wanted(s: &State, private: &Private) -> Vec<(String, String)> {
     out.into_iter().take(MAX_PER_RUN).collect()
 }
 
-/// Versions to ask the registry about now. Forgets publishers of versions no longer needed, and asks nothing when
-/// package health is off.
+/// Versions to ask the registry about now. Forgets publishers of versions no longer needed, and asks nothing
+/// for projects package health is off for.
 pub fn due(s: &mut State) -> Vec<(String, String)> {
     let keep: HashSet<String> = pairs(s).into_iter().flat_map(|(n, v, b)| [pkg_key("npm", &n, &v), pkg_key("npm", &n, &b)]).collect();
     s.publishers.retain(|k, _| keep.contains(k));
-    if !s.settings.package_health {
-        return vec![];
-    }
     let private = Private::read(s.folders.iter().map(|f| std::path::Path::new(&f.path)));
     wanted(s, &private)
 }

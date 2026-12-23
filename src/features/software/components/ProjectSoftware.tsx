@@ -1,12 +1,13 @@
 import { useId, useMemo, useState, type FormEvent } from "react";
-import { api, useSnapshot, type CatalogProduct, type TrackedSoftware } from "@/shared/api";
+import { api, useSnapshot, type CatalogProduct, type Folder, type TrackedSoftware } from "@/shared/api";
 import { Confirm, useAction } from "@/shared/ui";
-import { errorText, plural } from "@/shared/lib/format";
-import { searchCatalog } from "../model/software";
+import { errorText } from "@/shared/lib/format";
+import { searchCatalog, suggestionsFor } from "../model/software";
 import { TrackedSoftwareRow } from "./TrackedSoftwareRow";
+import { UnconnectedSoftware } from "./UnconnectedSoftware";
 
-/** Third-party software and services you use: track them from the catalog or by name, and take up what was found. */
-export function SoftwareSettings() {
+/** The software one project uses outside its lockfiles: track it from the catalog or by name, and take up what was found. */
+export function ProjectSoftware({ folder }: { folder: Folder }) {
   const { software, settings } = useSnapshot();
   const run = useAction();
   const [query, setQuery] = useState("");
@@ -14,7 +15,9 @@ export function SoftwareSettings() {
   const [error, setError] = useState<string | null>(null);
   const [removing, setRemoving] = useState<TrackedSoftware | null>(null);
   const searchId = useId();
-  const tracked = useMemo(() => new Set(software.products.map((p) => p.id)), [software.products]);
+  const products = useMemo(() => software.products.filter((p) => p.folderId === folder.id), [software.products, folder.id]);
+  const tracked = useMemo(() => new Set(products.map((p) => p.id)), [products]);
+  const suggestions = suggestionsFor(software.suggestions, folder.id);
   const matches = searchCatalog(software.catalog, query, tracked);
   const exact = matches.some((m) => [m.name, ...m.names].some((n) => n.toLowerCase() === query.trim().toLowerCase()));
 
@@ -22,7 +25,7 @@ export function SoftwareSettings() {
     setBusy(true);
     setError(null);
     try {
-      await api.trackSoftware({ catalog: catalog?.id ?? "", name: catalog ? "" : query.trim(), names: [], version, scope: "computer" });
+      await api.trackSoftware({ folderId: folder.id, catalog: catalog?.id ?? "", name: catalog ? "" : query.trim(), names: [], version });
       setQuery("");
     } catch (e) {
       setError(errorText(e));
@@ -38,10 +41,10 @@ export function SoftwareSettings() {
   return (
     <>
       <div className="stack tight">
-        <h2>Your software</h2>
+        <h2>Software</h2>
         <p className="hint">
-          Apps, tools and services you rely on outside your lockfiles, such as a password manager, Docker or Kubernetes. Security news and exploited
-          vulnerabilities that name them reach the intel stream, and their risks appear on the board under Your software.
+          Apps, tools and platforms {folder.name} relies on outside its lockfiles, such as Docker, Kubernetes or PostgreSQL. Each project has its own version.
+          Security news and exploited vulnerabilities that name them reach the intel stream, and their risks appear with the project’s findings.
         </p>
       </div>
 
@@ -100,9 +103,9 @@ export function SoftwareSettings() {
         </p>
       </form>
 
-      {software.products.length > 0 ? (
+      {products.length > 0 ? (
         <ul className="list-box" aria-label="Tracked software">
-          {software.products.map((p) => (
+          {products.map((p) => (
             <TrackedSoftwareRow key={`${p.id}:${p.setVersion}`} product={p} onRemove={setRemoving} />
           ))}
         </ul>
@@ -110,18 +113,22 @@ export function SoftwareSettings() {
         <p className="hint">Nothing tracked yet.</p>
       )}
 
-      {software.suggestions.length > 0 && (
+      <UnconnectedSoftware folder={folder} />
+
+      {suggestions.length > 0 && (
         <div className="stack tight">
-          <h2>Found on this computer and in your projects</h2>
+          <h3>Found in the project and on this computer</h3>
           <ul className="list-box" aria-label="Suggested software">
-            {software.suggestions.map((s) => (
+            {suggestions.map((s) => (
               <li key={s.id}>
                 <span className="grow">
                   <span className="clip">
                     {s.name} {s.version && <span className="mono hint">{s.version}</span>}
                   </span>
                   <span className="hint clip">
-                    {[s.place && `Found as ${s.place}`, s.projects.length > 0 && `Used in ${plural(s.projects.length, "project")}`].filter(Boolean).join(" · ")}
+                    {[s.projects.includes(folder.id) && "Named in the project's files", s.place && `Found on this computer as ${s.place}`]
+                      .filter(Boolean)
+                      .join(" · ")}
                   </span>
                 </span>
                 <button
@@ -142,23 +149,12 @@ export function SoftwareSettings() {
         </div>
       )}
 
-      <label className="check-row top">
-        <input type="checkbox" checked={settings.nvd} onChange={(e) => run(api.setSettings({ ...settings, nvd: e.target.checked }))} />
-        <span>
-          Look up versions in the National Vulnerability Database
-          <span className="hint block">
-            Sends the names and versions of tracked software, never anything about your code, to the US NVD once a day. It knows closed-source products that OSV
-            does not, such as 1Password or Zoom. Off unless you turn it on.
-          </span>
-        </span>
-      </label>
-
       {removing && (
         <Confirm
-          title={`Stop tracking ${removing.name}?`}
-          body="Its risks leave the board, and the vendor feed added with it is removed from your sources. You can track it again later."
+          title={`Stop tracking ${removing.name} in ${folder.name}?`}
+          body="Its risks leave the project. When no other project tracks it, the vendor feed added with it is removed from your sources too. You can track it again later."
           action="Stop tracking"
-          onConfirm={() => run(api.untrackSoftware(removing.id))}
+          onConfirm={() => run(api.untrackSoftware(folder.id, removing.id))}
           onClose={() => setRemoving(null)}
         />
       )}

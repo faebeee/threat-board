@@ -49,6 +49,7 @@ export function ProjectCard({ project, installed, onOpen, onOpenProject }: Proje
         <div className="pc-title">
           <h3 id={heading}>
             {folder.name}
+            {folder.importance !== "normal" && <span className="badge">{folder.importance === "critical" ? "Critical project" : "Low importance"}</span>}
             {fresh > 0 && <span className="pc-new">{fresh} new</span>}
           </h3>
           <span className="meta mono">{folderLocation(folder)}</span>

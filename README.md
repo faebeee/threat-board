@@ -55,7 +55,7 @@ Once a day the app asks GitHub for the latest release of this repository. When i
 
 ## GitHub repositories
 
-Besides folders on this computer, Settings, Projects can monitor a GitHub repository by name (`owner/name`) or link, on its default branch or one you name. Public repositories work without signing in; private ones need a GitHub sign-in:
+"Add a project" takes a folder on this computer or monitors a GitHub repository by name (`owner/name`) or link, on its default branch or one you name. Public repositories work without signing in; private ones need a GitHub sign-in (Settings, GitHub):
 
 - **Sign in with GitHub**: GitHub's device sign-in. The app shows a code, you enter it on github.com and approve. Only in builds that set `SITUATION_BOARD_GITHUB_CLIENT_ID` (see below).
 - **Use my gh login**: takes the token of the [gh](https://cli.github.com) tool, when it is signed in to github.com.
@@ -108,10 +108,14 @@ The search goes by name, not by type: an unrelated method with the same name cou
 
 | Risk | How it is found |
 | --- | --- |
-| Leaked secrets | Known key formats in files git does not ignore. Checked on your computer; only a short, masked prefix is kept. Git history is not searched |
+| Leaked secrets | Known key formats in files git does not ignore. Checked on your computer; only a short, masked prefix is kept. The git history is searched too, see [Secrets in the git history](#secrets-in-the-git-history) |
 | Code | Lines of your own code that often lead to vulnerabilities: shell commands and SQL built from strings, HTML from variables, TLS certificate checks turned off, unsafe deserialization, request data passed to `eval` or `system`, debug mode on. See [Code scanning](#code-scanning) |
 | Actions | GitHub Actions that follow a branch or tag instead of a commit. Known vulnerabilities in actions are listed with the packages |
 | Pipeline | Unsafe patterns in GitHub workflows and composite actions. See [Pipeline](#pipeline) |
+| Infrastructure | Unsafe settings in Dockerfiles, Compose files, Kubernetes manifests and Terraform. See [Infrastructure](#infrastructure) |
+| Endpoints | What your own websites and APIs give away, and certificates about to end. See [Your endpoints](#your-endpoints) |
+| Repository | Settings of the project's GitHub repository. See [Repository settings](#repository-settings) |
+| Install cooldown | npm, pnpm, Bun and uv projects that set no minimum age for new packages. Most malicious releases are taken down within days, so waiting a week keeps nearly all of them out. A note, not a problem: it never notifies. A setting in your home folder is not seen |
 | New releases | Installed versions published in the last 7 days, because most malicious releases are found within days |
 | End of life | Node.js, Python, Debian, Django and others that no longer get security fixes, from [endoflife.date](https://endoflife.date) |
 | Install scripts | npm packages that run a script when they are installed |
@@ -138,13 +142,34 @@ Attackers go after CI as much as after code: a workflow holds the repository's s
 
 The checks read the YAML, so they can't see what an action does inside or which repository settings apply (such as whether outside contributors need approval to run workflows).
 
+### Infrastructure
+
+Read on your computer with the app's own rules; no cloud account or cluster is asked, and no other tool is needed.
+
+| File | What is looked for |
+| --- | --- |
+| Dockerfile | Runs as root, passwords in `ENV` or build arguments, scripts piped from the internet into a shell |
+| Compose | Privileged containers, the Docker socket or the host's namespaces handed to a container, dangerous capabilities, database ports published on every interface, passwords written out |
+| Kubernetes | Privileged or root containers, host paths and namespaces, roles that may do everything, secrets in manifests, databases behind a public load balancer, ingresses without TLS |
+| Terraform (AWS, Google Cloud, Azure) | Public buckets, databases and administration ports open to `0.0.0.0/0`, IAM policies with wildcards, passwords in the code, databases reachable from the internet or unencrypted, public functions, state files in the repository |
+
+Files under test and example folders count as low. Helm templates, and values that Terraform takes from variables or modules, are not resolved, so nothing found there does not mean nothing is wrong.
+
+### Secrets in the git history
+
+A key that was committed and deleted later is still in every clone. The app reads what each commit on every branch of a local folder added, once per commit, with the same rules as for files. Lockfiles and minified files are left out, and reading stops after five minutes per check. When that happens the posture's coverage says that only part was read. Only the masked prefix, the file, the commit and its date are kept. The advice is always to revoke the key: rewriting the history does not reach the copies. Repositories monitored on GitHub are not searched, because the app keeps only their current files. Turn it off under Settings, Checks & alerts.
+
+### Repository settings
+
+Off by default. When it is on and you are signed in to GitHub, the app asks once a day about the repository of each project: whether the default branch is protected and needs a review, whether workflows get a token that may write or may approve pull requests, whether secret scanning and push protection are on, deploy keys that can write or were not used for a year, and people outside the organisation who can push. It only reads. Most of these answers need admin access and a token with read access to Administration; what could not be read is listed in the posture's coverage.
+
 ### Code scanning
 
 Every scan also reads each project's own source files (JavaScript and TypeScript, Python, Go, Rust, Java, Kotlin, Ruby and PHP) with 33 rules built into the app. They look at one line at a time, so they cannot tell whether outside data reaches the line: each finding is a place to check, not proof. `dangerouslySetInnerHTML` and `v-html` only count as low unless a sanitiser is called next to them, and anything found only in tests or examples counts as low. Folders such as `node_modules`, `dist` and `vendor`, minified files and comments are skipped.
 
 When [Opengrep](https://github.com/opengrep/opengrep), the open-source fork of Semgrep, is installed, the app also runs it on each project once a day, or at most every 15 minutes when you press Check now, with the community rules from [opengrep-rules](https://github.com/opengrep/opengrep-rules). It understands the code's structure and covers more languages and frameworks. The rules are downloaded from GitHub once a week into the app's data folder; Opengrep itself never contacts a server. Only rules about security count: the pack also holds rules on style, portability and correctness, which flag thousands of lines in a typical project. Results rated informational or low confidence are left out too, and where Opengrep flags a line, the app's own rule for that line is not shown twice. All findings of one rule in a project form one entry that lists each place, up to 25. A rule that flags more than 50 places in one project is matching a habit of the code base rather than a mistake, so it counts as moderate at most. To silence a rule in one project, dismiss its entry.
 
-Turn code scanning off under Settings, Checks & alerts.
+Turn code scanning off under Settings, Checks & alerts, or for one project in its [settings](#project-settings).
 
 ### Package health
 
@@ -187,9 +212,21 @@ Homebrew, Go binaries and extensions from the marketplaces have no vulnerability
 
 This computer appears on the exposure globe next to the projects, and its findings count under "What changed" like a project's.
 
-## Your software
+## Project settings
 
-Lockfiles don't list the apps, tools and services you rely on: a password manager, Docker, Kubernetes, a cloud provider. Track them in Settings, Software: pick one of about 70 from the catalog, or name your own. Each one can have a version (left empty, the version found on this computer is used) and a place where it is used: this computer, your infrastructure or your projects.
+Everything that belongs to one project is on its own settings page: "Project settings" on the project's page, or "Project settings…" in the project menu.
+
+- **General**: the name shown in the app, its importance, the folder or repository, reports to export, and removing it. Of findings that are equally urgent, those of critical projects come first and those of projects of low importance last. Importance never changes how severe a finding is.
+- **Checks**: code scanning, secrets in the git history, GitHub repository settings and package health each follow the general setting (Settings, Checks & alerts) or are on or off for this project only. Findings of a check that is off leave the board, and the project's coverage says that it is off.
+- **Software**, **Services** and **Endpoints**: what the project relies on and runs, described below.
+
+Removing a project also removes its software and endpoints. Its services stay watched.
+
+## Software
+
+Lockfiles don't list the apps, tools and services you rely on: a password manager, Docker, Kubernetes, a cloud provider. Track them in the settings of the project that uses them: pick one of about 70 from the catalog, or name your own. Each project has its own version of it; left empty, the version found on this computer is used.
+
+Software tracked with version 0.7.0 or earlier, which had no projects, moves to the projects whose files name it. The rest waits under "Connect to a project", on the overview and in each project's software, and is still checked until you connect it or stop tracking it.
 
 For tracked software the app watches:
 
@@ -197,24 +234,62 @@ For tracked software the app watches:
 | --- | --- |
 | News | Reports from your sources that name it (with the names the catalog knows, such as "AgileBits" for 1Password) show "you use …" in the intel stream and count as concerning you |
 | Exploited vulnerabilities | Entries of CISA's Known Exploited Vulnerabilities list whose vendor and product match it are ranked Today, or Act now when your version is affected |
-| The vendor's feed | Tracking software from the catalog adds its vendor's security feed, when it has one (Docker, 1Password, Chrome, HashiCorp, Jenkins, Microsoft, Grafana, PostgreSQL, Tailscale, GitLab, Slack, Cloudflare, Kubernetes), to your sources; stopping removes it again |
-| Vulnerabilities of your version | With a version: OSV for open-source software it knows (Kubernetes, Helm, Terraform, Vault, Grafana, Docker, Git, Ollama and others), and, when "Look up versions in the National Vulnerability Database" is on, NVD for the rest. Each is asked at most once a day and when the version changes |
+| The vendor's feed | Tracking software from the catalog adds its vendor's security feed, when it has one (Docker, 1Password, Chrome, HashiCorp, Jenkins, Microsoft, Grafana, PostgreSQL, Tailscale, GitLab, Slack, Cloudflare, Kubernetes, Node.js), to your sources; stopping removes it again |
+| Vulnerabilities of your version | With a version: OSV for open-source software it knows (Kubernetes, Helm, Terraform, Vault, Grafana, Docker, Git, Ollama and others), and, when "Look up software in the National Vulnerability Database" is on (Settings, Checks & alerts), NVD for the rest. Each is asked at most once a day and when the version changes |
 | Support | endoflife.date's support dates, for software it covers: a line out of support is a risk, and so is a newer release of your line |
 
-Its risks appear on the board under "Your software". The overview shows what needs an update.
+Its risks appear on the board with the findings of its project, under Software. The project's page lists its software, and the overview shows what needs an update in any project.
 
 The app also suggests software to track, never adds it by itself:
 
 - On this computer, with "Check this computer" on: apps in `/Applications` and `~/Applications` that the catalog knows (their version is read from the app), the command-line tools of the catalog (`docker --version`, `kubectl version --client`, `terraform version` and so on), and the version of macOS.
-- In your projects: Kubernetes manifests, Kustomize and Helm charts, Terraform files and their providers (AWS, Azure, Google Cloud, Cloudflare, Vault, Kubernetes), Docker and the database, web server and tool images of Dockerfiles and Compose files, and deploy configurations (Vercel, Netlify, Firebase, Fly.io, Cloudflare Workers, Supabase, AWS SAM and CDK, GitHub Actions, GitLab CI, Jenkins).
+- In your projects: Kubernetes manifests, Kustomize and Helm charts, Terraform files and their providers (AWS, Azure, Google Cloud, Cloudflare, Vault, Kubernetes), Docker and the database, web server and tool images of Dockerfiles and Compose files, Node.js (`.nvmrc`, `.node-version`, `.tool-versions`, `engines.node` in `package.json`, or a `node` image), and deploy configurations (Vercel, Netlify, Firebase, Fly.io, Cloudflare Workers, Supabase, AWS SAM and CDK, GitHub Actions, GitLab CI, Jenkins).
 
 "Don't suggest" hides a suggestion for good.
 
+## Your endpoints
+
+Add your own websites and APIs in the settings of the project they belong to, under Endpoints. You confirm that it is yours to check. The app sends plain GET requests only.
+
+- **Is it up?** Asked every 5 minutes. A good answer is any success or redirect, or the status and text you set. After a failure it is asked again a minute later, and it counts as down from the second failure in a row; you are told when it goes down and when it is back. When this computer is offline, nothing is counted as down.
+- **Its certificate.** A risk from 21 days before it ends, high in the last week.
+- **Its setup**, once a day and with Check now: `/.git`, `/.env`, Spring Boot actuator, Apache status, Go profiler and `phpinfo` pages that anyone can open, published source maps, missing protective headers, sign-in cookies without `HttpOnly` or `Secure`, cross-origin access for any site, plain http, and names that point to a hosting service where nobody has claimed them. A file counts only when its content looks like the real thing, and that content is never kept.
+
+The status bar sums your endpoints up, the overview lists them, and on the 3D globe (the overview's map and the Situation room) they stand round it as triangles, coloured by state, each with a line to its project.
+
+These requests look like a scanner's and can show up in your server's logs. The app checks only while this computer is on and awake, so it does not replace a monitoring service. An outage does not change the threat level; findings about the setup do.
+
+## Attack paths
+
+On the overview and a project's detail, "Possible attack paths" puts findings together: from what an outsider can reach (an endpoint you watch, an ingress or load balancer in your files, a pull request), through a weakness (a vulnerable package your code uses, a risky line of code, an exposed file, an open database port), to what they would get (root on the host, wide cloud permissions, a secret, your publish token). Each names the one fix that breaks it, and its steps open the findings behind them.
+
+The links between the steps are inferred from the files of one project, not proven. Treat a path as a place to look first. It is no finding of its own and changes neither the counts nor the threat level. Findings you dismissed are left out.
+
+## Check before you push
+
+The app can check one folder from the command line and end with a code a git hook can act on:
+
+```sh
+"/Applications/Threat Board.app/Contents/MacOS/situation-board" check path/to/project
+```
+
+It ends with 0 when nothing needs action, 1 when there is an open Act now package or a critical risk, and 2 when it could not check, for example without a network. It asks the same vulnerability databases as the app, opens no window and changes nothing the app saved. Findings you dismissed in the app stay dismissed when the project was added there from the same path.
+
+As a git hook, save this as `.git/hooks/pre-push` and make it executable. It blocks a push only when something was found, so you can still push offline:
+
+```sh
+#!/bin/sh
+"/Applications/Threat Board.app/Contents/MacOS/situation-board" check .
+[ $? -ne 1 ]
+```
+
 ## Services
 
-Is it you, or is GitHub down? Add the status pages of services you rely on in Settings, Services: pick a common one (GitHub, Jira, Confluence, npm, Cloudflare and others) or enter the address of any status page built with Atlassian Statuspage, incident.io or UptimeRobot (on its own domain, or its full `stats.uptimerobot.com/…` link). Others, such as Slack's and GitLab's own pages, can't be read yet.
+Is it you, or is GitHub down? Add the status pages of services you rely on, in the settings of a project or under Settings, Services: pick a common one (GitHub, Jira, Confluence, npm, Cloudflare and others) or enter the address of any status page built with Atlassian Statuspage, incident.io or UptimeRobot (on its own domain, or its full `stats.uptimerobot.com/…` link). Others, such as Slack's and GitLab's own pages, can't be read yet.
 
-Each page is read every 5 minutes, and with Check now. The status bar sums them up on every screen, and the overview shows each service with a problem: what its page says, the affected parts and the open incidents with links. In the Situation room they stand round the globe as diamonds, coloured by state. A page that can't be read is shown as unknown, never as working. An UptimeRobot page shows how many of its monitors are down and which; its announcements are not read. Outages are not security findings, so they don't change the threat level.
+A service can belong to one project, to several, or to none. Its page is read once, and its state shows on every project it is connected to. Settings, Services lists all of them and sets their projects.
+
+Each page is read every 5 minutes, and with Check now. The status bar sums them up on every screen, and the overview shows each service with a problem: what its page says, the affected parts and the open incidents with links. In the Situation room they stand round the globe as diamonds, coloured by state, with a line to each of their projects. A page that can't be read is shown as unknown, never as working. An UptimeRobot page shows how many of its monitors are down and which; its announcements are not read. Outages are not security findings, so they don't change the threat level.
 
 ## Triage
 
@@ -227,7 +302,7 @@ Dismissing a finding asks for a reason and a date to look at it again (30 days t
 
 Dismissals saved by earlier versions keep their reason and only end when restored.
 
-Each project can be exported from Settings, Projects:
+Each project can be exported from its settings, under General:
 
 - **CycloneDX 1.5 SBOM** with every installed package as a component, and every vulnerability with its analysis (for example `not_affected` / `code_not_reachable` for "Our code doesn't reach it", `in_triage` for open ones).
 - **OpenVEX** with one statement per finding: `not_affected` with a justification, or `affected` with what is planned ("Update to 4.17.21 or later", "Risk accepted: …").
@@ -307,9 +382,10 @@ Apple Intelligence needs macOS 26 and is reached through a small Swift helper, w
 | Rust | `Cargo.lock` | yes |
 | Python | `uv.lock`, `poetry.lock`, `pdm.lock`, `Pipfile.lock`, `requirements*.txt` (only `==` pins) | yes |
 | Go | `go.mod` | yes |
+| Maven | `pom.xml`: declared dependencies only, with versions from properties, `dependencyManagement` and parent files on disk | no |
 | Ruby, PHP, Gradle, NuGet | `Gemfile.lock`, `composer.lock`, `gradle.lockfile`, `packages.lock.json` | no |
 
-Manifests without a supported lockfile, such as `pom.xml`, are listed as gaps in coverage. Files ignored by git and folders such as `node_modules`, `vendor`, `dist` and `target` are skipped.
+A `pom.xml` does not say what its dependencies pull in, so those are not checked; the project says so. Manifests without a supported lockfile, such as `build.gradle`, are listed as gaps in coverage. Files ignored by git and folders such as `node_modules`, `vendor`, `dist` and `target` are skipped.
 
 A changed lockfile triggers a new scan. Everything is checked again on the interval set in Sources. On macOS, closing the window keeps the app monitoring; quit it to stop.
 
@@ -330,11 +406,14 @@ A changed lockfile triggers a new scan. Everything is checked again on the inter
 | Image registries | Names of the images you scan with Trivy, which also downloads its vulnerability database |
 | endoflife.date | Nothing about your code. The ids of the tracked software it covers, such as `kubernetes` |
 | OSV, for your software | Names and versions of the tracked software that OSV knows, such as `k8s.io/kubernetes` 1.28.3, once a day and when a version changes |
-| NVD (National Vulnerability Database) | Only when "Look up versions in the National Vulnerability Database" is on: the vendor, product and version of each tracked piece of software, as a CPE such as `cpe:2.3:a:1password:1password:8.10.30`, once a day and when a version changes. Nothing about your code |
+| NVD (National Vulnerability Database) | Only when "Look up software in the National Vulnerability Database" is on: the vendor, product and version of each tracked piece of software, as a CPE such as `cpe:2.3:a:1password:1password:8.10.30`, once a day and when a version changes. Nothing about your code |
 | Vendor security feeds | Nothing about your code: the feed of each tracked product that has one, read like your other news sources |
 | GitHub advisories, CISA | Nothing about your code |
 | GitHub (codeload.github.com) | Only when Opengrep is installed and code scanning is on: a download of the opengrep-rules repository, at most once a week. Nothing about your code |
 | Your news sources | Nothing about your code |
+| Your own endpoints | Plain GET requests from this computer to the addresses you add: the address every 5 minutes, and once a day a few well-known paths on the same host and the source maps of its scripts. Redirects to other hosts are not followed. Nothing about your code |
+| GitHub, for repository settings | Only when "Check the settings of your GitHub repositories" is on: the names of your projects' GitHub repositories, once a day, signed with your token |
+| GitHub (api.github.com), as a connection test | Nothing about your code: an empty request, only when none of your endpoints answers, to tell an outage from this computer being offline |
 | Status pages of the services you add | Nothing about your code: a request for the page itself when you add it, then for its public summary or monitor list, every 5 minutes |
 
 Source code stays on your computer; for GitHub repositories it is downloaded to it, never sent anywhere. State is kept in `state.json` in the app's data directory, with Opengrep's results in `code-scans.json` and the lockfile history in `history.json` next to it (they are large and change rarely, so they are only written when they change), copies of GitHub repositories in `repos/` next to it, and the X and GitHub tokens in the system keychain. Set `SITUATION_BOARD_DATA` to run against another data directory.
@@ -351,7 +430,10 @@ The backend in `src-tauri/src/` is cut into feature modules the same way as the 
 - `features/packages`: OSV, EPSS, CISA and GitHub advisory clients, ranking, dismissals, the inventory, and CycloneDX and OpenVEX files
 - `features/intel`: news feeds (RSS, Atom and X), grouping reports about the same event, and which news names your packages
 - `features/risks`: the risks of a folder: workflows, install scripts and new versions, put together with the features below
-- `features/secrets`, `features/containers`, `features/eol`: credentials in files, container images (and Trivy), end of support
+- `features/infra`: unsafe settings in Dockerfiles, Compose, Kubernetes and Terraform files
+- `features/endpoints`: your own web addresses: up or down, certificates, and what their setup gives away
+- `features/paths`: attack paths, put together from the findings of the other features
+- `features/secrets`, `features/containers`, `features/eol`: credentials in files and in the git history, container images (and Trivy), end of support
 - `features/code`: code scanning, with the app's own rules and Opengrep
 - `features/machine`: credentials, global tools, editor extensions, their marketplace listings and MCP servers of this computer
 - `features/software`: the software you use: the catalog, finding it on this computer and in projects, its lookups at OSV and NVD, and its mentions in news and CISA's list
@@ -361,11 +443,11 @@ The backend in `src-tauri/src/` is cut into feature modules the same way as the 
 - `features/maintainers`: who published installed npm versions, and changes of maintainer or provenance
 - `features/changes`: what is new or resolved since you last looked
 - `features/fix`: fixes on a new branch
-- `features/github`: GitHub sign-in and the copies of monitored repositories
+- `features/github`: GitHub sign-in, repository settings and the copies of monitored repositories
 - `features/briefings`, `features/summary`, `src-tauri/apple/`: daily briefings, and the model that words their summary
 - `features/board`: the snapshot the UI shows, threat levels over time and the weekly report
 - `shared/`: the saved state, HTTP, tool runner, version comparison, triage, naming and text helpers
-- `app/`: the engine (state, schedule, file watching, notifications) and the commands the window calls
+- `app/`: the engine (state, schedule, file watching, notifications), the command line check and the commands the window calls
 - `src/`: React UI, cut into feature slices. [docs/frontend.md](docs/frontend.md) describes it; [AGENTS.md](AGENTS.md) lists the coding rules for people and agents
 
 ```sh

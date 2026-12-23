@@ -3,7 +3,7 @@
  * current project (DESIGN_SPEC.md §9). The backend decides what is affected; this only ranks it.
  */
 import type { Advisory, Folder, NewsItem, PackageRow, Severity, Snapshot } from "@/shared/api";
-import { folderName, SOFTWARE_ID } from "@/shared/lib/folders";
+import { folderName } from "@/shared/lib/folders";
 import { toSeconds } from "@/shared/lib/format";
 import type { Band } from "@/shared/lib/urgency";
 import { mustRemove } from "@/features/packages";
@@ -111,7 +111,7 @@ export function buildIntel(board: Snapshot, folder: Folder | null): IntelItem[] 
     const pkgList = a.packages.slice(0, 3).join(", ");
 
     const product = a.products?.join(", ") ?? "";
-    if (here && a.folders.includes(SOFTWARE_ID) && (a.status === "affected" || a.status === "uses")) {
+    if (here && product && hit.length === 0 && (a.status === "affected" || a.status === "uses")) {
       // Tracked software outside the lockfiles: an affected version, or an exploited flaw in something you use.
       relevant = true;
       const affected = a.status === "affected";
@@ -120,11 +120,11 @@ export function buildIntel(board: Snapshot, folder: Folder | null): IntelItem[] 
       note = affected
         ? `The version of ${product} you use is affected. Update it.`
         : `CISA lists this as exploited in ${product}, which you use. Make sure it is up to date.`;
-      evidence.push({ kind: "ok", text: `You track ${product} as software you use` });
+      evidence.push({ kind: "ok", text: `You track ${product} as software of ${names(a.folders)}` });
       evidence.push(
         affected
           ? { kind: "ok", text: "The version you use is affected" }
-          : { kind: "unknown", text: "Your version was not checked against it. Set the version in Settings to know" },
+          : { kind: "unknown", text: "Your version was not checked against it. Set the version in the project settings to know" },
       );
     } else if (here && a.status === "affected") {
       relevant = true;

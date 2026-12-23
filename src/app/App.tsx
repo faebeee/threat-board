@@ -6,6 +6,7 @@ import { Board, Overview, ProjectPage, SituationRoom } from "@/features/board";
 import { BriefingsPage } from "@/features/briefings";
 import { HistoryView } from "@/features/history";
 import { FirstRun } from "@/features/onboarding";
+import { AddProjectDialog, ProjectSettingsPage, type ProjectTab } from "@/features/projects";
 import { SettingsPage, type SettingsTab } from "@/features/settings";
 import { ProblemBanner } from "./components/ProblemBanner";
 import { Rail, type View } from "./components/Rail";
@@ -23,6 +24,7 @@ const TITLES: Record<View, string> = {
   briefings: "Briefings",
   settings: "Settings",
   project: "Project",
+  "project-settings": "Project settings",
   room: "Situation room",
 };
 
@@ -50,7 +52,9 @@ function AppShell() {
 export function Workspace({ progress }: { /** What the backend is doing, or empty. */ progress: string }) {
   const snapshot = useSnapshot();
   const [scope, setScope] = useState<string | null>(null);
-  const [settingsTab, setSettingsTab] = useState<SettingsTab>("projects");
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>("checks");
+  const [projectTab, setProjectTab] = useState<ProjectTab>("general");
+  const [adding, setAdding] = useState(false);
   const [intelQuery, setIntelQuery] = useState("");
   const [view, setView] = useState<View>("overview");
   const [boardSeverity, setBoardSeverity] = useState<Severity | null>(null);
@@ -65,6 +69,16 @@ export function Workspace({ progress }: { /** What the backend is doing, or empt
   const openSettings = (tab: SettingsTab) => {
     setSettingsTab(tab);
     setView("settings");
+  };
+  /** Opens the settings of a project, or of the one in view. */
+  const openProjectSettings = (tab: ProjectTab, id?: string) => {
+    if (id) setScope(id);
+    setProjectTab(tab);
+    setView("project-settings");
+  };
+  const openProject = (id: string) => {
+    setScope(id);
+    show("project");
   };
   useShortcuts({
     r: () => run(api.refresh()),
@@ -91,17 +105,17 @@ export function Workspace({ progress }: { /** What the backend is doing, or empt
           folder={allProjects ? null : folder}
           progress={progress}
           onPick={allProjects ? undefined : setScope}
-          onAdd={choose}
-          onSettings={() => openSettings("projects")}
+          onAdd={() => setAdding(true)}
+          onSettings={() => openProjectSettings("general")}
         />
         {progress && <div className="progress-bar" role="status" aria-label={progress} />}
         <ProblemBanner addError={folders.error} errors={snapshot.errors} onDismiss={folders.clearError} />
 
         <div className="workspace">
           {view === "settings" ? (
-            <SettingsPage tab={settingsTab} onTab={setSettingsTab} onAddProject={choose} />
+            <SettingsPage tab={settingsTab} onTab={setSettingsTab} />
           ) : snapshot.folders.length === 0 ? (
-            <FirstRun onChoose={choose} onGithub={() => openSettings("projects")} />
+            <FirstRun onChoose={choose} onGithub={() => setAdding(true)} />
           ) : view === "history" ? (
             <HistoryView />
           ) : view === "briefings" ? (
@@ -111,10 +125,7 @@ export function Workspace({ progress }: { /** What the backend is doing, or empt
               busy={!!progress}
               onOpenBoard={(severity) => show("board", severity ?? null)}
               onOpenBriefings={() => show("briefings")}
-              onOpenProject={(id) => {
-                setScope(id);
-                show("project");
-              }}
+              onOpenProject={openProject}
             />
           ) : view === "project" ? (
             <ProjectPage
@@ -122,20 +133,32 @@ export function Workspace({ progress }: { /** What the backend is doing, or empt
               onScope={setScope}
               onBack={() => show("overview")}
               onOpenBoard={(severity) => show("board", severity ?? null)}
-              onSettings={() => openSettings("projects")}
+              onSettings={(section) => openProjectSettings(section ?? "general")}
+            />
+          ) : view === "project-settings" ? (
+            <ProjectSettingsPage
+              folder={folder}
+              tab={projectTab}
+              onTab={setProjectTab}
+              onScope={setScope}
+              onOpenProject={openProject}
+              onGeneralChecks={() => openSettings("checks")}
+              onAllServices={() => openSettings("services")}
+              onRemoved={() => {
+                setScope(null);
+                show("overview");
+              }}
             />
           ) : view === "overview" ? (
             <Overview
               busy={!!progress}
               onOpenBoard={(severity) => show("board", severity ?? null)}
               onOpenBriefings={() => show("briefings")}
-              onOpenProject={(id) => {
-                setScope(id);
-                show("project");
-              }}
-              onAddProject={choose}
-              onManageSoftware={() => openSettings("software")}
+              onOpenProject={openProject}
+              onAddProject={() => setAdding(true)}
+              onManageSoftware={(id) => openProjectSettings("software", id)}
               onManageServices={() => openSettings("services")}
+              onManageEndpoints={(id) => openProjectSettings("endpoints", id)}
             />
           ) : (
             <Board
@@ -149,8 +172,13 @@ export function Workspace({ progress }: { /** What the backend is doing, or empt
           )}
         </div>
 
-        <StatusBar onOpenSources={() => openSettings("sources")} onOpenServices={() => openSettings("services")} />
+        <StatusBar
+          onOpenSources={() => openSettings("sources")}
+          onOpenServices={() => openSettings("services")}
+          onOpenEndpoints={(id) => openProjectSettings("endpoints", id)}
+        />
       </div>
+      {adding && <AddProjectDialog onChooseFolder={choose} onAdded={openProject} onGithub={() => openSettings("github")} onClose={() => setAdding(false)} />}
     </div>
   );
 }

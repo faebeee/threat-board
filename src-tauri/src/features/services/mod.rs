@@ -130,6 +130,7 @@ pub fn parse(summary: &Value, name: Option<&str>, url: &str, now: i64) -> Option
         id: id.to_string(),
         name: name.map(str::to_string).unwrap_or_else(|| if page.is_empty() { host.to_string() } else { page.to_string() }),
         url: url.to_string(),
+        folder_ids: vec![],
         feed: String::new(),
         status: status.into(),
         summary: text(&summary["status"]["description"]),
@@ -151,8 +152,42 @@ fn seconds(v: &Value) -> Option<i64> {
     chrono::DateTime::parse_from_rfc3339(v.as_str()?).ok().map(|d| d.timestamp())
 }
 
-/// Adds a service that was just read.
+/// Connects a service that is already watched to a project, when the user adds it there again. True if it was
+/// watched, so its page need not be looked for.
+pub fn connect(s: &mut State, page: &str, folder_id: &str) -> bool {
+    let origin = |url: &str| Url::parse(url).map(|u| u.origin().ascii_serialization()).unwrap_or_default();
+    // Pages on UptimeRobot's shared host are told apart by their path only.
+    let same = |w: &Service| w.url == page || (w.feed.is_empty() && origin(&w.url) == origin(page));
+    let Some(service) = s.services.iter_mut().find(|w| !folder_id.is_empty() && same(w)) else { return false };
+    if !service.folder_ids.iter().any(|f| f == folder_id) {
+        service.folder_ids.push(folder_id.into());
+    }
+    true
+}
+
+/// Sets which projects rely on a service; none is fine.
+pub fn set_projects(s: &mut State, id: &str, folder_ids: &[String]) -> Res<()> {
+    let known: Vec<String> = s.folders.iter().filter(|f| folder_ids.contains(&f.id)).map(|f| f.id.clone()).collect();
+    s.services.iter_mut().find(|w| w.id == id).ok_or("That service is not watched")?.folder_ids = known;
+    Ok(())
+}
+
+/// Lets go of a project that is no longer monitored. Its services stay watched.
+pub fn forget_project(s: &mut State, folder_id: &str) {
+    for w in &mut s.services {
+        w.folder_ids.retain(|f| f != folder_id);
+    }
+}
+
+/// Adds a service that was just read. One that is watched already is connected to the new one's projects instead.
 pub fn add(s: &mut State, service: Service) -> Res<()> {
+    if let Some(w) = s.services.iter_mut().find(|w| w.id == service.id || w.url == service.url)
+        && !service.folder_ids.is_empty()
+    {
+        let new: Vec<String> = service.folder_ids.into_iter().filter(|f| !w.folder_ids.contains(f)).collect();
+        w.folder_ids.extend(new);
+        return Ok(());
+    }
     if s.services.iter().any(|w| w.id == service.id || w.url == service.url) {
         return Err(format!("{} is already watched", service.name));
     }
@@ -175,7 +210,7 @@ pub fn apply(s: &mut State, id: &str, answer: Res<Value>, now: i64) {
     });
     match read {
         // The id stays the one it was added with, so the window keeps its rows.
-        Ok(new) => *old = Service { id: old.id.clone(), ..new },
+        Ok(new) => *old = Service { id: old.id.clone(), folder_ids: std::mem::take(&mut old.folder_ids), ..new },
         Err(e) => {
             old.checked = now;
             old.error = Some(e);
@@ -187,6 +222,27 @@ pub fn apply(s: &mut State, id: &str, answer: Res<Value>, now: i64) {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_service_can_have_no_project_or_several() {
+        let folder = |id: &str| crate::shared::model::Folder { id: id.into(), ..Default::default() };
+        let mut s = State { folders: vec![folder("a"), folder("b")], ..Default::default() };
+        let service = parse(&summary("none"), None, "https://status.acme.test", 1).unwrap();
+        add(&mut s, service.clone()).unwrap();
+        assert!(add(&mut s, service.clone()).is_err(), "already watched, and no project to connect");
+        assert!(!connect(&mut s, "https://status.acme.test", ""));
+        assert!(!connect(&mut s, "https://other.test", "a"));
+        assert!(connect(&mut s, "https://status.acme.test/incidents", "a"));
+        add(&mut s, Service { folder_ids: vec!["a".into(), "b".into()], ..service }).unwrap();
+        assert_eq!((s.services.len(), s.services[0].folder_ids.clone()), (1, vec!["a".to_string(), "b".into()]));
+        apply(&mut s, "p1", Ok(summary("minor")), 2);
+        assert_eq!((s.services[0].status.as_str(), s.services[0].folder_ids.len()), ("minor", 2), "a new answer keeps its projects");
+        forget_project(&mut s, "a");
+        assert_eq!(s.services[0].folder_ids, ["b"]);
+        set_projects(&mut s, "p1", &["a".into(), "gone".into()]).unwrap();
+        assert_eq!(s.services[0].folder_ids, ["a"]);
+        assert!(set_projects(&mut s, "nope", &[]).is_err());
+    }
 
     fn summary(indicator: &str) -> Value {
         json!({

@@ -2,23 +2,24 @@ import { invoke as tauriInvoke } from "@tauri-apps/api/core";
 import { demoInvoke, isDemo } from "./demo";
 import type {
   AgentPrompt,
-  SoftwareScope,
-  TrackSoftware,
-  PromptScope,
   Briefing,
-  Inventory,
   BriefingMeta,
   Decision,
+  EndpointInput,
   ExposureAnswer,
   ExposureQuery,
   FixPlan,
+  Inventory,
+  LevelHistory,
+  ProjectInput,
+  PromptScope,
   RepoInfo,
   ReportFormat,
   Settings,
   Snapshot,
   SummaryModels,
+  TrackSoftware,
   Trend,
-  LevelHistory,
 } from "./types";
 
 /** Sends a command to the backend, or answers it from the demo data while demo mode is on. */
@@ -48,6 +49,8 @@ export const api = {
   githubCancelDevice: () => invoke<void>("github_cancel_device"),
   githubDisconnect: () => invoke<void>("github_disconnect"),
   githubRepos: () => invoke<RepoInfo[]>("github_repos"),
+  /** Changes the name, importance and checks of a project. */
+  updateProject: (id: string, input: ProjectInput) => invoke<void>("update_project", { id, input }),
   removeFolder: (id: string) => invoke<void>("remove_folder", { id }),
   /** Sets advisories of a row, or one risk (row `<folder>|risk`), aside. The backend records the facts it relied on. */
   dismiss: (rowKey: string, advisories: string[], decision: Decision) => invoke<void>("set_dismissed", { rowKey, advisories, decision }),
@@ -88,17 +91,24 @@ export const api = {
   stopFix: (id: string) => invoke<void>("stop_fix", { id }),
   /** A prompt asking a coding agent to fix one project's open findings. */
   agentPrompt: (folderId: string, scope: PromptScope) => invoke<AgentPrompt>("agent_prompt", { folderId, scope }),
-  /** Starts tracking software from the catalog or by name; resolves with its id. */
+  /** Starts tracking software in a project, from the catalog or by name; resolves with its id. */
   trackSoftware: (input: TrackSoftware) => invoke<string>("track_software", { input }),
-  /** Sets the version of tracked software, empty for the one found on this computer, and where it is used. */
-  updateSoftware: (id: string, version: string, scope: SoftwareScope) => invoke<void>("update_software", { id, version, scope }),
-  /** Stops tracking software, with the news source added for it. */
-  untrackSoftware: (id: string) => invoke<void>("untrack_software", { id }),
+  /** Sets the version a project uses of tracked software, empty for the one found on this computer. */
+  updateSoftware: (folderId: string, id: string, version: string) => invoke<void>("update_software", { folderId, id, version }),
+  /** Stops tracking software in a project; an empty project means software that is not connected yet. */
+  untrackSoftware: (folderId: string, id: string) => invoke<void>("untrack_software", { folderId, id }),
+  /** Moves software that is not connected to a project into the given ones. */
+  connectSoftware: (id: string, folderIds: string[]) => invoke<void>("connect_software", { id, folderIds }),
   /** Stops suggesting software the app found. */
   ignoreSoftware: (id: string) => invoke<void>("ignore_software", { id }),
-  /** Watches the status page of a service, given by a common name such as "GitHub" or by its address. */
-  addService: (input: string) => invoke<void>("add_service", { input }),
+  /** Watches the status page of a service, given by a common name such as "GitHub" or by its address, for a project unless it is null. */
+  addService: (input: string, folderId: string | null) => invoke<void>("add_service", { input, folderId }),
+  /** Sets which projects rely on a service; none is fine. */
+  setServiceProjects: (id: string, folderIds: string[]) => invoke<void>("set_service_projects", { id, folderIds }),
   removeService: (id: string) => invoke<void>("remove_service", { id }),
+  /** Watches one of your own web addresses, and checks it right away. */
+  addEndpoint: (input: EndpointInput) => invoke<void>("add_endpoint", { input }),
+  removeEndpoint: (id: string) => invoke<void>("remove_endpoint", { id }),
 };
 
 export type Api = typeof api;

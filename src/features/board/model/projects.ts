@@ -3,7 +3,7 @@
  * and the one thing to do next, and the vulnerable packages that several projects share, so one update fixes all
  * of them.
  */
-import type { Folder, PackageRow, Severity, Trend } from "@/shared/api";
+import type { Folder, Importance, PackageRow, Severity, Trend } from "@/shared/api";
 import { RATED_SEVERITIES } from "@/shared/lib/severity";
 import { urgency } from "./actNow";
 
@@ -83,10 +83,22 @@ export function summarize(folders: Folder[], packages: PackageRow[], newKeys: Re
   });
 }
 
-/** Most at risk first: one that needs action now, then by its most urgent finding, then by how many are open. */
+const IMPORTANCE: Record<Importance, number> = { critical: 0, normal: 1, low: 2 };
+
+/**
+ * Most at risk first: one that needs action now, then one with anything open. Within those the project that matters
+ * most to the user, then the most urgent finding, then how many are open.
+ */
 function byRisk(a: ProjectSummary, b: ProjectSummary): number {
-  const first = (p: ProjectSummary) => (p.next ? urgency(p.next) : Infinity);
-  return first(a) - first(b) || b.open.length - a.open.length || a.folder.name.localeCompare(b.folder.name);
+  const group = (p: ProjectSummary) => (p.act ? 0 : p.open.length > 0 ? 1 : 2);
+  const first = (p: ProjectSummary) => (p.next ? urgency(p.next) : 1000);
+  return (
+    group(a) - group(b) ||
+    IMPORTANCE[a.folder.importance] - IMPORTANCE[b.folder.importance] ||
+    first(a) - first(b) ||
+    b.open.length - a.open.length ||
+    a.folder.name.localeCompare(b.folder.name)
+  );
 }
 
 const SORTS: Record<ProjectSort, (a: ProjectSummary, b: ProjectSummary) => number> = {

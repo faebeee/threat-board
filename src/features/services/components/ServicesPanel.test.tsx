@@ -23,6 +23,7 @@ describe("ServicesPanel", () => {
   it("shows the incidents and affected parts of a service with a problem", async () => {
     const manage = vi.fn();
     const troubled = makeService({
+      folderIds: ["/work/shop"],
       status: "major",
       summary: "Partial System Outage",
       affected: ["Actions", "Webhooks"],
@@ -32,6 +33,7 @@ describe("ServicesPanel", () => {
     const { user } = renderWithBoard(<ServicesPanel onManage={manage} />, { snapshot: board(troubled, makeService({ id: "jira", name: "Jira" })) });
     const list = screen.getByRole("list", { name: "Services with a problem" });
     expect(list).toHaveTextContent("GitHubPartial System Outage");
+    expect(list).toHaveTextContent("Used by shop");
     expect(list).toHaveTextContent("Affected: Actions, Webhooks");
     expect(list).toHaveTextContent("Delayed runs investigating · 20m");
     expect(within(list).getByRole("link", { name: "Delayed runs" })).toHaveAttribute("href", "https://stspg.io/Delayed runs");

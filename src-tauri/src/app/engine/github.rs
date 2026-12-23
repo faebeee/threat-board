@@ -1,7 +1,7 @@
 //! GitHub: signing in, listing repositories, adding one to monitor, and keeping its mirror up to date.
 use super::Engine;
 use crate::app::store;
-use crate::features::{board, github};
+use crate::features::{board, github, projects};
 use crate::shared::model::*;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -21,10 +21,10 @@ impl<R: Runtime> Engine<R> {
             Ok(m) => m,
             Err(github::Refusal::SignedOut) => {
                 self.github_signed_out();
-                return Err(format!("{SIGNED_OUT} in Settings, Projects"));
+                return Err(format!("{SIGNED_OUT} in Settings, GitHub"));
             }
             Err(github::Refusal::Other(e)) if token.is_empty() && remote.private => {
-                return Err(format!("{e}. Connect GitHub in Settings, Projects to read private repositories"));
+                return Err(format!("{e}. Connect GitHub in Settings, GitHub to read private repositories"));
             }
             Err(github::Refusal::Other(e)) => return Err(e),
         };
@@ -176,7 +176,7 @@ impl<R: Runtime> Engine<R> {
             let path = github::mirror_dir(&self.data_dir(), &info.repo).to_string_lossy().into_owned();
             let remote = Remote { repo: info.repo.clone(), branch, private: info.private, ..Default::default() };
             s.folders.push(Folder { id: id.clone(), name: info.repo.clone(), path, remote: Some(remote), ..Default::default() });
-            s.folders.sort_by_key(|f| f.name.to_lowercase());
+            projects::sort(&mut s.folders);
         }
         self.commit();
         let engine = self.clone();

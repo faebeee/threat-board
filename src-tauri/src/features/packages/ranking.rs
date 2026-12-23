@@ -162,7 +162,7 @@ pub fn packages(s: &State) -> Vec<PackageRow> {
         }
     }
     rows.sort_by(|a, b| {
-        let k = |r: &PackageRow| (r.tier, !r.malware, !r.exploited, severity_rank(&r.severity));
+        let k = |r: &PackageRow| (r.tier, !r.malware, !r.exploited, severity_rank(&r.severity), s.importance(&r.folder_id));
         k(a).cmp(&k(b)).then(b.epss.unwrap_or(0.0).total_cmp(&a.epss.unwrap_or(0.0))).then_with(|| a.name.cmp(&b.name))
     });
     rows

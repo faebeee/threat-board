@@ -1,8 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { api, openExternal, useSnapshot } from "@/shared/api";
-import { ExternalLink, StatusDot, useCopy } from "@/shared/ui";
+import { ExternalLink, StatusDot, useBusyAction, useCopy } from "@/shared/ui";
 import { signInMethod } from "../model/github";
-import { useBusyAction } from "../hooks/useBusyAction";
 
 /** Signs in to GitHub, so private repositories can be monitored: through GitHub's device sign-in, the gh tool or a token. */
 export function GithubSettings() {
@@ -29,7 +28,7 @@ export function GithubSettings() {
   if (github.login && !github.error) {
     return (
       <div className="stack tight">
-        <h3>GitHub</h3>
+        <h2>GitHub</h2>
         <span className="inline-form centered">
           <span className="status-text grow-1">
             <StatusDot /> Signed in as <strong>{github.login}</strong> {signInMethod(github.method)}. The token is in your keychain.
@@ -46,7 +45,7 @@ export function GithubSettings() {
   if (githubDevice) {
     return (
       <div className="stack tight">
-        <h3>GitHub</h3>
+        <h2>GitHub</h2>
         {githubDevice.error ? (
           <p className="error-text" role="alert">
             {githubDevice.error}
@@ -79,7 +78,7 @@ export function GithubSettings() {
 
   return (
     <div className="stack tight">
-      <h3>GitHub</h3>
+      <h2>GitHub</h2>
       {github.error ? (
         <p className="error-text" role="alert">
           {github.error}. Connect again to keep monitoring private repositories.

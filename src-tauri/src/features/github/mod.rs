@@ -4,6 +4,10 @@
 //! (`--filter=blob:none`) and brought up to date before each check, so every check that reads a folder works
 //! on it unchanged. The token is handed to git through environment variables: it is never written into the
 //! mirror's configuration and never appears on a command line.
+mod settings;
+
+pub use settings::{settings, settings_due, settings_gaps, settings_risks};
+
 use crate::shared::http::{Res, explain};
 use crate::shared::tools;
 use reqwest::{Client, StatusCode};

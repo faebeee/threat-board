@@ -2,6 +2,10 @@
 //!
 //! Only reads files. A secret never leaves the computer and is never stored: only a short, masked hint and a
 //! one-way fingerprint are kept.
+mod past;
+
+pub use past::{refresh as refresh_past, risks as past_risks};
+
 use crate::shared::findings::{AddRisk, Place};
 use crate::shared::model::*;
 use crate::shared::paths::is_test;
@@ -170,7 +174,7 @@ mod tests {
     use super::*;
 
     /// Put together at run time, so that this file does not trip secret scanners itself.
-    fn fake(prefix: &str, n: usize) -> String {
+    pub(super) fn fake(prefix: &str, n: usize) -> String {
         let pool: Vec<char> = "q7Zk2Wm9Xb4Tn8Rv3Lc6Yd5Hf1Gj0PsAeUo".chars().collect();
         prefix.to_string() + &(0..n).map(|i| pool[(i * 8 + 3) % pool.len()]).collect::<String>()
     }

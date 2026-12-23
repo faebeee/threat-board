@@ -46,7 +46,7 @@ fn system(ecosystem: &str) -> Option<&'static str> {
 pub fn wanted(s: &State, private: &Private, at: i64) -> Vec<(String, String, Vec<String>)> {
     let mut want: BTreeMap<(String, String), BTreeSet<String>> = BTreeMap::new();
     let machine = s.machine_folder();
-    for p in s.folders.iter().chain(machine.as_ref()).flat_map(|f| &f.scan.packages) {
+    for p in s.folders.iter().chain(machine.as_ref()).filter(|f| s.checks(f, Check::PackageHealth)).flat_map(|f| &f.scan.packages) {
         let vulnerable = s.matches.get(&pkg_key(&p.ecosystem, &p.name, &p.version)).is_some_and(|m| !m.is_empty());
         if (p.direct || vulnerable) && system(&p.ecosystem).is_some() && !private.contains(&p.ecosystem, &p.name) && plain(&p.name) {
             want.entry((p.ecosystem.clone(), p.name.clone())).or_default().insert(p.version.clone());
@@ -785,15 +785,12 @@ fn one_typo(a: &str, b: &str) -> bool {
 }
 
 /// Packages deps.dev should be asked about now. Forgets answers about packages no longer installed, and asks
-/// nothing when package health is off.
+/// nothing for projects package health is off for.
 pub fn due(s: &mut State, at: i64) -> Vec<(String, String, Vec<String>)> {
     let machine = s.machine_folder();
     let installed: std::collections::HashSet<String> =
         s.folders.iter().chain(machine.as_ref()).flat_map(|f| &f.scan.packages).map(|p| format!("{}|{}", p.ecosystem, p.name)).collect();
     s.health.retain(|k, _| installed.contains(k));
-    if !s.settings.package_health {
-        return vec![];
-    }
     let private = Private::read(s.folders.iter().map(|f| std::path::Path::new(&f.path)));
     wanted(s, &private, at)
 }

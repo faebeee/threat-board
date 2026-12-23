@@ -40,7 +40,7 @@ src/
     fix/                "Apply on a new branch" and the progress of a fix run
     posture/            Security posture: exposure time, chance of exploitation, supply chain and coverage, on the
                         overview and a project's detail
-    risks/              Secrets, actions, pipeline, new releases, end of life, install scripts, past exposure, and what
+    risks/              Secrets, actions, pipeline, infrastructure, endpoints, repository settings, new releases, end of life, install scripts, past exposure, and what
                         was found on this computer: stored credentials, MCP servers, new editor extensions
     history/            The exposure history screen: was a package ever in a lockfile, and when
     containers/         Container images and their Trivy scans
@@ -48,9 +48,14 @@ src/
     intel/              Advisories and news, merged, grouped and ranked for your code
     summary/            The daily summary on the board: the latest briefing, short
     briefings/          The briefings screen: one briefing a day, kept, browsed and searched
-    software/           Software you use: tracking it from the catalog or by name, suggestions, and the overview's panel
-    services/           Status pages of services: the settings section, the overview's panel, and their sum for the status bar
-    settings/           The settings screen: projects and GitHub repositories, GitHub sign-in, software, services, sources, checks and the summary's settings
+    projects/           Adding a project, and the settings page of one: general, checks, software, services, endpoints
+    software/           Software of a project: tracking it from the catalog or by name, suggestions, connecting what has no
+                        project yet, and the overview's panel
+    endpoints/          Your own websites and APIs: the section in a project's settings, the overview's panel, and their sum for the status bar
+    paths/              Possible attack paths, on the overview and a project's detail
+    services/           Status pages of services: the sections in Settings and in a project's settings, the overview's panel, and their sum for the status bar
+    settings/           The settings screen, for what applies to all projects: checks and alerts, sources, services, GitHub sign-in,
+                        appearance
     onboarding/         First run, before any folder is added
   shared/
     api/                The boundary to the backend: commands, events, window access, the live snapshot

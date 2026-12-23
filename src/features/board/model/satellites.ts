@@ -1,26 +1,36 @@
 /**
- * The watched services round the exposure globe (DESIGN_SPEC.md §16.15). They stand on a ring just outside it that
- * does not turn with it, so a service with a problem is always in view.
+ * Your endpoints and the watched services round the exposure globe (DESIGN_SPEC.md §16.15). They stand on a ring just outside it that
+ * does not turn with it, so one with a problem is always in view.
  */
-import type { Service } from "@/shared/api";
+import type { Endpoint, Service } from "@/shared/api";
 import type { DotState } from "@/shared/ui";
+import { describeEndpoint } from "@/features/endpoints";
 import { describeService } from "@/features/services";
 import type { Camera, Screen, Stage } from "./sphere";
 
 /** The ring's radius, as a multiple of the globe's. */
 export const ORBIT = 1.1;
 
-/** A service as the globe shows it. */
+/** An endpoint or a service as the globe shows it. */
 export interface Satellite {
+  kind: "endpoint" | "service";
   id: string;
   name: string;
   state: DotState;
-  /** What its status page says. */
+  /** How it is doing, in words. */
   text: string;
+  /** The projects it belongs to; the globe draws a line to each. */
+  folderIds: string[];
 }
 
-/** The services in the order they were added, so each keeps its place when its state changes. */
-export const satellitesOf = (services: Service[]): Satellite[] => services.map((s) => ({ id: s.id, name: s.name, ...describeService(s) }));
+/** What the globe calls a satellite when it is pointed at or picked: `endpoint:<id>` or `service:<id>`. */
+export const satelliteKey = (s: Pick<Satellite, "kind" | "id">): string => `${s.kind}:${s.id}`;
+
+/** Endpoints, then services, each in the order they were added, so they keep their place when their state changes. */
+export const satellitesOf = (endpoints: Endpoint[], services: Service[]): Satellite[] => [
+  ...endpoints.map((e): Satellite => ({ kind: "endpoint", id: e.id, name: e.name, folderIds: [e.folderId], ...describeEndpoint(e) })),
+  ...services.map((s): Satellite => ({ kind: "service", id: s.id, name: s.name, folderIds: s.folderIds, ...describeService(s) })),
+];
 
 const DEGREE = Math.PI / 180;
 /** The middle of the satellites' arc: the left, a little up. The callout cards cover the ring's right side. */

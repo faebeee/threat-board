@@ -1,11 +1,16 @@
 import { useState, type FormEvent } from "react";
 import { api, useSnapshot, type RepoInfo } from "@/shared/api";
 import { ago, plural } from "@/shared/lib/format";
-import { filterRepos, looksLikeRepo, MAX_LISTED } from "../model/github";
-import { useBusyAction } from "../hooks/useBusyAction";
+import { useBusyAction } from "@/shared/ui";
+import { filterRepos, looksLikeRepo, MAX_LISTED } from "../model/repos";
+
+export interface RepoPickerProps {
+  /** Called with the id of the project that was added. */
+  onAdded: (id: string) => void;
+}
 
 /** Adds a GitHub repository to monitor: typed as owner/name or a link, or chosen from the signed-in account's list. */
-export function RepoPicker() {
+export function RepoPicker({ onAdded }: RepoPickerProps) {
   const { folders, github } = useSnapshot();
   const { busy, error, run } = useBusyAction<"add" | "list">();
   const [input, setInput] = useState("");
@@ -15,9 +20,10 @@ export function RepoPicker() {
 
   const add = (repo: string) =>
     run("add", async () => {
-      await api.addRepo(repo, branch.trim() || null);
+      const id = await api.addRepo(repo, branch.trim() || null);
       setInput("");
       setBranch("");
+      onAdded(id);
     });
   const submit = (e: FormEvent) => {
     e.preventDefault();

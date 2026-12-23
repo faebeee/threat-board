@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { makeFolder, makePackage } from "@/test/fixtures";
+import { satelliteAt, type Satellite } from "./satellites";
+import { project } from "./sphere";
 import { blend, buildGlobe, detail, type Globe } from "./globe";
 import {
   drawGlobe,
@@ -172,5 +174,39 @@ describe("drawGlobe", () => {
     const { ctx } = recorder();
     const drawn = drawGlobe(ctx, frameOf(all), colors, state({ cam: { yaw: Math.PI, pitch: 0, zoom: 1 } }));
     expect(drawn.targets).toEqual([]);
+  });
+});
+
+describe("endpoints round the globe", () => {
+  const globe = buildGlobe({ projects: [shop, panel], packages, inventory, lit: () => true, focus: null });
+  const endpoint: Satellite = { kind: "endpoint", id: "https://shop.example/", name: "shop.example", state: "error", text: "Down", folderIds: [shop.id] };
+  const hub = globe.projects.find((p) => p.id === shop.id)!;
+  const round = (n: number) => Math.round(n);
+
+  /** Whether a line runs from the endpoint to its project with this camera. */
+  function linked(yaw: number, satellite = endpoint) {
+    const { ctx, calls } = recorder();
+    const s = state({ cam: { yaw, pitch: 0, zoom: 1 }, satellites: [satellite] });
+    const { targets } = drawGlobe(ctx, frameOf(globe), colors, s);
+    const from = satelliteAt(0, 1, s.cam, s.stage);
+    const to = project(hub.at, s.cam, s.stage);
+    const start = calls.indexOf(`moveTo(${round(from.x)},${round(from.y)})`);
+    return { targets, faces: to.z > 0, line: start >= 0 && calls[start + 1] === `lineTo(${round(to.x)},${round(to.y)})` };
+  }
+
+  it("ties an endpoint to its project while that faces you, and can always be pointed at", () => {
+    const front = Math.atan2(hub.at.x, hub.at.z);
+    const views = [front, -front, front + Math.PI, Math.PI - front].map((yaw) => linked(yaw));
+    expect(new Set(views.map((v) => v.faces))).toEqual(new Set([true, false]));
+    for (const v of views) {
+      expect(v.line).toBe(v.faces);
+      expect(v.targets.map((t) => t.id)).toContain("endpoint:https://shop.example/");
+    }
+  });
+
+  it("ties a service to the projects that rely on it, and draws no line without one", () => {
+    const service: Satellite = { kind: "service", id: "gh", name: "GitHub", state: "ok", text: "Operational", folderIds: [] };
+    expect([0, 1, 2, 3].some((yaw) => linked(yaw, service).line)).toBe(false);
+    expect([0, 1, 2, 3].some((yaw) => linked(yaw, { ...service, folderIds: [shop.id] }).line)).toBe(true);
   });
 });

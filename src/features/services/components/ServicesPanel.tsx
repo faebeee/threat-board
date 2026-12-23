@@ -1,4 +1,5 @@
 import { useSnapshot, type Service, type ServiceEvent } from "@/shared/api";
+import { projectNames } from "@/shared/lib/folders";
 import { dateTime, plural, short } from "@/shared/lib/format";
 import { ExternalLink, Panel, StatusDot } from "@/shared/ui";
 import { affectedParts, byStatus, currentStatus, describeService } from "../model/services";
@@ -58,8 +59,9 @@ export function ServicesPanel({ onManage, className }: ServicesPanelProps) {
   );
 }
 
-/** A service that has a problem or can't be read: its state, the parts affected, and what its page says about it. */
+/** A service that has a problem or can't be read: its state, the projects that rely on it, the parts affected, and what its page says about it. */
 function TroubledService({ service }: { service: Service }) {
+  const projects = projectNames(useSnapshot().folders, service.folderIds);
   const { state, text } = describeService(service);
   const parts = affectedParts(service);
   // An unreadable page may have resolved its incidents by now.
@@ -71,6 +73,7 @@ function TroubledService({ service }: { service: Service }) {
         <ExternalLink href={service.url}>{service.name}</ExternalLink>
         <span className={state === "error" ? "error-text" : "hint"}>{text}</span>
       </div>
+      {projects && <p className="hint">Used by {projects}</p>}
       {!service.error && parts && <p className="hint">Affected: {parts}</p>}
       {events.slice(0, 3).map((e) => (
         <EventLine key={`${e.url}:${e.name}`} event={e} />

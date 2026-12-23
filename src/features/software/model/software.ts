@@ -1,12 +1,5 @@
-import type { CatalogProduct, SoftwareCheck, SoftwareScope, TrackedSoftware } from "@/shared/api";
+import type { CatalogProduct, SoftwareCheck, SoftwareSuggestion, TrackedSoftware } from "@/shared/api";
 import { plural } from "@/shared/lib/format";
-
-/** Where tracked software can be used, in the order the picker offers them. */
-export const SCOPES: { id: SoftwareScope; label: string }[] = [
-  { id: "computer", label: "This computer" },
-  { id: "infrastructure", label: "Infrastructure" },
-  { id: "projects", label: "Projects" },
-];
 
 const CHECKS: Record<SoftwareCheck, string> = {
   news: "news",
@@ -21,6 +14,15 @@ const CHECKS: Record<SoftwareCheck, string> = {
 export function describeCoverage(covers: SoftwareCheck[]): string {
   const names = covers.map((c) => CHECKS[c]);
   return names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : (names[0] ?? "");
+}
+
+/** Software that waits to be connected to a project: it was tracked before projects had their own. */
+export const unconnected = (products: TrackedSoftware[]): TrackedSoftware[] => products.filter((p) => p.folderId === "");
+
+/** What to suggest to a project: what its files use, then what is on this computer and tracked nowhere. */
+export function suggestionsFor(suggestions: SoftwareSuggestion[], folderId: string): SoftwareSuggestion[] {
+  const used = suggestions.filter((s) => s.projects.includes(folderId));
+  return [...used, ...suggestions.filter((s) => s.place && !used.includes(s))];
 }
 
 /** Catalog entries that match a search by name or alias, best first, leaving out tracked ones. */

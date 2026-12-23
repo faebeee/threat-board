@@ -1,12 +1,12 @@
-//! Software you use: tracking a product, with its vendor feed and its lookups right away, changing its version,
-//! and letting it or a suggestion go.
+//! Software the projects use: tracking a product in a project, with its vendor feed and its lookups right away,
+//! changing its version, connecting software without a project, and letting it or a suggestion go.
 use super::Engine;
 use crate::features::{intel, software};
 use crate::shared::model::*;
 use tauri::Runtime;
 
 impl<R: Runtime> Engine<R> {
-    /// Starts tracking a product. Its vendor feed is read and its version looked up at once, so the board shows
+    /// Starts tracking a product in a project. Its vendor feed is read and its version looked up at once, so the board shows
     /// what concerns it without waiting for the next check. Returns its id.
     pub async fn track_software(&self, input: software::TrackInput) -> Result<String, String> {
         let (id, source) = software::track(&mut self.lock(), input, now())?;
@@ -22,18 +22,25 @@ impl<R: Runtime> Engine<R> {
         Ok(id)
     }
 
-    /// Sets the version of a tracked product, empty for the one found on this computer, and where it is used.
-    pub async fn update_software(&self, id: &str, version: &str, scope: &str) -> Result<(), String> {
-        software::update(&mut self.lock(), id, version, scope)?;
+    /// Sets the version a project uses of a tracked product, empty for the one found on this computer.
+    pub async fn update_software(&self, folder_id: &str, id: &str, version: &str) -> Result<(), String> {
+        software::update(&mut self.lock(), folder_id, id, version)?;
         self.commit();
         self.look_up_software().await;
         Ok(())
     }
 
-    /// Stops tracking a product, with the news source that was added for it.
-    pub fn untrack_software(&self, id: &str) {
-        software::untrack(&mut self.lock(), id);
+    /// Stops tracking a product in a project, with the news source added for it when no other project needs it.
+    pub fn untrack_software(&self, folder_id: &str, id: &str) {
+        software::untrack(&mut self.lock(), folder_id, id);
         self.commit();
+    }
+
+    /// Moves software without a project into the given ones.
+    pub fn connect_software(&self, id: &str, folder_ids: &[String]) -> Result<(), String> {
+        software::connect(&mut self.lock(), id, folder_ids)?;
+        self.commit();
+        Ok(())
     }
 
     /// Stops suggesting a product the app found.
@@ -65,22 +72,23 @@ impl<R: Runtime> Engine<R> {
 mod tests {
     use super::super::tests::engine;
     use crate::features::software::TrackInput;
-    use crate::shared::model::now;
+    use crate::shared::model::{Folder, Product, now};
 
     #[test]
     fn tracks_changes_and_lets_go_of_software_without_the_network() {
         let (engine, _dir) = engine();
         // Support dates were loaded today, and an own product is in no database, so nothing is asked.
         engine.lock().last_cycles = now();
-        let input = TrackInput { name: "Acme VPN".into(), scope: "infrastructure".into(), ..Default::default() };
+        engine.lock().folders.push(Folder { id: "/w/shop".into(), ..Default::default() });
+        let input = TrackInput { name: "Acme VPN".into(), folder_id: "/w/shop".into(), ..Default::default() };
         let id = tauri::async_runtime::block_on(engine.track_software(input)).unwrap();
         assert_eq!(id, "custom:acme-vpn");
-        tauri::async_runtime::block_on(engine.update_software(&id, "2.1", "computer")).unwrap();
-        {
-            let s = engine.lock();
-            assert_eq!((s.products[0].version.as_str(), s.products[0].scope.as_str()), ("2.1", "computer"));
-        }
-        engine.untrack_software(&id);
+        tauri::async_runtime::block_on(engine.update_software("/w/shop", &id, "2.1")).unwrap();
+        assert_eq!(engine.lock().products[0].version, "2.1");
+        engine.lock().products.push(Product { id: "okta".into(), ..Default::default() });
+        engine.connect_software("okta", &["/w/shop".into()]).unwrap();
+        engine.untrack_software("/w/shop", "okta");
+        engine.untrack_software("/w/shop", &id);
         engine.ignore_software("docker");
         let s = engine.lock();
         assert!(s.products.is_empty() && s.ignored_products.contains("docker"));

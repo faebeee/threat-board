@@ -26,6 +26,7 @@ async function callAll() {
   await api.githubCancelDevice();
   await api.githubDisconnect();
   await api.githubRepos();
+  await api.updateProject("f", { name: "", importance: "normal", checks: { codeScan: null, secretHistory: null, repoSettings: null, packageHealth: null } });
   await api.removeFolder("f");
   await api.dismiss("row", ["A"], { reason: "Accepted risk", status: "accepted", reviewDays: 90 });
   await api.restore("row", ["A"]);
@@ -51,12 +52,16 @@ async function callAll() {
   await api.startFix("row", true);
   await api.stopFix("run");
   await api.agentPrompt("f", "urgent");
-  await api.trackSoftware({ catalog: "1password", name: "", names: [], version: "", scope: "computer" });
-  await api.updateSoftware("1password", "8.10.30", "computer");
-  await api.untrackSoftware("1password");
+  await api.trackSoftware({ folderId: "f", catalog: "1password", name: "", names: [], version: "" });
+  await api.updateSoftware("f", "1password", "8.10.30");
+  await api.untrackSoftware("f", "1password");
+  await api.connectSoftware("1password", ["f"]);
   await api.ignoreSoftware("docker");
-  await api.addService("GitHub");
+  await api.addService("GitHub", null);
+  await api.setServiceProjects("s", ["f"]);
   await api.removeService("s");
+  await api.addEndpoint({ url: "shop.example", folderId: "f", name: "", expectStatus: 0, expectText: "", own: true });
+  await api.removeEndpoint("e");
 }
 
 describe("api", () => {

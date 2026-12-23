@@ -12,7 +12,7 @@ const STEPS = [
 
 export interface FirstRunProps {
   onChoose: () => void;
-  /** Opens the settings where a GitHub repository can be added. */
+  /** Opens the dialog where a GitHub repository can be added. */
   onGithub: () => void;
 }
 

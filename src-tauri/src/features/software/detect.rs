@@ -5,6 +5,7 @@ use super::catalog::{CATALOG, Entry};
 use crate::shared::model::{FoundProduct, ImageUse, ProductUse};
 use crate::shared::tools;
 use regex::Regex;
+use serde_json::Value;
 use std::path::Path;
 use std::sync::LazyLock;
 use std::time::Duration;
@@ -107,6 +108,9 @@ pub fn file(name: &str, rel: &str, text: &str, out: &mut Vec<ProductUse>) {
         "wrangler.toml" | "wrangler.json" | "wrangler.jsonc" => add("cloudflare"),
         "serverless.yml" | "serverless.yaml" | "cdk.json" | "samconfig.toml" => add("aws"),
         "nginx.conf" => add("nginx"),
+        ".nvmrc" | ".node-version" => add("nodejs"),
+        ".tool-versions" if text.lines().any(|l| matches!(l.split_whitespace().next(), Some("nodejs" | "node"))) => add("nodejs"),
+        "package.json" if serde_json::from_str::<Value>(text).is_ok_and(|v| v["engines"]["node"].is_string()) => add("nodejs"),
         _ => {}
     }
     if rel.starts_with(".github/workflows/") {
@@ -138,6 +142,7 @@ pub fn file(name: &str, rel: &str, text: &str, out: &mut Vec<ProductUse>) {
 
 /// Images whose name says the product they run, such as `postgres:16` or `grafana/grafana`.
 const IMAGES: &[(&str, &str)] = &[
+    ("node", "nodejs"),
     ("postgres", "postgresql"),
     ("redis", "redis"),
     ("nginx", "nginx"),
@@ -205,11 +210,26 @@ mod tests {
     }
 
     #[test]
+    fn recognises_node_where_a_project_says_it_runs_on_it() {
+        let uses = |name: &str, text: &str| {
+            let mut out = vec![];
+            file(name, name, text, &mut out);
+            out.iter().any(|u| u.id == "nodejs")
+        };
+        assert!(uses(".nvmrc", "lts/*\n") && uses(".node-version", "22.4.0\n"));
+        assert!(uses(".tool-versions", "python 3.12\nnodejs 22.4.0\n") && !uses(".tool-versions", "python 3.12\n"));
+        assert!(uses("package.json", r#"{"engines": {"node": ">=22"}}"#));
+        // A package.json alone may belong to Bun, Deno or a page without a server.
+        assert!(!uses("package.json", r#"{"name": "shop"}"#) && !uses("package.json", "{"));
+        assert_eq!(cli_version(get("nodejs").unwrap(), "v22.4.0\n").as_deref(), Some("22.4.0"));
+    }
+
+    #[test]
     fn recognises_what_container_images_run() {
         let mut out = vec![];
         let used = |image: &str| ImageUse { image: image.into(), path: "compose.yaml".into(), line: 3 };
         images(&[used("postgres:16-alpine"), used("docker.io/grafana/grafana:11.1.0"), used("node:22")], &mut out);
         let ids: Vec<_> = out.iter().map(|u| u.id.as_str()).collect();
-        assert_eq!(ids, ["docker", "postgresql", "grafana"]);
+        assert_eq!(ids, ["docker", "postgresql", "grafana", "nodejs"]);
     }
 }

@@ -17,8 +17,14 @@ describe("ChecksSettings", () => {
     expect(save).toHaveBeenLastCalledWith({ ...settings, xIntervalMinutes: 1440 });
     await user.click(screen.getByRole("checkbox", { name: /Warn about packages released/ }));
     expect(save).toHaveBeenLastCalledWith({ ...settings, releaseDates: false });
+    await user.click(screen.getByRole("checkbox", { name: /National Vulnerability Database/ }));
+    expect(save).toHaveBeenLastCalledWith({ ...settings, nvd: true });
     await user.click(screen.getByRole("checkbox", { name: /Check your code for risky patterns/ }));
     expect(save).toHaveBeenLastCalledWith({ ...settings, codeScan: false });
+    await user.click(screen.getByRole("checkbox", { name: /Look for secrets in the git history/ }));
+    expect(save).toHaveBeenLastCalledWith({ ...settings, secretHistory: false });
+    await user.click(screen.getByRole("checkbox", { name: /Check the settings of your GitHub repositories/ }));
+    expect(save).toHaveBeenLastCalledWith({ ...settings, repoSettings: true });
     await user.click(screen.getByRole("checkbox", { name: /Check this computer/ }));
     expect(save).toHaveBeenLastCalledWith({ ...settings, machine: false });
     await user.click(screen.getByRole("checkbox", { name: /Look up editor extensions/ }));

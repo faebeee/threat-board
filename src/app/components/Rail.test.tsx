@@ -18,8 +18,8 @@ describe("Rail", () => {
     expect(onView).toHaveBeenCalledWith("briefings");
   });
 
-  it("marks the overview while a project's detail is in view", () => {
-    render(<Rail view="project" onView={vi.fn()} showViews />);
+  it.each(["project", "project-settings"] as const)("marks the overview while a screen of one project is in view: %s", (view) => {
+    render(<Rail view={view} onView={vi.fn()} showViews />);
     expect(screen.getByRole("button", { name: "Overview" })).toHaveAttribute("aria-current", "page");
   });
 

@@ -1,7 +1,7 @@
 //! The commands the window calls, registered in `lib.rs`. Each one hands over to the engine or a feature; none
 //! holds logic of its own beyond reading its arguments.
 use super::engine::{Engine, Place};
-use crate::features::{board, briefings, fix, github, history, packages, software, summary};
+use crate::features::{board, briefings, endpoints, fix, github, history, packages, projects, software, summary};
 use crate::shared::model::{Settings, now};
 use std::sync::Arc;
 use tauri::State;
@@ -17,7 +17,7 @@ pub fn snapshot(engine: Eng) -> board::Snapshot {
 /// Checks everything now.
 #[tauri::command]
 pub async fn refresh(engine: Eng<'_>) -> Result<(), String> {
-    tokio::join!(engine.refresh(true), engine.check_services(true));
+    tokio::join!(engine.refresh(true), engine.check_services(true), engine.check_endpoints(true));
     Ok(())
 }
 
@@ -31,6 +31,12 @@ pub fn add_folder(engine: Eng, path: String) -> Result<String, String> {
 #[tauri::command]
 pub async fn add_repo(engine: Eng<'_>, repo: String, branch: Option<String>) -> Result<String, String> {
     engine.inner().clone().add_repo(&repo, branch).await
+}
+
+/// Changes the name, importance and checks of a project.
+#[tauri::command(async)]
+pub fn update_project(engine: Eng, id: String, input: projects::ProjectInput) -> Result<(), String> {
+    engine.update_project(&id, input)
 }
 
 /// Stops monitoring a folder or repository.
@@ -126,22 +132,28 @@ pub async fn set_x_token(engine: Eng<'_>, token: String) -> Result<(), String> {
     engine.set_x_token(&token).await
 }
 
-/// Starts tracking a piece of software, from the catalog or by name. Returns its id.
+/// Starts tracking a piece of software in a project, from the catalog or by name. Returns its id.
 #[tauri::command]
 pub async fn track_software(engine: Eng<'_>, input: software::TrackInput) -> Result<String, String> {
     engine.track_software(input).await
 }
 
-/// Sets the version of tracked software, empty for the one found on this computer, and where it is used.
+/// Sets the version a project uses of tracked software, empty for the one found on this computer.
 #[tauri::command]
-pub async fn update_software(engine: Eng<'_>, id: String, version: String, scope: String) -> Result<(), String> {
-    engine.update_software(&id, &version, &scope).await
+pub async fn update_software(engine: Eng<'_>, folder_id: String, id: String, version: String) -> Result<(), String> {
+    engine.update_software(&folder_id, &id, &version).await
 }
 
-/// Stops tracking a piece of software.
+/// Stops tracking a piece of software in a project; without one, software that is not connected yet.
 #[tauri::command(async)]
-pub fn untrack_software(engine: Eng, id: String) {
-    engine.untrack_software(&id);
+pub fn untrack_software(engine: Eng, folder_id: String, id: String) {
+    engine.untrack_software(&folder_id, &id);
+}
+
+/// Moves software without a project into the given ones.
+#[tauri::command(async)]
+pub fn connect_software(engine: Eng, id: String, folder_ids: Vec<String>) -> Result<(), String> {
+    engine.connect_software(&id, &folder_ids)
 }
 
 /// Stops suggesting software the app found.
@@ -150,16 +162,34 @@ pub fn ignore_software(engine: Eng, id: String) {
     engine.ignore_software(&id);
 }
 
-/// Watches the status page of a service, given by name or address.
+/// Watches the status page of a service, given by name or address, for a project if one is given.
 #[tauri::command]
-pub async fn add_service(engine: Eng<'_>, input: String) -> Result<(), String> {
-    engine.add_service(&input).await
+pub async fn add_service(engine: Eng<'_>, input: String, folder_id: Option<String>) -> Result<(), String> {
+    engine.add_service(&input, folder_id.as_deref()).await
+}
+
+/// Sets which projects rely on a service.
+#[tauri::command(async)]
+pub fn set_service_projects(engine: Eng, id: String, folder_ids: Vec<String>) -> Result<(), String> {
+    engine.set_service_projects(&id, &folder_ids)
 }
 
 /// Stops watching a service.
 #[tauri::command(async)]
 pub fn remove_service(engine: Eng, id: String) {
     engine.remove_service(&id);
+}
+
+/// Watches one of the user's own web addresses.
+#[tauri::command]
+pub async fn add_endpoint(engine: Eng<'_>, input: endpoints::Input) -> Result<(), String> {
+    engine.add_endpoint(input).await
+}
+
+/// Stops watching one of the user's own web addresses.
+#[tauri::command(async)]
+pub fn remove_endpoint(engine: Eng, id: String) {
+    engine.remove_endpoint(&id);
 }
 
 /// Replaces the settings.

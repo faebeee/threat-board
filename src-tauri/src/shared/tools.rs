@@ -87,6 +87,37 @@ pub fn run_blocking_env(tool: &str, args: &[&str], dir: &Path, input: Option<Vec
     Ok(out.stdout)
 }
 
+/// Runs a local tool on the current thread and hands over its output line by line, so that a large one is never held
+/// in memory. Stops it, with an error, when it takes longer than `limit`.
+pub fn lines_blocking(tool: &str, args: &[impl AsRef<str>], dir: &Path, limit: Duration, mut line: impl FnMut(&[u8])) -> Result<(), String> {
+    use std::io::BufRead;
+    let program = find(tool).ok_or_else(|| format!("{tool} is not installed, or not on your PATH"))?;
+    let mut child = std::process::Command::new(program)
+        .args(args.iter().map(AsRef::as_ref))
+        .current_dir(dir)
+        .env("PATH", &*PATH)
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|e| format!("{tool} could not be started: {e}"))?;
+    let end = std::time::Instant::now() + limit;
+    let mut out = std::io::BufReader::new(child.stdout.take().ok_or("no output")?);
+    let mut buf = vec![];
+    while out.read_until(b'\n', &mut buf).map_err(|e| e.to_string())? > 0 {
+        line(&buf);
+        buf.clear();
+        if std::time::Instant::now() > end {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(format!("{tool} took too long and was stopped"));
+        }
+    }
+    let status = child.wait().map_err(|e| e.to_string())?;
+    if status.success() { Ok(()) } else { Err(format!("{tool} ended with an error")) }
+}
+
 /// Runs to the end and returns what it printed to stdout.
 pub async fn output(tool: &str, args: &[impl AsRef<str>], dir: &Path, limit: Duration) -> Result<String, String> {
     let child = command(tool, args, dir)?.spawn().map_err(|e| format!("{tool} could not be started: {e}"))?;
@@ -172,6 +203,19 @@ mod tests {
         assert_eq!(out.unwrap(), "out\n");
         let slow = tauri::async_runtime::block_on(output("sh", &["-c", "sleep 5"], &dir, Duration::from_millis(100)));
         assert_eq!(slow.unwrap_err(), "sh took too long and was stopped");
+    }
+
+    #[test]
+    fn hands_over_lines_and_stops_in_time() {
+        let dir = std::env::temp_dir();
+        let mut got = vec![];
+        lines_blocking("sh", &["-c", "echo a; echo b"], &dir, Duration::from_secs(10), |l| got.push(l.to_vec())).unwrap();
+        assert_eq!(got, [b"a\n", b"b\n"]);
+        assert_eq!(lines_blocking("sh", &["-c", "exit 1"], &dir, Duration::from_secs(10), |_| {}).unwrap_err(), "sh ended with an error");
+        assert_eq!(
+            lines_blocking("sh", &["-c", "while :; do echo x; done"], &dir, Duration::from_millis(50), |_| {}).unwrap_err(),
+            "sh took too long and was stopped"
+        );
     }
 
     #[test]

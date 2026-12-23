@@ -1,6 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeFolder, NOW } from "@/test/fixtures";
-import { coverageGaps, describeFolder, describeHistory, folderLocation, folderName, homeRelative, MACHINE_ID, repoUrl, SOFTWARE_ID, sumOf } from "./folders";
+import {
+  coverageGaps,
+  describeFolder,
+  describeHistory,
+  folderLocation,
+  folderName,
+  homeRelative,
+  MACHINE_ID,
+  projectNames,
+  repoUrl,
+  SOFTWARE_ID,
+  sumOf,
+} from "./folders";
 
 describe("folders", () => {
   beforeEach(() => vi.useFakeTimers({ now: NOW * 1000, toFake: ["Date"] }));
@@ -9,6 +21,12 @@ describe("folders", () => {
   const gappy = makeFolder({
     uncovered: ["pom.xml"],
     lockfiles: [{ path: "yarn.lock", ecosystem: "npm", packageCount: 3, warning: "Yarn 1 lockfile without versions" }],
+  });
+
+  it("names several projects in one line", () => {
+    const folders = [makeFolder({ id: "a", name: "api" }), makeFolder({ id: "b", name: "shop" })];
+    expect(projectNames(folders, ["b", "a", "gone"])).toBe("api, shop");
+    expect(projectNames(folders, [])).toBe("");
   });
 
   it("finds names, gaps and totals", () => {

@@ -138,7 +138,7 @@ describe("GlobeCanvas", () => {
   it("shows the watched services round the globe and picks one", () => {
     reduceMotion(true);
     const ctx = fakeContext();
-    const { canvas, props } = setup({ satellites: [{ id: "gh", name: "GitHub", state: "warn", text: "Degraded" }] });
+    const { canvas, props } = setup({ satellites: [{ kind: "service", folderIds: [], id: "gh", name: "GitHub", state: "warn", text: "Degraded" }] });
     tick();
     expect(ctx.texts).toEqual(expect.arrayContaining(["GitHub", "Degraded"]));
     const spot = satelliteAt(0, 1, { yaw: 0, pitch: 0, zoom: 1 }, stage);

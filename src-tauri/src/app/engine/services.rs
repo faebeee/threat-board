@@ -6,9 +6,16 @@ use tauri::{Emitter, Runtime};
 
 impl<R: Runtime> Engine<R> {
     /// Watches a service, named as in the catalog or by the address of its status page, with its state right now.
-    pub async fn add_service(&self, input: &str) -> Result<(), String> {
+    /// With a project it is connected to that one; a service that is watched already only gets the connection.
+    pub async fn add_service(&self, input: &str, folder_id: Option<&str>) -> Result<(), String> {
         let (name, page) = services::interpret(input)?;
-        let service = services::discover(&self.http, name, &page, now()).await?;
+        let folder = folder_id.filter(|id| self.lock().folders.iter().any(|f| f.id == *id)).unwrap_or_default();
+        if services::connect(&mut self.lock(), &page, folder) {
+            self.commit();
+            return Ok(());
+        }
+        let mut service = services::discover(&self.http, name, &page, now()).await?;
+        service.folder_ids = Some(folder.to_string()).filter(|f| !f.is_empty()).into_iter().collect();
         services::add(&mut self.lock(), service)?;
         self.commit();
         Ok(())
@@ -18,6 +25,13 @@ impl<R: Runtime> Engine<R> {
     pub fn remove_service(&self, id: &str) {
         services::remove(&mut self.lock(), id);
         self.commit();
+    }
+
+    /// Sets which projects rely on a service.
+    pub fn set_service_projects(&self, id: &str, folder_ids: &[String]) -> Result<(), String> {
+        services::set_projects(&mut self.lock(), id, folder_ids)?;
+        self.commit();
+        Ok(())
     }
 
     /// Reads the status pages that are due, all of them when the user asked. It needs no turn in the job queue, so
@@ -43,7 +57,7 @@ impl<R: Runtime> Engine<R> {
 #[cfg(test)]
 mod tests {
     use super::super::tests::engine;
-    use crate::shared::model::Service;
+    use crate::shared::model::{Folder, Service};
     use tauri::async_runtime::block_on;
 
     #[test]
@@ -60,10 +74,21 @@ mod tests {
     }
 
     #[test]
+    fn connects_a_watched_service_without_reading_its_page_again() {
+        let (engine, _dir) = engine();
+        engine.lock().folders.push(Folder { id: "f".into(), ..Default::default() });
+        engine.lock().services.push(Service { id: "p".into(), url: "https://www.githubstatus.com".into(), ..Default::default() });
+        block_on(engine.add_service("GitHub", Some("f"))).unwrap();
+        assert_eq!(engine.lock().services[0].folder_ids, ["f"]);
+        engine.set_service_projects("p", &[]).unwrap();
+        assert!(engine.lock().services[0].folder_ids.is_empty());
+    }
+
+    #[test]
     fn refuses_input_that_is_no_status_page() {
         let (engine, _dir) = engine();
-        assert!(block_on(engine.add_service("nothing like it")).is_err());
-        assert!(block_on(engine.add_service("http://status.acme.test")).is_err());
+        assert!(block_on(engine.add_service("nothing like it", None)).is_err());
+        assert!(block_on(engine.add_service("http://status.acme.test", None)).is_err());
         assert!(engine.lock().services.is_empty());
     }
 }

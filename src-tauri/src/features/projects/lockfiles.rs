@@ -36,7 +36,7 @@ pub fn ecosystem(file: &str) -> Option<&'static str> {
         "go.mod" => "Go",
         "Gemfile.lock" => "RubyGems",
         "composer.lock" => "Packagist",
-        "gradle.lockfile" => "Maven",
+        "gradle.lockfile" | "pom.xml" => "Maven",
         "packages.lock.json" => "NuGet",
         f if f.starts_with("requirements") && f.ends_with(".txt") => "PyPI",
         _ => return None,
@@ -51,7 +51,7 @@ pub fn manifest_ecosystem(file: &str) -> Option<&'static str> {
         "pyproject.toml" | "Pipfile" => "PyPI",
         "Gemfile" => "RubyGems",
         "composer.json" => "Packagist",
-        "pom.xml" | "build.gradle" | "build.gradle.kts" | "libs.versions.toml" => "Maven",
+        "build.gradle" | "build.gradle.kts" | "libs.versions.toml" => "Maven",
         f if f.ends_with(".csproj") => "NuGet",
         _ => return None,
     })
@@ -71,11 +71,28 @@ pub fn flagged_in_text(text: &str) -> HashSet<String> {
 pub fn parse(path: &Path, manifests: &[PathBuf]) -> Res<Parsed> {
     let file = path.file_name().and_then(|f| f.to_str()).unwrap_or_default();
     let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+    if file == "pom.xml" {
+        return pom(&text, Some(path));
+    }
     parse_text(file, &text, manifests)
+}
+
+/// Reads a `pom.xml`, which is no lockfile but the most a Maven project has.
+fn pom(text: &str, path: Option<&Path>) -> Res<Parsed> {
+    let (packages, unknown) = super::maven::pom(text, path)?;
+    let mut warning = (!packages.is_empty()).then(|| "Only declared dependencies are checked: a pom.xml does not say what they pull in".to_string());
+    if unknown > 0 {
+        let count = if unknown == 1 { "1 dependency gets its version".to_string() } else { format!("{unknown} dependencies get their versions") };
+        warning = Some(format!("{count} from elsewhere, such as an imported BOM, and cannot be checked. What dependencies pull in is not known either"));
+    }
+    Ok(Parsed { packages, warning })
 }
 
 /// Parses the contents of a lockfile called `file`, for example an older version read from git.
 pub fn parse_text(file: &str, text: &str, manifests: &[PathBuf]) -> Res<Parsed> {
+    if file == "pom.xml" {
+        return pom(text, None);
+    }
     let mut warning = None;
     let mut packages = match file {
         "package-lock.json" | "npm-shrinkwrap.json" => npm(text, &js_roots(manifests))?,

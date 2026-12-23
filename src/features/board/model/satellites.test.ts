@@ -1,16 +1,23 @@
 import { describe, expect, it } from "vitest";
-import { makeService } from "@/test/fixtures";
-import { ORBIT, satelliteAt, satellitesOf } from "./satellites";
+import { makeEndpoint, makeService } from "@/test/fixtures";
+import { ORBIT, satelliteAt, satelliteKey, satellitesOf } from "./satellites";
 
 const stage = { cx: 400, cy: 250, radius: 200 };
 
 describe("satellitesOf", () => {
-  it("keeps the order, so a service stays in place when its state changes", () => {
+  it("keeps the order, so each stays in place when its state changes", () => {
     const services = [makeService(), makeService({ id: "npm", name: "npm", status: "major", summary: "Partial System Outage" })];
-    expect(satellitesOf(services)).toEqual([
-      { id: "github", name: "GitHub", state: "ok", text: "All Systems Operational" },
-      { id: "npm", name: "npm", state: "error", text: "Partial System Outage" },
+    expect(satellitesOf([makeEndpoint({ status: "down", error: "timed out", since: Date.now() / 1000 - 7200 })], services)).toEqual([
+      { kind: "endpoint", id: "https://shop.example/", name: "shop.example", folderIds: ["/work/shop"], state: "error", text: "Down for 2 hours: timed out" },
+      { kind: "service", id: "github", name: "GitHub", folderIds: [], state: "ok", text: "All Systems Operational" },
+      { kind: "service", id: "npm", name: "npm", folderIds: [], state: "error", text: "Partial System Outage" },
     ]);
+  });
+});
+
+describe("satelliteKey", () => {
+  it("tells an endpoint from a service", () => {
+    expect(satelliteKey({ kind: "endpoint", id: "https://a.example/" })).toBe("endpoint:https://a.example/");
   });
 });
 

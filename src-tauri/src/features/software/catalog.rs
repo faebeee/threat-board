@@ -260,6 +260,14 @@ pub static CATALOG: &[Entry] = &[
         ..entry("vault", "HashiCorp Vault", "platform")
     },
     Entry {
+        names: &["Node.js", "NodeJS"],
+        cpe: Some("nodejs:node.js"),
+        eol: Some("nodejs"),
+        feed: Some(("https://nodejs.org/en/feed/vulnerability.xml", true)),
+        cli: Some(("node", &["--version"])),
+        ..entry("nodejs", "Node.js", "platform")
+    },
+    Entry {
         names: &["PostgreSQL", "Postgres"],
         cpe: Some("postgresql:postgresql"),
         eol: Some("postgresql"),

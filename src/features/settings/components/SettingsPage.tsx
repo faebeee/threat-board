@@ -1,30 +1,26 @@
 import { ServicesSettings } from "@/features/services";
-import { SoftwareSettings } from "@/features/software";
 import { AppearanceSettings } from "./AppearanceSettings";
 import { ChecksSettings } from "./ChecksSettings";
-import { ProjectsSettings } from "./ProjectsSettings";
+import { GithubSettings } from "./GithubSettings";
 import { SourcesSettings } from "./SourcesSettings";
 
-export type SettingsTab = "projects" | "software" | "services" | "sources" | "checks" | "appearance";
+export type SettingsTab = "checks" | "sources" | "services" | "github" | "appearance";
 
 const TABS: { id: SettingsTab; label: string }[] = [
-  { id: "projects", label: "Projects" },
-  { id: "software", label: "Software" },
-  { id: "services", label: "Services" },
-  { id: "sources", label: "Sources" },
   { id: "checks", label: "Checks & alerts" },
+  { id: "sources", label: "Sources" },
+  { id: "services", label: "Services" },
+  { id: "github", label: "GitHub" },
   { id: "appearance", label: "Appearance" },
 ];
 
 export interface SettingsPageProps {
   tab: SettingsTab;
   onTab: (tab: SettingsTab) => void;
-  /** Asks for folders to monitor. */
-  onAddProject: () => void;
 }
 
-/** The settings screen: a section list on the left and the chosen section beside it. */
-export function SettingsPage({ tab, onTab, onAddProject }: SettingsPageProps) {
+/** The settings screen: a section list on the left and the chosen section beside it. What belongs to one project is in its own settings. */
+export function SettingsPage({ tab, onTab }: SettingsPageProps) {
   return (
     <div className="board">
       <div className="settings panel">
@@ -36,11 +32,10 @@ export function SettingsPage({ tab, onTab, onAddProject }: SettingsPageProps) {
           ))}
         </nav>
         <section className="content" aria-label={TABS.find((t) => t.id === tab)?.label}>
-          {tab === "projects" && <ProjectsSettings onAdd={onAddProject} />}
-          {tab === "software" && <SoftwareSettings />}
           {tab === "services" && <ServicesSettings />}
           {tab === "sources" && <SourcesSettings />}
           {tab === "checks" && <ChecksSettings />}
+          {tab === "github" && <GithubSettings />}
           {tab === "appearance" && <AppearanceSettings />}
         </section>
       </div>

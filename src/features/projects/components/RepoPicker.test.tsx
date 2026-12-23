@@ -11,7 +11,7 @@ const signedIn = makeSnapshot({ github: { login: "octocat", method: "gh", error:
 describe("RepoPicker", () => {
   it("monitors a typed repository, on a chosen branch", async () => {
     const add = vi.spyOn(api, "addRepo").mockResolvedValue("github:acme/shop");
-    const { user } = renderWithBoard(<RepoPicker />);
+    const { user } = renderWithBoard(<RepoPicker onAdded={() => {}} />);
     const monitor = screen.getByRole("button", { name: "Monitor" });
     expect(monitor).toBeDisabled();
     await user.type(screen.getByLabelText("GitHub repository"), "https://github.com/acme/shop");
@@ -23,20 +23,20 @@ describe("RepoPicker", () => {
 
   it("leaves the branch to the repository's default when none is typed", async () => {
     const add = vi.spyOn(api, "addRepo").mockResolvedValue("github:acme/shop");
-    const { user } = renderWithBoard(<RepoPicker />);
+    const { user } = renderWithBoard(<RepoPicker onAdded={() => {}} />);
     await user.type(screen.getByLabelText("GitHub repository"), "acme/shop{Enter}");
     expect(add).toHaveBeenCalledWith("acme/shop", null);
   });
 
   it("says why a repository could not be added", async () => {
     vi.spyOn(api, "addRepo").mockRejectedValue("GitHub does not show acme/secret to this account");
-    const { user } = renderWithBoard(<RepoPicker />);
+    const { user } = renderWithBoard(<RepoPicker onAdded={() => {}} />);
     await user.type(screen.getByLabelText("GitHub repository"), "acme/secret{Enter}");
     expect(await screen.findByRole("alert")).toHaveTextContent("GitHub does not show acme/secret to this account");
   });
 
   it("lists the account's repositories only when signed in", () => {
-    renderWithBoard(<RepoPicker />);
+    renderWithBoard(<RepoPicker onAdded={() => {}} />);
     expect(screen.queryByRole("button", { name: "Choose from your repositories" })).toBeNull();
   });
 
@@ -44,7 +44,7 @@ describe("RepoPicker", () => {
     vi.spyOn(api, "githubRepos").mockResolvedValue([repo("acme/shop", { private: true, description: "Web shop" }), repo("acme/api"), repo("me/notes")]);
     const add = vi.spyOn(api, "addRepo").mockResolvedValue("github:acme/shop");
     const monitored = makeFolder({ id: "github:me/notes", remote: { repo: "me/notes", branch: "main", private: false, head: "", fetched: 0 } });
-    const { user } = renderWithBoard(<RepoPicker />, { snapshot: { ...signedIn, folders: [monitored] } });
+    const { user } = renderWithBoard(<RepoPicker onAdded={() => {}} />, { snapshot: { ...signedIn, folders: [monitored] } });
     await user.click(screen.getByRole("button", { name: "Choose from your repositories" }));
     const list = await screen.findByRole("list", { name: "Your repositories" });
     expect(list).toHaveTextContent("Private · main · Web shop");

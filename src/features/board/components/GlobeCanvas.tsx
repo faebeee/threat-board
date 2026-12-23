@@ -10,7 +10,7 @@ export interface GlobeCanvasProps {
   globe: Globe;
   /** The accessible name: what the globe shows, in numbers. */
   label: string;
-  /** `finding:<name>`, `project:<id>`, `dot:<key>` or `service:<id>`, as pointed at or focused. */
+  /** `finding:<name>`, `project:<id>`, `dot:<key>`, `endpoint:<id>` or `service:<id>`, as pointed at or focused. */
   pointed: string | null;
   /** Something chosen from the keyboard list: the globe turns to bring it to the front. */
   focusOn: string | null;
@@ -19,13 +19,13 @@ export interface GlobeCanvasProps {
   crowded: boolean;
   /** The callout cards, in order, and the findings they belong to: each gets a line to its finding. */
   callouts: { name: string; card: RefObject<HTMLElement | null> }[];
-  /** The watched services, on a ring round the globe. */
+  /** Your endpoints and the watched services, on a ring round the globe. */
   satellites?: Satellite[];
   /** The tooltip's anchor: moved to the pointed thing every frame, and hidden when it turns away. */
   tip: RefObject<HTMLElement | null>;
   /** Something was pointed at, or nothing; `x` is where, as a fraction of the globe's width. */
   onPoint: (id: string | null, x?: number) => void;
-  /** A finding, project, package or service was clicked. */
+  /** A finding, project, package, endpoint or service was clicked. */
   onPick: (id: string) => void;
 }
 

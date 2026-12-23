@@ -1,7 +1,7 @@
 import { screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { api, useSnapshot } from "@/shared/api";
-import { makeFolder, makePackage, makeSnapshot } from "@/test/fixtures";
+import { makeAttackPath, makeFolder, makePackage, makeSnapshot } from "@/test/fixtures";
 import { renderWithBoard } from "@/test/render";
 import { ProjectsView, type ProjectsViewProps } from "./ProjectsView";
 import { useBoardView } from "../hooks/useBoardView";
@@ -20,7 +20,7 @@ function setup() {
   vi.spyOn(api, "trends").mockResolvedValue([]);
   const handlers = { onSheet: vi.fn(), onOpenBoard: vi.fn() };
   const r = renderWithBoard(<Harness {...handlers} />, {
-    snapshot: makeSnapshot({ folders: [shop, docs], packages: [lodash] }),
+    snapshot: makeSnapshot({ folders: [shop, docs], packages: [lodash], attackPaths: [makeAttackPath()] }),
   });
   return { ...r, ...handlers };
 }
@@ -31,6 +31,12 @@ describe("ProjectsView", () => {
     expect(screen.getByText("Open findings · 1 package in 2 projects")).toBeInTheDocument();
     expect(screen.getAllByRole("article")).toHaveLength(2);
     expect(screen.getByText("switch")).toBeInTheDocument();
+  });
+
+  it("opens the finding behind a step of an attack path", async () => {
+    const { user, onSheet } = setup();
+    await user.click(screen.getByRole("button", { name: "The container runs as root" }));
+    expect(onSheet).toHaveBeenCalledWith({ kind: "risk", key: "/work/shop|risk|infra:docker-root" });
   });
 
   it("opens a counter's findings on the board and a finding's fix in a sheet", async () => {

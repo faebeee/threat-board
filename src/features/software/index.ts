@@ -1,2 +1,4 @@
+export { ProjectSoftware } from "./components/ProjectSoftware";
 export { SoftwarePanel } from "./components/SoftwarePanel";
-export { SoftwareSettings } from "./components/SoftwareSettings";
+export { UnconnectedSoftware } from "./components/UnconnectedSoftware";
+export { describeStatus } from "./model/software";

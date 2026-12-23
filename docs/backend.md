@@ -12,12 +12,14 @@ app/              Puts the features together
     checks.rs     The full check and the lookups after it
     news.rs       Reading sources, adding them, the X token
     services.rs   Watching status pages of services, every 5 minutes, beside the checks
+    endpoints.rs  Your own web addresses: up or down every 5 minutes, their setup once a day within the full check
     github.rs     Signing in, adding repositories, keeping mirrors current
     fixes.rs      Planning and running fixes
     briefings.rs  Writing and finding daily briefings
     updates.rs    Looking for a newer release of the app on GitHub and announcing it once
-    folders.rs    Adding and removing folders, dismissals, settings, revealing files
+    folders.rs    Adding and removing folders, their own settings, dismissals, settings, revealing files
   store.rs        The state files, the keychain, cleaning up after a cut-off run
+  check.rs        `situation-board check <folder>`: one scan for the command line, without a window or the engine
   commands.rs     The Tauri commands: thin, they only hand over
 features/<name>/  One part of the board, from reading files or services to what the board shows
 shared/           What every layer uses: the saved model, HTTP, tools, versions, triage, names, paths, text
@@ -26,14 +28,23 @@ conventions.rs    Tests for the rules on this page
 
 Dependencies point one way: `app` uses `features` and `shared`, `features` use `shared` and each other, and `shared` uses nothing else in the crate. This is what lets a feature be tested with plain values: it never needs the engine, a window or Tauri.
 
+## What belongs to a project
+
+A `Product` (tracked software) holds the `folder_id` of its project; empty means it is not connected yet, and its risks go to the `your-software` folder. The same software in two projects is two products, but the lookups are kept per `id@version`, so each version is asked for once. A `Service` holds a list of `folder_ids`, which may be empty. When the saved state is loaded, `software::connect_used` moves unconnected software to the projects whose files name it, with its dismissals and seen marks.
+
+A check that a project can switch goes through `State::checks(&folder, Check::…)`, never through the setting alone: the project's own choice comes first, then the general setting. Importance (`State::importance`) only breaks ties in the ranking; it must not change a severity or a tier.
+
 ## Features
 
 Each feature is a folder with a `mod.rs`. Its parts are private modules, and `mod.rs` exports what others may use with explicit `pub use` lists. The compiler then refuses any reach into a part, as the frontend's lint does for slice indexes.
 
 | Feature | What it does | Uses |
 | --- | --- | --- |
-| `projects` | Lockfile parsers, the folder walk, import tracing | |
-| `secrets` | Credentials in files | |
+| `projects` | Lockfile parsers, Maven's `pom.xml`, the folder walk, import tracing, and a project's own settings: name, importance, checks (`settings.rs`) | |
+| `secrets` | Credentials in files, and in what past commits added (`past.rs`) | |
+| `infra` | Unsafe settings in Dockerfiles, Compose, Kubernetes and Terraform files, and what they put on the internet on purpose | |
+| `endpoints` | Your own web addresses: when each is due, up or down, certificates, and the look at their setup | |
+| `paths` | Attack paths: combines packages and risks of one project into possible ways in | packages |
 | `code` | The built-in code rules and Opengrep | |
 | `eol` | Runtime and framework support dates | |
 | `containers` | Images in Dockerfiles and Compose files, Trivy | eol |
@@ -44,16 +55,16 @@ Each feature is a folder with a `mod.rs`. Its parts are private modules, and `mo
 | `summary` | The local model that words a briefing | |
 | `history` | Versions the lockfiles held over the git history | projects |
 | `machine` | This computer: credentials, tools, extensions, MCP servers | secrets |
-| `software` | Software you use: the catalog, detection on this computer and in project files, OSV and NVD lookups, news and CISA matching, its risks | packages, eol |
-| `services` | Status pages of services you rely on: the catalog, reading a page's summary or an UptimeRobot page's monitors, when each is due | |
-| `github` | Sign-in and mirrors of monitored repositories | projects, history |
+| `software` | Software each project uses, with its own version: the catalog, connecting software to projects, detection on this computer and in project files, OSV and NVD lookups, news and CISA matching, its risks | packages, eol |
+| `services` | Status pages of services you rely on, each connected to any number of projects: the catalog, reading a page's summary or an UptimeRobot page's monitors, when each is due | |
+| `github` | Sign-in, mirrors of monitored repositories, and repository settings (`settings.rs`) | projects, history |
 | `packages` | Advisories, matching, ranking, dismissals, inventory, SBOM and VEX | projects, health |
-| `risks` | Every risk of a folder, from the features that find them, and the workflow checks (unpinned actions, `pipeline.rs`) | projects, secrets, code, eol, containers, machine, history, health, software |
+| `risks` | Every risk of a folder, from the features that find them, and the workflow checks (unpinned actions, `pipeline.rs`), install cooldown | projects, secrets, infra, endpoints, github, code, eol, containers, machine, history, health, software |
 | `intel` | News sources, grouping, mentions of your packages and your software | packages, history, software |
 | `changes` | What is new, worse or resolved since you last looked | packages |
 | `fix` | Fixes on a new branch | packages, projects, risks |
 | `briefings` | Daily briefings and trends | packages, changes, intel, summary |
-| `posture` | Security posture: how long findings stay open (first seen and fixed, kept in `opened` and `closed`), the chance of exploitation, the supply chain in numbers, coverage | packages, changes |
+| `posture` | Security posture: how long findings stay open (first seen and fixed, kept in `opened` and `closed`), the chance of exploitation, the supply chain in numbers, coverage | packages, changes, github |
 | `board` | The snapshot, threat levels, the weekly report, the prompt for a coding agent | most of the above |
 
 There are no cycles. When two features need the same thing, it moves to `shared/`: that is why `Risk` and `Place` live in `shared/findings.rs`, and name spelling in `shared/naming.rs`.

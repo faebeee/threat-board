@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { CatalogProduct } from "@/shared/api";
 import { makeSoftware } from "@/test/fixtures";
-import { describeCoverage, describeStatus, needingAttention, searchCatalog } from "./software";
+import { describeCoverage, describeStatus, needingAttention, searchCatalog, suggestionsFor, unconnected } from "./software";
 
 const item = (id: string, name: string, names: string[] = []): CatalogProduct => ({ id, name, kind: "app", names });
 const catalog = [
@@ -18,6 +18,20 @@ describe("searchCatalog", () => {
     expect(searchCatalog(catalog, "docker", new Set(["docker"])).map((c) => c.id)).toEqual(["docker-desktop"]);
     expect(searchCatalog(catalog, "  ", new Set())).toEqual([]);
     expect(searchCatalog(catalog, "d", new Set(), 1)).toHaveLength(1);
+  });
+});
+
+describe("suggestionsFor", () => {
+  it("puts what the project's files use first, and leaves out what only others use", () => {
+    const s = (id: string, place: string, projects: string[]) => ({ id, name: id, kind: "app" as const, version: "", place, projects });
+    const all = [s("a", "/Applications/A.app", []), s("b", "", ["shop"]), s("c", "", ["docs"])];
+    expect(suggestionsFor(all, "shop").map((x) => x.id)).toEqual(["b", "a"]);
+  });
+});
+
+describe("unconnected", () => {
+  it("finds software without a project", () => {
+    expect(unconnected([makeSoftware(), makeSoftware({ id: "zoom", folderId: "" })]).map((p) => p.id)).toEqual(["zoom"]);
   });
 });
 

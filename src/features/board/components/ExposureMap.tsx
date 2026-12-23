@@ -10,7 +10,7 @@ import { MapTip } from "./MapTip";
 import { useInventory } from "../hooks/useInventory";
 import { litBy, mapProjects, type MapFilter } from "../model/exposureMap";
 import { buildGlobe, CROWDED, type Depth, type GlobeFinding } from "../model/globe";
-import { satellitesOf } from "../model/satellites";
+import { satelliteKey, satellitesOf } from "../model/satellites";
 
 export interface ExposureMapProps {
   /** The project in focus: the globe holds only it. Null for all projects. */
@@ -35,14 +35,18 @@ const DEPTH: Record<Depth, string> = { direct: "Direct dependency", indirect: "I
 /**
  * The exposure globe (DESIGN_SPEC.md §16.5): every project a region of the globe, its packages spread out from it
  * by depth, and every open finding a lit dot. Zooming in names more; choosing a project morphs the globe into one
- * of that project alone. Findings and projects are also a list of buttons, for the keyboard and screen readers.
+ * of that project alone. Your endpoints stand round it, each tied to its project. Findings and projects are also a list of buttons, for the keyboard and screen readers.
  */
 export function ExposureMap({ scope, busy, callouts, filter, newKeys, services = [], onOpen, onScope }: ExposureMapProps) {
-  const { folders: projects, packages, machine, settings } = useSnapshot();
+  const { folders: projects, packages, machine, settings, endpoints } = useSnapshot();
   const folders = useMemo(() => mapProjects(projects, machine, settings.machine), [projects, machine, settings.machine]);
   const inventory = useInventory();
   const run = useAction();
-  const satellites = satellitesOf(services);
+  // A globe of one project shows only its own endpoints and services.
+  const satellites = satellitesOf(
+    endpoints.filter((e) => !scope || e.folderId === scope),
+    services.filter((s) => !scope || s.folderIds.includes(scope)),
+  );
   const lit = useMemo(() => litBy(filter, newKeys), [filter, newKeys]);
   const globe = useMemo(() => buildGlobe({ projects: folders, packages, inventory, lit, focus: scope }), [folders, packages, inventory, lit, scope]);
   const [pointed, setPointed] = useState<string | null>(null);
@@ -81,6 +85,9 @@ export function ExposureMap({ scope, busy, callouts, filter, newKeys, services =
     } else if (kind === "service") {
       const service = services.find((s) => s.id === rest);
       if (service) run(openExternal(service.url));
+    } else if (kind === "endpoint") {
+      const endpoint = endpoints.find((e) => e.id === rest);
+      if (endpoint) run(openExternal(endpoint.url));
     } else {
       // A package that has a finding opens it; the others only show their tip.
       const dot = globe.dots.find((d) => d.key === rest);
@@ -93,8 +100,10 @@ export function ExposureMap({ scope, busy, callouts, filter, newKeys, services =
   const pointedRow = pointedFinding && rows.get(pointedFinding.keys[0]);
   const pointedProject = pointed?.startsWith("project:") ? globe.projects.find((p) => `project:${p.id}` === pointed) : undefined;
   const pointedDot = pointed?.startsWith("dot:") ? globe.dots.find((d) => `dot:${d.key}` === pointed) : undefined;
-  const pointedService = pointed?.startsWith("service:") ? satellites.find((s) => `service:${s.id}` === pointed) : undefined;
-  const pointedParts = affectedParts(services.find((s) => s.id === pointedService?.id && !s.error) ?? { affected: [] });
+  const pointedSatellite = satellites.find((s) => satelliteKey(s) === pointed);
+  const pointedParts = affectedParts(
+    services.find((s) => pointedSatellite?.kind === "service" && s.id === pointedSatellite.id && !s.error) ?? { affected: [] },
+  );
   const focused = globe.projects.find((p) => p.id === globe.focus);
 
   const total = folders.reduce((s, f) => s + f.packageCount, 0);
@@ -141,9 +150,11 @@ export function ExposureMap({ scope, busy, callouts, filter, newKeys, services =
               {DEPTH[pointedDot.depth]} · {folderName(pointedDot.folderId)}
             </MapTip>
           )}
-          {pointedService && (
-            <MapTip title={pointedService.name} side={side}>
-              {pointedService.text} · click for its status page
+          {pointedSatellite && (
+            <MapTip title={pointedSatellite.name} side={side}>
+              {pointedSatellite.text}
+              {pointedSatellite.folderIds.length > 0 && ` · ${pointedSatellite.folderIds.map(folderName).join(", ")}`} ·{" "}
+              {pointedSatellite.kind === "endpoint" ? "click to open it" : "click for its status page"}
               {pointedParts && <span className="hint block">Affected: {pointedParts}</span>}
             </MapTip>
           )}
@@ -222,9 +233,18 @@ export function ExposureMap({ scope, busy, callouts, filter, newKeys, services =
             );
           })}
           {satellites.map((s) => (
-            <li key={s.id}>
-              <button onFocus={() => point(`service:${s.id}`)} onBlur={() => point(null)} onClick={() => choose(`service:${s.id}`)}>
-                {s.name}: {s.text}, open its status page
+            <li key={satelliteKey(s)}>
+              <button
+                onFocus={() => {
+                  point(satelliteKey(s));
+                  // Turns its first project to the front, so the line between them shows.
+                  if (s.folderIds.length > 0) setFocusOn(`project:${s.folderIds[0]}`);
+                }}
+                onBlur={() => point(null)}
+                onClick={() => choose(satelliteKey(s))}
+              >
+                {s.name}: {s.text}, {s.folderIds.map((id) => `${folderName(id)}, `)}
+                {s.kind === "endpoint" ? "open it" : "open its status page"}
               </button>
             </li>
           ))}
@@ -242,7 +262,12 @@ export function ExposureMap({ scope, busy, callouts, filter, newKeys, services =
             <span className="key-arc" /> Shared vulnerable package
           </span>
         )}
-        {satellites.length > 0 && (
+        {satellites.some((s) => s.kind === "endpoint") && (
+          <span className="legend">
+            <span className="key-triangle" /> Your endpoint
+          </span>
+        )}
+        {services.length > 0 && (
           <span className="legend">
             <span className="key-diamond" /> Service
           </span>

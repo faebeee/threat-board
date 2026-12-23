@@ -13,8 +13,9 @@ const MAX_ITEMS: usize = 30;
 /// Places listed for one finding.
 const MAX_PLACES: usize = 8;
 /// Risks with nothing to change in the code: very new releases are only to watch for a few days, and past exposure
-/// asks a person to replace credentials.
-const NOT_FOR_AGENTS: &[&str] = &["release", "exposure"];
+/// asks a person to replace credentials. Repository settings are changed on GitHub, and an endpoint's findings are
+/// about a running server.
+const NOT_FOR_AGENTS: &[&str] = &["release", "exposure", "repo", "endpoint"];
 
 /// Which findings the prompt asks to fix.
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize)]

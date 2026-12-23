@@ -24,6 +24,7 @@ import type {
   Risk,
   Severity,
   Service,
+  Endpoint,
   Snapshot,
   Source,
   SummaryModels,
@@ -562,6 +563,9 @@ function folder(id: string, now: number, packages: number, extra: Partial<Folder
   return {
     id,
     name: NAMES[id],
+    ownName: NAMES[id],
+    importance: "normal",
+    checks: { codeScan: null, secretHistory: null, repoSettings: null, packageHealth: null },
     path: id.startsWith("github:") ? `/Users/demo/Library/Application Support/situation-board/repos/${NAMES[id]}` : id,
     lastScan: now - 4 * 60,
     error: null,
@@ -605,6 +609,7 @@ function demoService(now: number, name: string, o: Partial<Service> = {}): Servi
     id,
     name,
     url: `https://${id}.example`,
+    folderIds: [],
     feed: "",
     status: "ok",
     summary: "All Systems Operational",
@@ -614,6 +619,29 @@ function demoService(now: number, name: string, o: Partial<Service> = {}): Servi
     checked: now - 2 * 60,
     reached: now - 2 * 60,
     error: null,
+    ...o,
+  };
+}
+
+/** A made-up address of a demo project that is up. */
+function demoEndpoint(now: number, host: string, folderId: string, o: Partial<Endpoint> = {}): Endpoint {
+  const url = `https://${host}/`;
+  return {
+    id: url,
+    name: host,
+    url,
+    folderId,
+    expectStatus: 0,
+    expectText: "",
+    status: "ok",
+    since: now - 12 * DAY,
+    checked: now - 2 * 60,
+    fails: 0,
+    latency: 84,
+    error: null,
+    certExpires: now + 63 * DAY,
+    audited: now - 3 * HOUR,
+    issues: [],
     ...o,
   };
 }
@@ -828,7 +856,7 @@ function posture(
       uncovered: [],
       failed: [],
       oldestCheck: now - 4 * 60,
-      blind: ["Secrets are looked for in the files as they are now, not in the git history."],
+      blind: ["Helm templates, and values that Terraform reads from variables or modules, are not resolved."],
     },
   };
 }
@@ -839,7 +867,7 @@ export function demoSnapshot(now: number): Snapshot {
   const inventory = demoInventory();
   const count = (id: string) => inventory.find((i) => i.folderId === id)?.packages.length ?? 0;
   const folders = [
-    folder(STOREFRONT, now, count(STOREFRONT), { uncovered: ["Dockerfile"] }),
+    folder(STOREFRONT, now, count(STOREFRONT), { uncovered: ["Dockerfile"], importance: "critical" }),
     folder(BILLING, now, count(BILLING)),
     folder(LEDGER, now, count(LEDGER)),
     folder(INSIGHTS, now, count(INSIGHTS), { remote: { repo: "acme/insights", branch: "main", private: true, head: "4f2c9e1", fetched: now - 6 * 60 } }),
@@ -904,6 +932,8 @@ export function demoSnapshot(now: number): Snapshot {
       extensionLookup: false,
       updates: true,
       nvd: false,
+      secretHistory: true,
+      repoSettings: true,
     },
     lastCheck: now - 4 * 60,
     errors: [],
@@ -943,6 +973,16 @@ export function demoSnapshot(now: number): Snapshot {
         url: "https://endoflife.date/spring-boot",
       }),
       risk({
+        id: "infra:docker-root",
+        folderId: LEDGER,
+        kind: "infra",
+        severity: "low",
+        title: "The container in Dockerfile runs as root",
+        detail: "Nothing in the Dockerfile switches to another user. Someone who breaks into the app then has every right inside the container.",
+        advice: "Create a user and add USER before the last CMD or ENTRYPOINT.",
+        places: [{ path: "Dockerfile", line: 1 }],
+      }),
+      risk({
         id: "action:checkout",
         folderId: BILLING,
         kind: "action",
@@ -963,6 +1003,26 @@ export function demoSnapshot(now: number): Snapshot {
         advice: "Nothing to do now; it leaves the list after 7 days.",
         places: [{ path: "package-lock.json", line: 0 }],
       }),
+    ],
+    endpoints: [
+      demoEndpoint(now, "shop.acme.example", STOREFRONT),
+      demoEndpoint(now, "ledger.acme.example", LEDGER, { latency: 213, certExpires: now + 9 * DAY }),
+      demoEndpoint(now, "docs.acme.example", DOCS, { latency: 41 }),
+    ],
+    attackPaths: [
+      {
+        id: `${LEDGER}|path|package`,
+        folderId: LEDGER,
+        severity: "critical",
+        title: "Into ledger-service through log4j-core",
+        steps: [
+          { text: "Anyone can reach ledger.acme.example", link: "" },
+          { text: "ledger-service uses a package attackers exploit: log4j-core 2.14.1", link: `package:${key(LEDGER, "org.apache.logging.log4j:log4j-core")}` },
+          { text: "The container in Dockerfile runs as root", link: `risk:${LEDGER}|risk|infra:docker-root` },
+        ],
+        fix: "Update log4j-core to 2.17.1",
+        fixLink: `package:${key(LEDGER, "org.apache.logging.log4j:log4j-core")}`,
+      },
     ],
     images: [
       {
@@ -1047,14 +1107,14 @@ export function demoSnapshot(now: number): Snapshot {
       products: [
         {
           id: "docker-desktop",
+          folderId: STOREFRONT,
           name: "Docker Desktop",
           kind: "app",
           version: "4.36.0",
           setVersion: "",
           foundVersion: "4.36.0",
           foundAt: "/Applications/Docker.app",
-          scope: "computer",
-          projects: ["storefront"],
+          projects: [STOREFRONT],
           covers: ["news", "feed", "nvd", "support"],
           names: ["Docker Desktop"],
           checked: now - HOUR,
@@ -1065,14 +1125,14 @@ export function demoSnapshot(now: number): Snapshot {
         },
         {
           id: "postgresql",
+          folderId: LEDGER,
           name: "PostgreSQL",
           kind: "platform",
           version: "14.11",
           setVersion: "14.11",
           foundVersion: "",
           foundAt: "",
-          scope: "infrastructure",
-          projects: ["ledger-service", "billing-api"],
+          projects: [LEDGER, BILLING],
           covers: ["news", "cisa", "osv", "support"],
           names: ["PostgreSQL", "Postgres"],
           checked: now - HOUR,
@@ -1083,13 +1143,13 @@ export function demoSnapshot(now: number): Snapshot {
         },
         {
           id: "vscode",
+          folderId: "",
           name: "Visual Studio Code",
           kind: "app",
           version: "1.96.2",
           setVersion: "",
           foundVersion: "1.96.2",
           foundAt: "/Applications/Visual Studio Code.app",
-          scope: "computer",
           projects: [],
           covers: ["news", "feed", "nvd"],
           names: ["Visual Studio Code", "VS Code"],
@@ -1100,7 +1160,7 @@ export function demoSnapshot(now: number): Snapshot {
           latest: null,
         },
       ],
-      suggestions: [{ id: "redis", name: "Redis", kind: "platform", version: "7.2", place: "billing-api/docker-compose.yml", projects: ["billing-api"] }],
+      suggestions: [{ id: "redis", name: "Redis", kind: "platform", version: "", place: "", projects: [BILLING] }],
       catalog: [
         { id: "docker-desktop", name: "Docker Desktop", kind: "app", names: ["Docker Desktop"] },
         { id: "postgresql", name: "PostgreSQL", kind: "platform", names: ["PostgreSQL", "Postgres"] },
@@ -1111,6 +1171,7 @@ export function demoSnapshot(now: number): Snapshot {
     services: {
       watched: [
         demoService(now, "Acme Deploy", {
+          folderIds: [STOREFRONT, BILLING],
           status: "minor",
           summary: "Partially Degraded Service",
           affected: ["Build queue", "Webhooks"],
@@ -1118,7 +1179,7 @@ export function demoSnapshot(now: number): Snapshot {
         }),
         demoService(now, "Acme Git"),
         demoService(now, "Acme Tickets"),
-        demoService(now, "Acme Registry"),
+        demoService(now, "Acme Registry", { folderIds: [STOREFRONT] }),
       ],
       suggestions: [],
     },

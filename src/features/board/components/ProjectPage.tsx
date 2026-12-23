@@ -4,6 +4,7 @@ import { ago, plural } from "@/shared/lib/format";
 import { folderLocation, repoUrl } from "@/shared/lib/folders";
 import type { SheetTarget } from "@/shared/lib/links";
 import { ChangesBar } from "@/features/changes";
+import { AttackPaths } from "@/features/paths";
 import { IntelCard } from "@/features/intel";
 import { RATED_SEVERITIES, SEVERITY_LABEL, SEVERITY_SHORT } from "@/shared/lib/severity";
 import { EmptyState, SeverityChip, ToggleGroup, useAction, useReducedMotion } from "@/shared/ui";
@@ -15,6 +16,7 @@ import { DependencyPaths } from "./DependencyPaths";
 import { DepthBars } from "./DepthBars";
 import { FindingsLine } from "./FindingsLine";
 import { PostureReadout, ProjectPosture } from "@/features/posture";
+import { ProjectStack, type ProjectSection } from "./ProjectStack";
 import { ThreatReadout } from "./ThreatReadout";
 import { useBoardView } from "../hooks/useBoardView";
 import { useInventory } from "../hooks/useInventory";
@@ -32,8 +34,8 @@ export interface ProjectPageProps {
   onBack: () => void;
   /** Opens the board, filtered to a severity when one is given. */
   onOpenBoard: (severity?: Severity) => void;
-  /** Opens the project settings. */
-  onSettings: () => void;
+  /** Opens the project settings, at one of its sections when one is given. */
+  onSettings: (section?: ProjectSection) => void;
 }
 
 /** How the stage shows the dependencies: as a helix in 3D, or as the path to each finding. */
@@ -119,7 +121,7 @@ export function ProjectPage({ folder, onScope, onBack, onOpenBoard, onSettings }
               Show in Finder
             </button>
           )}
-          <button className="btn" onClick={onSettings}>
+          <button className="btn" onClick={() => onSettings()}>
             Project settings
           </button>
         </header>
@@ -244,6 +246,12 @@ export function ProjectPage({ folder, onScope, onBack, onOpenBoard, onSettings }
               <p className="hint">Changes are compared from the first time you mark the board as seen.</p>
             )}
           </section>
+        </div>
+
+        <ProjectStack folder={folder} onManage={onSettings} />
+
+        <div className="pj-band pj-attack">
+          <AttackPaths folderId={folder.id} onOpen={setSheet} />
         </div>
 
         <div className="pj-band pj-posture" ref={posture}>

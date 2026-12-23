@@ -15,6 +15,16 @@ use app::commands::*;
 use app::engine::Engine;
 use tauri::Manager;
 
+/// Runs a command given on the command line instead of the app, such as `check <folder>`. Returns the code to end
+/// with, or None when there is no such command and the app should start.
+pub fn command_line(args: &[String]) -> Option<i32> {
+    match args {
+        [command] if command == "check" => Some(app::check::run(None)),
+        [command, folder] if command == "check" => Some(app::check::run(Some(folder))),
+        _ => None,
+    }
+}
+
 /// Starts the app: plugins, the engine and its background checks, and the commands the window calls.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -46,6 +56,7 @@ pub fn run() {
             add_folder,
             add_repo,
             remove_folder,
+            update_project,
             github_use_gh,
             github_set_token,
             github_device,
@@ -78,9 +89,13 @@ pub fn run() {
             track_software,
             update_software,
             untrack_software,
+            connect_software,
             ignore_software,
             add_service,
-            remove_service
+            remove_service,
+            set_service_projects,
+            add_endpoint,
+            remove_endpoint
         ])
         .build(tauri::generate_context!())
         .expect("error while building the application");

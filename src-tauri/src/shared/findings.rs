@@ -12,7 +12,7 @@ pub struct Risk {
     pub id: String,
     pub folder_id: String,
     /// secret | code | action | release | eol | script | mcp | credential | extension | exposure | lookalike |
-    /// deprecated | unmaintained | maintainer | software | pipeline
+    /// deprecated | unmaintained | maintainer | software | pipeline | infra | endpoint | repo | cooldown
     pub kind: &'static str,
     /// critical | high | moderate | low | note
     pub severity: &'static str,

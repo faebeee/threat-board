@@ -46,9 +46,15 @@ impl Matcher {
         Matcher { products }
     }
 
-    /// Ids of the products the text names, in the order they were added.
+    /// Ids of the products the text names, each once, in the order they were added.
     pub fn find(&self, text: &str) -> Vec<&str> {
-        self.products.iter().filter(|(_, r)| r.is_match(text)).map(|(id, _)| id.as_str()).collect()
+        let mut found: Vec<&str> = vec![];
+        for (id, r) in &self.products {
+            if !found.contains(&id.as_str()) && r.is_match(text) {
+                found.push(id);
+            }
+        }
+        found
     }
 }
 
@@ -83,10 +89,12 @@ mod tests {
             product("kubernetes", "Kubernetes"),
             product("slack", "Slack"),
             product("custom:acme-vpn", "Acme VPN"),
+            product("nodejs", "Node.js"),
         ]);
         assert_eq!(m.find("1Password fixes a flaw in its browser extension"), ["1password"]);
         assert_eq!(m.find("Attackers abuse exposed K8s dashboards"), ["kubernetes"]);
         assert_eq!(m.find("Slack patches a token leak"), ["slack"]);
+        assert_eq!(m.find("Node.js 22 fixes a flaw in HTTP parsing"), ["nodejs"]);
         // "slack" as an ordinary word is not the app, and a name inside another word does not count.
         assert!(m.find("Attackers took up the slack while defenders slept").is_empty());
         assert!(m.find("Kubernetesque tooling").is_empty());

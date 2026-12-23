@@ -8,6 +8,7 @@ use crate::shared::model::*;
 use crate::shared::version;
 use reqwest::Client;
 use serde_json::Value;
+use std::collections::HashSet;
 use std::time::Duration;
 
 const NVD: &str = "https://services.nvd.nist.gov/rest/json/cves/2.0";
@@ -24,6 +25,16 @@ pub fn version_of(s: &State, p: &Product) -> String {
     s.found.iter().find(|f| f.id == p.id).map(|f| f.version.clone()).unwrap_or_default()
 }
 
+/// The key a lookup is kept under. Projects that use the same version of a product share it.
+pub fn check_key(id: &str, version: &str) -> String {
+    format!("{id}@{version}")
+}
+
+/// The last lookup of a tracked product at the version it has now.
+pub fn check_of<'a>(s: &'a State, p: &Product) -> Option<&'a ProductCheck> {
+    s.product_checks.get(&check_key(&p.id, &version_of(s, p)))
+}
+
 /// A product due for a lookup: its id and version, and where it can be looked up.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Job {
@@ -35,10 +46,11 @@ pub struct Job {
 }
 
 /// Products with a known version that a database covers, and that were not looked up today at this version.
-/// Results of products no longer tracked are dropped.
+/// Results of products and versions no longer tracked are dropped.
 pub fn due(s: &mut State, at: i64) -> Vec<Job> {
-    let tracked: Vec<String> = s.products.iter().map(|p| p.id.clone()).collect();
-    s.product_checks.retain(|id, _| tracked.contains(id));
+    let tracked: HashSet<String> = s.products.iter().map(|p| check_key(&p.id, &version_of(s, p))).collect();
+    s.product_checks.retain(|key, _| tracked.contains(key));
+    let mut asked = HashSet::new();
     s.products
         .iter()
         .filter_map(|p| {
@@ -48,9 +60,9 @@ pub fn due(s: &mut State, at: i64) -> Vec<Job> {
             if version.is_empty() || (e.osv.is_none() && cpe.is_none()) {
                 return None;
             }
-            let last = s.product_checks.get(&p.id);
-            let fresh = last.is_some_and(|c| c.version == version && at - c.checked < RECHECK && c.error.is_none());
-            (!fresh).then(|| Job { id: p.id.clone(), version, osv: e.osv, cpe })
+            let key = check_key(&p.id, &version);
+            let fresh = s.product_checks.get(&key).is_some_and(|c| at - c.checked < RECHECK && c.error.is_none());
+            (!fresh && asked.insert(key)).then(|| Job { id: p.id.clone(), version, osv: e.osv, cpe })
         })
         .collect()
 }
@@ -218,7 +230,7 @@ mod tests {
         assert_eq!(jobs.iter().map(|j| (j.id.as_str(), j.version.as_str())).collect::<Vec<_>>(), [("kubernetes", "1.30.2")]);
         s.settings.nvd = true;
         assert_eq!(due(&mut s, 1000).len(), 2);
-        s.product_checks.insert("kubernetes".into(), ProductCheck { checked: 1000, version: "1.30.2".into(), ..Default::default() });
+        s.product_checks.insert("kubernetes@1.30.2".into(), ProductCheck { checked: 1000, version: "1.30.2".into(), ..Default::default() });
         s.product_checks.insert("gone".into(), ProductCheck::default());
         let ids: Vec<_> = due(&mut s, 2000).into_iter().map(|j| j.id).collect();
         assert_eq!(ids, ["1password"]);

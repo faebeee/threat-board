@@ -1,8 +1,7 @@
 import { useId, useState, type FormEvent } from "react";
 import { api, useSnapshot, type Source } from "@/shared/api";
-import { Confirm, ExternalLink, Icon, StatusDot, useAction } from "@/shared/ui";
+import { Confirm, ExternalLink, Icon, StatusDot, useAction, useBusyAction } from "@/shared/ui";
 import { describeSource } from "../model/sources";
-import { useBusyAction } from "../hooks/useBusyAction";
 
 /** News sources, X searches and the X token. */
 export function SourcesSettings() {

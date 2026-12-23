@@ -1,7 +1,7 @@
 //! The monitored folders and what the user decides about them: adding and removing folders, setting findings
 //! aside, settings, and which file a finding points to.
 use super::Engine;
-use crate::features::{github, machine, packages};
+use crate::features::{github, machine, packages, projects, services, software};
 use crate::shared::model::*;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -31,7 +31,7 @@ impl<R: Runtime> Engine<R> {
             }
             let name = dir.file_name().map_or(path.clone(), |n| n.to_string_lossy().into_owned());
             s.folders.push(Folder { id: path.clone(), name, path: path.clone(), ..Default::default() });
-            s.folders.sort_by_key(|f| f.name.to_lowercase());
+            projects::sort(&mut s.folders);
         }
         self.commit();
         self.clone().watch();
@@ -57,6 +57,11 @@ impl<R: Runtime> Engine<R> {
             s.dismissed.retain(|k, _| !k.starts_with(&prefix));
             s.history.remove(id);
             s.code_scans.remove(id);
+            s.past_secrets.remove(id);
+            s.repo_settings.remove(id);
+            s.endpoints.retain(|e| e.folder_id != id);
+            software::forget_project(&mut s, id);
+            services::forget_project(&mut s, id);
             s.fixes.retain(|f| f.folder_id != id);
             if let Some(seen) = &mut s.seen {
                 seen.items.retain(|_, i| i.folder_id != id);
@@ -64,6 +69,18 @@ impl<R: Runtime> Engine<R> {
         }
         self.commit();
         self.clone().watch();
+    }
+
+    /// Changes the name, importance and checks of a project, and runs the checks that were just turned on.
+    pub fn update_project(self: &Arc<Self>, id: &str, input: projects::ProjectInput) -> Result<(), String> {
+        let more = projects::update(&mut self.lock(), id, input)?;
+        self.commit();
+        if more {
+            let engine = self.clone();
+            let id = id.to_string();
+            tauri::async_runtime::spawn(async move { engine.refresh_folder(&id).await });
+        }
+        Ok(())
     }
 
     /// Sets findings aside, or restores them. See `packages::dismiss`.
@@ -118,9 +135,15 @@ mod tests {
 
         engine.lock().dismissed.insert(format!("{id}|npm|a|GHSA-1"), Dismissal::default());
         engine.lock().dismissed.insert("other|npm|a|GHSA-1".into(), Dismissal::default());
+        engine.lock().products.push(Product { id: "docker".into(), folder_id: id.clone(), ..Default::default() });
+        engine.lock().services.push(Service { id: "p".into(), folder_ids: vec![id.clone()], ..Default::default() });
+        let input = projects::ProjectInput { name: "Web shop".into(), importance: Importance::Critical, ..Default::default() };
+        engine.update_project(&id, input).unwrap();
+        assert_eq!(engine.lock().folders[0].name, "Web shop");
         engine.remove_folder(&id);
         let s = engine.lock();
-        assert!(s.folders.is_empty());
+        assert!(s.folders.is_empty() && s.products.is_empty());
+        assert!(s.services[0].folder_ids.is_empty(), "a service stays watched without its project");
         assert_eq!(s.dismissed.keys().collect::<Vec<_>>(), ["other|npm|a|GHSA-1"]);
         assert!(project.exists(), "a local folder is never deleted");
     }

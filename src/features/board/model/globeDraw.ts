@@ -15,7 +15,7 @@ import {
   type Placed,
   type Target,
 } from "./globe";
-import { ORBIT, satelliteAt, type Satellite } from "./satellites";
+import { ORBIT, satelliteAt, satelliteKey, type Satellite } from "./satellites";
 import { fromLatLon, offset, project, slerp, type Camera, type Screen, type Stage, type Vec3 } from "./sphere";
 
 /** Lengths of the loops, in milliseconds. */
@@ -130,12 +130,12 @@ export interface DrawState {
   /** Reduce Motion: no pulses, flow or sweep. */
   still: boolean;
   busy: boolean;
-  /** `finding:<name>`, `project:<id>`, `dot:<key>` or `service:<id>`. */
+  /** `finding:<name>`, `project:<id>`, `dot:<key>`, `endpoint:<id>` or `service:<id>`. */
   pointed: string | null;
   detail: Detail;
   /** Where callout cards want a line to their finding: the finding's name and the card's edge on screen. */
   leaders: { name: string; x: number; y: number }[];
-  /** The watched services, on a ring round the globe. */
+  /** Your endpoints and the watched services, on a ring round the globe. */
   satellites?: Satellite[];
 }
 
@@ -214,6 +214,15 @@ function diamond(ctx: MapContext, x: number, y: number, r: number) {
   ctx.lineTo(x + r, y);
   ctx.lineTo(x, y + r);
   ctx.lineTo(x - r, y);
+  ctx.closePath();
+}
+
+/** A triangle of radius `r`, pointing up: the mark of an endpoint. */
+function triangle(ctx: MapContext, x: number, y: number, r: number) {
+  ctx.beginPath();
+  ctx.moveTo(x, y - r);
+  ctx.lineTo(x + r, y + r * 0.8);
+  ctx.lineTo(x - r, y + r * 0.8);
   ctx.closePath();
 }
 
@@ -392,6 +401,24 @@ export function drawGlobe(ctx: MapContext, frame: GlobeFrame, colors: MapColors,
   ctx.lineDashOffset = 0;
   ctx.shadowBlur = 0;
 
+  // Lines from the endpoints and services on the ring to their projects, while those face you.
+  const satellites = s.satellites ?? [];
+  const links = satellites.flatMap((satellite, i) => satellite.folderIds.map((id) => ({ satellite, i, hub: projectAt.get(id) })));
+  for (const { satellite, i, hub } of links) {
+    if (!hub) continue;
+    const from = satelliteAt(i, satellites.length, cam, stage);
+    const to = project(hub.at, cam, stage);
+    if (to.z <= 0) continue;
+    const on = s.pointed === satelliteKey(satellite) || s.pointed === `project:${hub.item.id}`;
+    ctx.globalAlpha = Math.min(hub.alpha, 1) * rimFade(to.z) * (on ? 0.9 : 0.28) * fadeOthers(false);
+    ctx.strokeStyle = colors[SATELLITE_COLOR[satellite.state]];
+    ctx.lineWidth = on ? 1.6 : 1;
+    ctx.beginPath();
+    ctx.moveTo(from.x, from.y);
+    ctx.lineTo(to.x, to.y);
+    ctx.stroke();
+  }
+
   // Findings, with a pulse round the ones that need action now.
   for (const { item: f, at, alpha } of frame.findings) {
     const p = project(at, cam, stage);
@@ -519,8 +546,7 @@ export function drawGlobe(ctx: MapContext, frame: GlobeFrame, colors: MapColors,
     });
   }
 
-  // Watched services: diamonds on a ring of their own, hollow while the state is not known.
-  const satellites = s.satellites ?? [];
+  // Endpoints as triangles and watched services as diamonds, on a ring of their own, hollow while the state is not known.
   if (satellites.length > 0) {
     ctx.globalAlpha = 0.16 * fadeOthers(false);
     ctx.strokeStyle = colors.accent;
@@ -531,19 +557,19 @@ export function drawGlobe(ctx: MapContext, frame: GlobeFrame, colors: MapColors,
     ctx.stroke();
     ctx.setLineDash([]);
   }
-  satellites.forEach((service, i) => {
+  satellites.forEach((satellite, i) => {
     const p = satelliteAt(i, satellites.length, cam, stage);
-    const id = `service:${service.id}`;
+    const id = satelliteKey(satellite);
     const on = s.pointed === id;
-    const ok = service.state === "ok";
+    const ok = satellite.state === "ok";
     const a = fadeOthers(false);
     const r = on ? 8 : ok ? 5 : 6.5;
-    const color = colors[SATELLITE_COLOR[service.state]];
+    const color = colors[SATELLITE_COLOR[satellite.state]];
     ctx.globalAlpha = a;
-    diamond(ctx, p.x, p.y, r);
-    ctx.fillStyle = service.state === "off" ? colors.bg : color;
+    (satellite.kind === "endpoint" ? triangle : diamond)(ctx, p.x, p.y, r);
+    ctx.fillStyle = satellite.state === "off" ? colors.bg : color;
     ctx.fill();
-    ctx.strokeStyle = service.state === "off" ? color : colors.bg;
+    ctx.strokeStyle = satellite.state === "off" ? color : colors.bg;
     ctx.lineWidth = 1.5;
     ctx.stroke();
     spots.set(id, p);
@@ -554,13 +580,13 @@ export function drawGlobe(ctx: MapContext, frame: GlobeFrame, colors: MapColors,
     const subFont = `10.5px ${colors.font}`;
     const place = (sub: string, inside: boolean) => {
       ctx.font = font;
-      let w = ctx.measureText(service.name).width;
+      let w = ctx.measureText(satellite.name).width;
       ctx.font = subFont;
       if (sub) w = Math.max(w, ctx.measureText(sub).width);
       const tx = inside ? p.x + r + 5 : p.x - r - 5;
       return { x: inside ? tx : tx - w, y: p.y - 8, w, h: sub ? 30 : 16, tx, sub, align: (inside ? "left" : "right") as CanvasTextAlign };
     };
-    const said = ok ? "" : service.text;
+    const said = ok ? "" : satellite.text;
     const name = place("", false);
     labels.push({
       ...place(said, false),
@@ -571,7 +597,7 @@ export function drawGlobe(ctx: MapContext, frame: GlobeFrame, colors: MapColors,
         { ...name, x: p.x - name.w / 2, y: p.y - r - 18, tx: p.x, align: "center" },
       ],
       priority: ok ? 900 : 1100,
-      text: service.name,
+      text: satellite.name,
       color: ok ? colors.muted : colors.text,
       font,
       subFont,

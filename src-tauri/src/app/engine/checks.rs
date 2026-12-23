@@ -2,7 +2,7 @@
 //! the lookups that follow (exploit predictions, release dates, package health, support dates, extensions,
 //! lockfile history, removed malware, Opengrep and Trivy).
 use super::Engine;
-use crate::features::{code, containers, eol, github, health, history, intel, machine, maintainers, packages, reach, releases, risks, software};
+use crate::features::{code, containers, eol, github, health, history, intel, machine, maintainers, packages, reach, releases, risks, secrets, software};
 use crate::shared::model::*;
 use crate::shared::text::plural;
 use std::path::Path;
@@ -43,6 +43,8 @@ impl<R: Runtime> Engine<R> {
         self.software_lookups(&mut errors).await;
         self.listings(&mut errors).await;
         self.support_dates(&mut errors).await;
+        self.repo_settings(manual).await;
+        self.audit_endpoints(manual).await;
         self.news(manual, &mut errors).await;
         // Asks the login shell for its PATH the first time, so keep it off the async threads.
         let trivy = tauri::async_runtime::spawn_blocking(containers::has_trivy).await.unwrap_or(false);
@@ -60,7 +62,7 @@ impl<R: Runtime> Engine<R> {
         self.notify();
         self.progress("");
         self.commit();
-        if self.histories(&ids).await | self.past_malware().await {
+        if self.histories(&ids).await | self.past_malware().await | self.past_secrets(&ids).await {
             self.notify();
             self.commit();
         }
@@ -81,7 +83,8 @@ impl<R: Runtime> Engine<R> {
         self.notify();
         self.progress("");
         self.commit();
-        if self.histories(&[id.to_string()]).await | self.past_malware().await {
+        let ids = [id.to_string()];
+        if self.histories(&ids).await | self.past_malware().await | self.past_secrets(&ids).await {
             self.notify();
             self.commit();
         }
@@ -148,14 +151,15 @@ impl<R: Runtime> Engine<R> {
         let results = software::lookup(&self.http, jobs, now()).await;
         let mut s = self.lock();
         for (id, mut check) in results {
+            let key = software::check_key(&id, &check.version);
             if let Some(e) = &check.error {
                 errors.push(format!("{} could not be checked: {e}", s.products.iter().find(|p| p.id == id).map_or(id.as_str(), |p| p.name.as_str())));
                 // Keep the earlier answer for the same version, marked with the error.
-                if let Some(old) = s.product_checks.get(&id).filter(|o| o.version == check.version) {
+                if let Some(old) = s.product_checks.get(&key) {
                     check = ProductCheck { error: check.error.clone(), ..old.clone() };
                 }
             }
-            s.product_checks.insert(id, check);
+            s.product_checks.insert(key, check);
         }
     }
 
@@ -312,6 +316,43 @@ impl<R: Runtime> Engine<R> {
             }
         }
         changed
+    }
+
+    /// Looks for secrets in commits that were not read yet, in local folders: mirrors hold no old files. True if
+    /// anything changed.
+    async fn past_secrets(&self, ids: &[String]) -> bool {
+        let mut changed = false;
+        for id in ids {
+            let found = {
+                let s = self.lock();
+                let wanted = |f: &&Folder| &f.id == id && f.remote.is_none() && s.checks(f, Check::SecretHistory);
+                s.folders.iter().find(wanted).map(|f| (f.name.clone(), f.path.clone(), s.past_secrets.get(id).cloned()))
+            };
+            let Some((name, path, previous)) = found else { continue };
+            self.progress(&format!("Looking for secrets in the git history of {name}"));
+            let read = tauri::async_runtime::spawn_blocking(move || secrets::refresh_past(Path::new(&path), previous.as_ref())).await;
+            if let Some(p) = read.ok().flatten() {
+                self.lock().past_secrets.insert(id.clone(), p);
+                changed = true;
+            }
+        }
+        changed
+    }
+
+    /// Reads the settings of the projects' GitHub repositories, once a day, when the user turned it on.
+    async fn repo_settings(&self, manual: bool) {
+        let jobs = github::settings_due(&mut self.lock(), now(), manual);
+        let Some(token) = self.github_token().filter(|_| !jobs.is_empty()) else { return };
+        self.progress("Checking repository settings on GitHub");
+        for (id, repo) in jobs {
+            let mut read = github::settings(&self.http, &token, &repo, now()).await;
+            let mut s = self.lock();
+            // Without an answer the earlier findings stay, marked with the error.
+            if let (Some(_), Some(old)) = (&read.error, s.repo_settings.get(&id).filter(|o| o.repo == repo)) {
+                read = RepoSettings { error: read.error, checked: read.checked, ..old.clone() };
+            }
+            s.repo_settings.insert(id, read);
+        }
     }
 
     /// Asks OSV whether versions that left a lockfile in the last 90 days were reported as malicious. True if the

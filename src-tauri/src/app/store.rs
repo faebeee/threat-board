@@ -1,5 +1,5 @@
 //! Where the engine keeps things on disk and in the keychain, and how it recovers from a run that was cut off.
-use crate::features::code;
+use crate::features::{code, software};
 use crate::shared::model::*;
 use std::path::{Path, PathBuf};
 
@@ -90,6 +90,7 @@ pub fn load(file: &Path) -> State {
         p
     });
     code::upgrade_dismissals(&mut s);
+    software::connect_used(&mut s);
     s
 }
 

@@ -145,12 +145,32 @@ describe("App", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("opens settings before the first project, to add a GitHub repository", async () => {
+  it("offers to add a GitHub repository before the first project", async () => {
     const { user } = await start(makeSnapshot({ folders: [] }));
     await user.click(screen.getByRole("button", { name: "Monitor a GitHub repository…" }));
     expect(screen.getByRole("textbox", { name: "GitHub repository" })).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Settings" }));
+    await user.click(screen.getByRole("button", { name: "Connect GitHub" }));
     expect(screen.getByRole("button", { name: "Settings" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("region", { name: "GitHub" })).toBeInTheDocument();
+  });
+
+  it("sets up a project from the project menu, and goes back to the overview once it is removed", async () => {
+    const { user } = await start(undefined, { remove_folder: undefined });
+    await user.click(screen.getByRole("button", { name: "Board" }));
+    await user.click(screen.getByRole("button", { name: /All projects/ }));
+    await user.click(screen.getByRole("menuitem", { name: "Project settings…" }));
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Project settings");
+    await user.click(within(screen.getByRole("group", { name: "Projects" })).getByRole("button", { name: "panel" }));
+    await user.click(screen.getByRole("button", { name: "Services" }));
+    await user.click(screen.getByRole("button", { name: "Manage all services" }));
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Settings");
+    await user.click(screen.getByRole("button", { name: "Board" }));
+    await user.click(screen.getByRole("button", { name: /panel/ }));
+    await user.click(screen.getByRole("menuitem", { name: "Project settings…" }));
+    await user.click(screen.getByRole("button", { name: "Remove panel…" }));
+    await user.click(screen.getByRole("button", { name: "Stop monitoring" }));
+    expect(called("remove_folder")).toEqual([{ id: panel.id }]);
+    await waitFor(() => expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Situation"));
   });
 
   it("opens the source settings from the status bar", async () => {

@@ -18,6 +18,8 @@ import type {
   Risk,
   Settings,
   Service,
+  AttackPath,
+  Endpoint,
   Snapshot,
   Source,
   Surface,
@@ -29,6 +31,9 @@ export const NOW = Date.UTC(2026, 11, 18, 10) / 1000;
 export const makeFolder = (o: Partial<Folder> = {}): Folder => ({
   id: "/work/shop",
   name: "shop",
+  ownName: "shop",
+  importance: "normal",
+  checks: { codeScan: null, secretHistory: null, repoSettings: null, packageHealth: null },
   path: "/Users/me/work/shop",
   lastScan: NOW - 300,
   error: null,
@@ -174,6 +179,8 @@ export const makeSettings = (o: Partial<Settings> = {}): Settings => ({
   extensionLookup: false,
   updates: true,
   nvd: false,
+  secretHistory: true,
+  repoSettings: false,
   ...o,
 });
 
@@ -210,6 +217,8 @@ export const makeSnapshot = (o: Partial<Snapshot> = {}): Snapshot => ({
   machine: { scanned: 0, tools: 0, extensions: 0, mcpServers: 0, credentials: 0 },
   software: { products: [], suggestions: [], catalog: [] },
   services: { watched: [], suggestions: [] },
+  endpoints: [],
+  attackPaths: [],
   histories: [],
   github: { login: null, method: null, error: null, deviceFlow: true },
   githubDevice: null,
@@ -336,6 +345,7 @@ export const makeService = (o: Partial<Service> = {}): Service => ({
   id: "github",
   name: "GitHub",
   url: "https://www.githubstatus.com",
+  folderIds: [],
   feed: "",
   status: "ok",
   summary: "All Systems Operational",
@@ -348,16 +358,52 @@ export const makeService = (o: Partial<Service> = {}): Service => ({
   ...o,
 });
 
-/** Tracked software, as Settings and the board show it. */
+/** One of your own web addresses that is up. */
+export const makeEndpoint = (o: Partial<Endpoint> = {}): Endpoint => ({
+  id: "https://shop.example/",
+  name: "shop.example",
+  url: "https://shop.example/",
+  folderId: "/work/shop",
+  expectStatus: 0,
+  expectText: "",
+  status: "ok",
+  since: NOW - 86_400,
+  checked: NOW - 60,
+  fails: 0,
+  latency: 120,
+  error: null,
+  certExpires: NOW + 60 * 86_400,
+  audited: NOW - 3600,
+  issues: [],
+  ...o,
+});
+
+/** A way from the internet through a package to the host. */
+export const makeAttackPath = (o: Partial<AttackPath> = {}): AttackPath => ({
+  id: "/work/shop|path|package:lodash",
+  folderId: "/work/shop",
+  severity: "critical",
+  title: "Into shop through lodash",
+  steps: [
+    { text: "Anyone can reach shop.example", link: "" },
+    { text: "shop uses a vulnerable version of lodash", link: "package:/work/shop|npm|lodash" },
+    { text: "The container runs as root", link: "risk:/work/shop|risk|infra:docker-root" },
+  ],
+  fix: "Update lodash to 4.17.21",
+  fixLink: "package:/work/shop|npm|lodash",
+  ...o,
+});
+
+/** Software a project tracks. */
 export const makeSoftware = (o: Partial<TrackedSoftware> = {}): TrackedSoftware => ({
   id: "1password",
+  folderId: "/work/shop",
   name: "1Password",
   kind: "app",
   version: "8.10.30",
   setVersion: "",
   foundVersion: "8.10.30",
   foundAt: "/Applications/1Password.app",
-  scope: "computer",
   projects: [],
   covers: ["news", "feed", "nvd"],
   names: ["1Password", "AgileBits"],

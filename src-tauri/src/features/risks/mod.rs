@@ -2,7 +2,9 @@
 //! that look for something in it, then collects their risks into one list.
 //!
 //! Its own checks are unpinned GitHub Actions, unsafe workflow patterns, very new releases and install scripts; secrets, risky code, end of
-//! life, this computer, past exposure and package health come from their features.
+//! life, this computer, past exposure, infrastructure files, endpoints, repository settings and package health come
+//! from their features.
+mod cooldown;
 mod fresh;
 mod pipeline;
 mod scripts;
@@ -10,7 +12,7 @@ mod workflows;
 
 pub use workflows::{as_packages, is_commit};
 
-use crate::features::{code, containers, eol, health, history, machine, maintainers, projects, secrets, software};
+use crate::features::{code, containers, endpoints, eol, github, health, history, infra, machine, maintainers, projects, secrets, software};
 use crate::shared::findings::{Place, Risk, rank};
 use crate::shared::model::*;
 use crate::shared::paths::{is_skipped, relative};
@@ -28,6 +30,7 @@ const HIDDEN_DIRS: &[&str] = &[".github", ".circleci", ".gitlab", ".devcontainer
 pub fn scan_folder(root: &Path) -> Result<Scan, String> {
     let mut out = projects::scan(root)?;
     out.threats = inspect(root, &out.packages);
+    out.threats.cooldown = cooldown::find(root, &out.lockfiles);
     out.packages.extend(as_packages(&out.threats));
     Ok(out)
 }
@@ -35,7 +38,7 @@ pub fn scan_folder(root: &Path) -> Result<Scan, String> {
 /// Reads every file of a folder that git does not ignore and collects what the features look for: secrets, risky
 /// code, MCP servers, workflows, images, runtime versions and install scripts. Nothing leaves the computer.
 pub fn inspect(root: &Path, packages: &[Installed]) -> Threats {
-    let mut out = Threats { owner: owner(root), ..Default::default() };
+    let mut out = Threats { owner: owner(root), repo: repo(root), ..Default::default() };
     let walker = WalkBuilder::new(root)
         .parents(false)
         .hidden(false)
@@ -72,6 +75,7 @@ pub fn inspect(root: &Path, packages: &[Installed]) -> Threats {
         } else {
             eol::read(&name, &text, &rel, &mut out.runtimes);
         }
+        infra::read(&name, &text, &rel, containers::is_dockerfile(&name), containers::is_compose(&name), &mut out);
         software::detect_file(&name, &rel, &text, &mut out.products);
     }
     for i in &out.images {
@@ -89,6 +93,7 @@ pub fn is_watched(path: &Path) -> bool {
         || machine::is_mcp_config(&path.to_string_lossy())
         || containers::is_dockerfile(&name)
         || containers::is_compose(&name)
+        || infra::is_watched(&name)
         || matches!(&*name, ".nvmrc" | ".node-version" | ".python-version" | ".ruby-version" | ".tool-versions")
 }
 
@@ -118,6 +123,17 @@ fn owner(root: &Path) -> String {
     static RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?m)^\s*url\s*=.*?[:/]([\w.-]+)/[\w.-]+?/?\s*$").unwrap());
     let config = std::fs::read_to_string(root.join(".git/config")).unwrap_or_default();
     RE.captures(&config).map(|c| c[1].to_lowercase()).unwrap_or_default()
+}
+
+/// `owner/name` of the folder's origin when it is on github.com, else empty.
+fn repo(root: &Path) -> String {
+    static RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"(?s)\[remote "origin"\][^\[]*?\burl\s*=\s*(\S+)"#).unwrap());
+    let config = std::fs::read_to_string(root.join(".git/config")).unwrap_or_default();
+    let url = RE.captures(&config).map(|c| c[1].to_string()).unwrap_or_default();
+    // An address may hold a sign-in before the host.
+    let url =
+        url.strip_prefix("ssh://git@").or_else(|| url.split_once("://").map(|(_, r)| r.rsplit_once('@').map_or(r, |(_, h)| h))).unwrap_or(&url).to_string();
+    if url.starts_with("github.com/") || url.starts_with("git@github.com:") { github::repo_name(&url).unwrap_or_default() } else { String::new() }
 }
 
 /// Every risk of every project and of this computer, dismissed ones last, then the most severe first.
@@ -153,9 +169,7 @@ pub fn risks(s: &State) -> Vec<Risk> {
         if f.id == MACHINE {
             machine::risks(&s.machine, &s.listings, today, &mut add);
         }
-        if f.id == SOFTWARE {
-            software::risks(s, &mut add);
-        }
+        software::risks(s, if f.id == SOFTWARE { "" } else { &f.id }, &mut add);
         for m in &f.scan.threats.mcp {
             machine::mcp_risks(m, false, &mut add);
         }
@@ -164,13 +178,20 @@ pub fn risks(s: &State) -> Vec<Risk> {
         maintainers::risks(s, f, today, &mut add);
         code::risks(s, f, &mut add);
         secrets::risks(f, &mut add);
+        secrets::past_risks(s, f, &mut add);
+        infra::risks(f, &mut add);
+        endpoints::risks(s, f, today, &mut add);
+        github::settings_risks(s, f, &mut add);
+        cooldown::risks(f, &mut add);
         workflows::risks(f, &mut add);
         pipeline::risks(f, &mut add);
         fresh::risks(s, f, today, &mut add);
         eol::risks(s, f, &mut add);
         scripts::risks(f, &mut add);
     }
-    out.sort_by(|a, b| (a.dismissed.is_some(), rank(a.severity), a.kind, &a.title).cmp(&(b.dismissed.is_some(), rank(b.severity), b.kind, &b.title)));
+    // Between equally severe risks, those of the projects that matter most come first.
+    let order = |r: &Risk| (r.dismissed.is_some(), rank(r.severity), s.importance(&r.folder_id), r.kind);
+    out.sort_by(|a, b| order(a).cmp(&order(b)).then_with(|| a.title.cmp(&b.title)));
     out
 }
 
@@ -275,7 +296,7 @@ mod tests {
             via: vec![],
         };
         let t = inspect(r, &[pkg]);
-        assert_eq!(t.owner, "acme");
+        assert_eq!((t.owner.as_str(), t.repo.as_str()), ("acme", "Acme/shop"));
         assert_eq!(t.secrets.iter().map(|s| s.path.as_str()).collect::<Vec<_>>(), [".env"]);
         assert_eq!(t.scripts[0].command, "node x.js");
         let package = Installed {

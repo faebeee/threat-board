@@ -3,6 +3,7 @@
 //! engine only puts their steps in order, one job at a time.
 mod briefings;
 mod checks;
+mod endpoints;
 mod fixes;
 mod folders;
 mod github;
@@ -14,7 +15,7 @@ mod updates;
 pub use folders::Place;
 
 use crate::app::store;
-use crate::features::{board, briefings as briefing, changes, intel, packages, posture, projects, risks};
+use crate::features::{board, briefings as briefing, changes, endpoints as own_endpoints, intel, packages, posture, projects, risks};
 use crate::shared::http;
 use crate::shared::model::*;
 use crate::shared::paths::is_skipped;
@@ -40,6 +41,8 @@ pub struct Progress {
 pub struct Engine<R: Runtime = Wry> {
     app: AppHandle<R>,
     http: Client,
+    /// For the user's own addresses: it stays on their hosts and reads their certificates.
+    own_http: Client,
     file: PathBuf,
     state: Mutex<State>,
     /// Held while saving, so that saves reach the disk in the order they were taken.
@@ -79,6 +82,7 @@ impl<R: Runtime> Engine<R> {
         Self {
             app,
             http: http::client(),
+            own_http: own_endpoints::client(),
             file,
             state: Mutex::new(state),
             saving: Default::default(),
@@ -123,7 +127,7 @@ impl<R: Runtime> Engine<R> {
         let p = engine.clone();
         tauri::async_runtime::spawn(async move {
             loop {
-                p.check_services(false).await;
+                tokio::join!(p.check_services(false), p.check_endpoints(false));
                 tokio::time::sleep(Duration::from_secs(60)).await;
             }
         });

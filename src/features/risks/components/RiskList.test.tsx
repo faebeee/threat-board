@@ -38,6 +38,7 @@ describe("RiskList", () => {
       "Code 0",
       "Actions 1",
       "Pipeline 0",
+      "Infrastructure 0",
       "New releases 0",
       "End of life 0",
       "Install scripts 1",

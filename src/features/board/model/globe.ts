@@ -335,7 +335,7 @@ export function placeLabels<T extends LabelBox & { alts?: Partial<T>[] }>(labels
 
 /** Something on screen you can point at. */
 export interface Target {
-  /** `finding:<name>`, `project:<id>`, `dot:<key>` or `service:<id>`. */
+  /** `finding:<name>`, `project:<id>`, `dot:<key>`, `endpoint:<id>` or `service:<id>`. */
   id: string;
   x: number;
   y: number;

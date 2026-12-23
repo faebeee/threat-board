@@ -7,9 +7,13 @@ export const RISK_KINDS: { id: RiskKind; label: string; always?: boolean }[] = [
   { id: "code", label: "Code", always: true },
   { id: "action", label: "Actions", always: true },
   { id: "pipeline", label: "Pipeline", always: true },
+  { id: "infra", label: "Infrastructure", always: true },
   { id: "release", label: "New releases", always: true },
   { id: "eol", label: "End of life", always: true },
   { id: "script", label: "Install scripts", always: true },
+  { id: "endpoint", label: "Endpoints" },
+  { id: "repo", label: "Repository" },
+  { id: "cooldown", label: "Install cooldown" },
   { id: "lookalike", label: "Lookalike names" },
   { id: "maintainer", label: "Maintainers" },
   { id: "deprecated", label: "Deprecated" },
@@ -18,7 +22,7 @@ export const RISK_KINDS: { id: RiskKind; label: string; always?: boolean }[] = [
   { id: "credential", label: "Credentials" },
   { id: "mcp", label: "MCP servers" },
   { id: "extension", label: "Extensions" },
-  { id: "software", label: "Your software" },
+  { id: "software", label: "Software" },
 ];
 
 /** The kinds to offer as tabs: the usual ones, and the others only when there is something of that kind. */
@@ -57,6 +61,17 @@ export const RISK_DISMISS_REASONS: Record<RiskKind, TriageReason[]> = {
     reason("Wrong match", "wrong_match", 0),
     ACCEPTED,
   ],
+  infra: [
+    reason("Public on purpose", "accepted", 180),
+    reason("Only used in development", "mitigated", 180),
+    reason("Set elsewhere", "mitigated", 180),
+    reason("Wrong match", "wrong_match", 0),
+    reason("Fix is planned", "planned", 30),
+    ACCEPTED,
+  ],
+  endpoint: [reason("Public on purpose", "accepted", 180), reason("Wrong match", "wrong_match", 0), reason("Fix is planned", "planned", 30), ACCEPTED],
+  repo: [reason("I work alone on it", "accepted", 365), reason("Needed as it is", "accepted", 180), ACCEPTED],
+  cooldown: [reason("Set in my home folder", "mitigated", 365), ACCEPTED],
 };
 
 export const isOpenRisk = (r: Risk): boolean => !r.dismissed;

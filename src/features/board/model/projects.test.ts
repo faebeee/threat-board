@@ -43,6 +43,16 @@ describe("arrange", () => {
     expect(names(arrange(list, "all", "risk"))).toEqual(["docs", "web", "api"]);
   });
 
+  it("puts the project that matters most first among those in the same state", () => {
+    const rows = [next(docs.id, "1"), makePackage({ folderId: web.id, severity: "low" })];
+    const vital = { ...web, importance: "critical" as const };
+    const minor = { ...docs, importance: "low" as const };
+    expect(names(arrange(summarize([docs, web, api], rows, new Set(), null), "all", "risk"))).toEqual(["docs", "web", "api"]);
+    expect(names(arrange(summarize([minor, vital, api], rows, new Set(), null), "all", "risk"))).toEqual(["web", "docs", "api"]);
+    const act = [next(docs.id, "1", { tier: "act" }), rows[1]];
+    expect(names(arrange(summarize([minor, vital, api], act, new Set(), null), "all", "risk"))).toEqual(["docs", "web", "api"]);
+  });
+
   it("sorts by name, package count or last check", () => {
     expect(names(arrange(list, "all", "name"))).toEqual(["api", "docs", "web"]);
     expect(names(arrange(list, "all", "packages"))).toEqual(["web", "api", "docs"]);

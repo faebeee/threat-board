@@ -120,7 +120,8 @@
 .ov-projects-head h2 { font-family: var(--display); font-size: 17px; font-weight: 500; }
 .ov-sort { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-2); }
 .ov-sort select { height: 30px; padding: 0 8px; font-size: 12px; }
-.ov-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr)); gap: 14px; }
+/* Cards of at least 400 px, at most four in a row: from there on a quarter of the row (less its 3 gaps, and 1 px for rounding) is the minimum. */
+.ov-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, max(400px, (100% - 43px) / 4)), 1fr)); gap: 14px; }
 .ov-add {
   grid-column: 1 / -1; min-height: 96px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
   border: 1px dashed var(--line-strong); border-radius: var(--radius-panel); background: transparent; color: var(--text); font-weight: 500;
@@ -262,6 +263,7 @@
 .key-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
 .key-dot[data-level="critical"] { background: var(--crit); box-shadow: 0 0 6px var(--crit); }
 .key-diamond { width: 7px; height: 7px; background: var(--accent); rotate: 45deg; }
+.key-triangle { width: 9px; height: 8px; background: var(--accent); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
 .key-arc { width: 22px; height: 0; border-top: 1.5px dashed var(--crit); }
 .map-calm { display: flex; align-items: center; gap: 8px; align-self: center; margin: 0 0 14px; padding: 8px 14px; border-radius: 999px; background: var(--accent-wash); border: 1px solid var(--line-strong); color: var(--accent); font-size: 12px; }
 
@@ -271,8 +273,8 @@
 .pj-pick { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .pj-surface {
   grid-template-columns: minmax(0, 1fr) clamp(300px, 28%, 400px);
-  grid-template-rows: auto clamp(560px, 78vh, 880px) auto auto auto;
-  grid-template-areas: "head head" "stage side" "strip side" "posture posture" "prompt prompt";
+  grid-template-rows: auto clamp(560px, 78vh, 880px) auto auto auto auto auto;
+  grid-template-areas: "head head" "stage side" "strip side" "stack stack" "attack attack" "posture posture" "prompt prompt";
 }
 .pj-head { grid-area: head; display: flex; align-items: center; flex-wrap: wrap; gap: 10px 12px; padding: 18px 22px; border-bottom: 1px solid var(--line-soft); }
 .pj-title { display: flex; flex-direction: column; gap: 4px; margin-right: auto; min-width: 0; }
@@ -405,13 +407,18 @@
 .pj-side { grid-area: side; display: flex; flex-direction: column; height: 0; min-height: 100%; border-left: 1px solid var(--line-soft); }
 .pj-findings { padding: 12px 14px; }
 .pj-side .stream-band { border-top: 1px solid var(--line-soft); }
-.pj-strip { grid-area: strip; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--line-soft); }
-.pj-strip > section { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 16px 22px 18px; }
-.pj-strip > section + section { border-left: 1px solid var(--line-soft); }
+.pj-stack { grid-area: stack; }
+.pj-stack-head { display: flex; align-items: center; }
+.pj-strip { grid-area: strip; }
+.pj-strip, .pj-stack { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--line-soft); }
+.pj-strip > section, .pj-stack > section { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 16px 22px 18px; }
+.pj-strip > section + section, .pj-stack > section + section { border-left: 1px solid var(--line-soft); }
 .pj-strip .changes-bar { padding: 0; }
 .pj-band { border-top: 1px solid var(--line-soft); }
 .pj-agent { grid-area: prompt; }
 .pj-posture { grid-area: posture; }
+.pj-attack { grid-area: attack; }
+.pj-attack:empty { display: none; }
 /* Open findings over time (FindingsLine): one line under the rings, as wide as the stage. */
 .fl { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "label now" "chart now" "axis ."; column-gap: 16px; row-gap: 4px; padding: 10px 22px 0; }
 .fl > .section-label { grid-area: label; margin: 0; }
@@ -543,12 +550,12 @@
 .depth-meter::-moz-meter-bar { background: var(--accent); border-radius: 3px; }
 
 @container workspace (max-width: 1099.98px) {
-  .pj-surface { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto clamp(560px, 70vh, 760px) auto auto auto auto; grid-template-areas: "head" "stage" "side" "strip" "posture" "prompt"; }
+  .pj-surface { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto clamp(560px, 70vh, 760px) auto auto auto auto auto auto; grid-template-areas: "head" "stage" "side" "strip" "stack" "attack" "posture" "prompt"; }
   .pj-side { height: auto; min-height: 0; max-height: 560px; border-left: 0; border-top: 1px solid var(--line-soft); }
 }
 @container workspace (max-width: 759.98px) {
-  .pj-strip { grid-template-columns: minmax(0, 1fr); }
-  .pj-strip > section + section { border-left: 0; border-top: 1px solid var(--line-soft); }
+  .pj-strip, .pj-stack { grid-template-columns: minmax(0, 1fr); }
+  .pj-strip > section + section, .pj-stack > section + section { border-left: 0; border-top: 1px solid var(--line-soft); }
 }
 
 /* act now and intel volume */
@@ -582,8 +589,6 @@
 }
 
 /* Project settings */
-.export-menu { position: relative; }
-
 /* briefings (DESIGN_SPEC.md §16.12) */
 .briefings-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .briefings-layout { display: grid; grid-template-columns: minmax(240px, 300px) minmax(0, 1fr); gap: 16px; align-items: start; }

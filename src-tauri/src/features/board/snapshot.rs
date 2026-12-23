@@ -1,7 +1,7 @@
 //! The snapshot: everything the board shows, put together from every feature after each change.
 use crate::features::changes::Changes;
 use crate::features::packages::PackageRow;
-use crate::features::{changes, containers, intel, packages, posture, risks, services, software};
+use crate::features::{changes, containers, intel, packages, paths, posture, risks, services, software};
 use crate::shared::findings::Risk;
 use crate::shared::model::*;
 use crate::shared::naming::ACTIONS;
@@ -27,6 +27,8 @@ pub struct Snapshot {
     machine: MachineView,
     software: software::SoftwareView,
     services: services::ServicesView,
+    endpoints: Vec<Endpoint>,
+    attack_paths: Vec<paths::AttackPath>,
     histories: Vec<HistoryView>,
     github: GithubView,
     posture: posture::PostureView,
@@ -121,6 +123,10 @@ struct RemoteView {
 struct FolderView {
     id: String,
     name: String,
+    /// The name it has unless the user gave it another.
+    own_name: String,
+    importance: Importance,
+    checks: Checks,
     path: String,
     last_scan: i64,
     error: Option<String>,
@@ -146,6 +152,9 @@ pub fn snapshot(s: &State, status: Status) -> Snapshot {
             .map(|f| FolderView {
                 id: f.id.clone(),
                 name: f.name.clone(),
+                own_name: f.own_name(),
+                importance: f.importance,
+                checks: f.checks.clone(),
                 path: f.path.clone(),
                 last_scan: f.last_scan,
                 error: f.error.clone(),
@@ -175,6 +184,8 @@ pub fn snapshot(s: &State, status: Status) -> Snapshot {
         },
         software: software::view(s),
         services: services::view(s),
+        endpoints: s.endpoints.clone(),
+        attack_paths: paths::paths(s, &packages, &risks),
         machine: MachineView {
             scanned: if s.settings.machine { s.machine.scanned } else { 0 },
             tools: s.machine.packages.iter().filter(|p| !p.lockfile.ends_with(".json")).count(),
@@ -222,6 +233,8 @@ mod tests {
         assert_eq!(v["folders"][0]["packageCount"], 1);
         assert_eq!(v["folders"][0]["unchecked"], 1);
         assert_eq!(v["folders"][0]["remote"]["repo"], "acme/shop");
+        assert_eq!((v["folders"][0]["ownName"].as_str(), v["folders"][0]["importance"].as_str()), (Some("acme/shop"), Some("normal")));
+        assert!(v["folders"][0]["checks"]["codeScan"].is_null());
         assert_eq!(v["histories"][0]["commits"], 3);
         assert_eq!(v["hasTrivy"], true);
         assert_eq!(v["machine"]["scanned"], 0);

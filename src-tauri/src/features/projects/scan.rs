@@ -67,6 +67,8 @@ pub fn scan(root: &Path) -> Result<Scan, String> {
     for (path, eco) in &locks {
         let rel = relative(root, path);
         match lockfiles::parse(path, owned.get(path).map_or(&[], Vec::as_slice)) {
+            // A pom that only groups modules has nothing to check.
+            Ok(parsed) if path.ends_with("pom.xml") && parsed.packages.is_empty() && parsed.warning.is_none() => {}
             Ok(parsed) => {
                 out.lockfiles.push(Lockfile { path: rel.clone(), ecosystem: eco.to_string(), package_count: parsed.packages.len(), warning: parsed.warning });
                 out.packages.extend(parsed.packages.into_iter().map(|p| Installed {

@@ -455,7 +455,7 @@ fn humanize(check: &str) -> String {
 /// One risk per kind of issue in a project, with every place it was found. Where Opengrep flagged a line, the
 /// app's own rule for that line is left out.
 pub fn risks(s: &State, f: &Folder, add: &mut AddRisk) {
-    if !s.settings.code_scan {
+    if !s.checks(f, Check::Code) {
         return;
     }
     let deep = s.code_scans.get(&f.id).filter(|c| c.error.is_none() && c.checked > 0);
@@ -509,17 +509,14 @@ fn level(s: &str) -> &'static str {
 }
 
 /// Folders Opengrep should check now: not checked for a day, or for 15 minutes when the user asked for a check.
-/// Forgets results of folders that are gone. Empty when code scanning is off.
+/// Forgets results of folders that are gone, and leaves out those code scanning is off for.
 pub fn due(s: &mut State, at: i64, manual: bool) -> Vec<(String, String, String)> {
     let fresh = if manual { SCAN_MANUAL_FRESH } else { SCAN_FRESH };
     let ids: HashSet<String> = s.folders.iter().map(|f| f.id.clone()).collect();
     s.code_scans.retain(|k, _| ids.contains(k));
-    if !s.settings.code_scan {
-        return vec![];
-    }
     s.folders
         .iter()
-        .filter(|f| f.error.is_none() && s.code_scans.get(&f.id).is_none_or(|c| at - c.checked >= fresh))
+        .filter(|f| s.checks(f, Check::Code) && f.error.is_none() && s.code_scans.get(&f.id).is_none_or(|c| at - c.checked >= fresh))
         .map(|f| (f.id.clone(), f.name.clone(), f.path.clone()))
         .collect()
 }

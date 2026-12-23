@@ -3,7 +3,9 @@ import { useSnapshot, type Severity } from "@/shared/api";
 import { parseSummaryLink, type SheetTarget } from "@/shared/lib/links";
 import { plural } from "@/shared/lib/format";
 import { ChangesBar } from "@/features/changes";
+import { EndpointsPanel } from "@/features/endpoints";
 import { IntelCard } from "@/features/intel";
+import { AttackPaths } from "@/features/paths";
 import { ServicesPanel } from "@/features/services";
 import { SoftwarePanel } from "@/features/software";
 import { DailySummary } from "@/features/summary";
@@ -34,10 +36,12 @@ export interface ProjectsViewProps {
   onOpenProject?: (folderId: string) => void;
   /** Links another project. */
   onAddProject?: () => void;
-  /** Opens the software section of Settings. */
-  onManageSoftware?: () => void;
+  /** Opens the software section of a project's settings. */
+  onManageSoftware?: (folderId: string) => void;
   /** Opens the services section of Settings. */
   onManageServices?: () => void;
+  /** Opens the endpoints section of a project's settings. */
+  onManageEndpoints?: (folderId: string) => void;
 }
 
 const SORTS: { value: ProjectSort; label: string }[] = [
@@ -61,6 +65,7 @@ export function ProjectsView({
   onAddProject,
   onManageSoftware,
   onManageServices,
+  onManageEndpoints,
 }: ProjectsViewProps) {
   const snapshot = useSnapshot();
   const inventory = useInventory();
@@ -151,6 +156,7 @@ export function ProjectsView({
       </section>
 
       <div className="ov-right">
+        <AttackPaths folderId={null} onOpen={onSheet} />
         <Panel className="ov-shared">
           <Panel.Header>
             <div className="stack tight">
@@ -162,6 +168,7 @@ export function ProjectsView({
             <SharedFixes fixes={shared} folders={snapshot.folders} onOpen={(key) => onSheet({ kind: "package", key })} />
           </Panel.Body>
         </Panel>
+        <EndpointsPanel onManage={onManageEndpoints} />
         <ServicesPanel onManage={onManageServices} />
         <SoftwarePanel className="ov-software" onManage={onManageSoftware} />
         <DailySummary onOpen={(link) => onSheet(parseSummaryLink(link))} onBriefings={onOpenBriefings} />

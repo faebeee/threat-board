@@ -21,13 +21,15 @@ const X_INTERVALS = [
 
 /** How often to check, release-date lookups, the daily summary and notifications. */
 export function ChecksSettings() {
-  const { settings, machine, hasOpengrep } = useSnapshot();
+  const { settings, machine, hasOpengrep, github } = useSnapshot();
   const set = useUpdateSettings(settings);
   return (
     <>
       <div className="stack tight">
         <h2>Checks</h2>
-        <p className="hint">Lockfile changes are picked up right away. Everything else is checked on a schedule.</p>
+        <p className="hint">
+          Lockfile changes are picked up right away. Everything else is checked on a schedule. A project can turn some checks on or off in its own settings.
+        </p>
       </div>
       <div className="two-col">
         <label className="field">
@@ -72,6 +74,16 @@ export function ChecksSettings() {
         </span>
       </label>
       <label className="check-row top">
+        <input type="checkbox" checked={settings.nvd} onChange={(e) => set({ nvd: e.target.checked })} />
+        <span>
+          Look up software in the National Vulnerability Database
+          <span className="hint block">
+            Sends the names and versions of the software your projects use, never anything about your code, to the US NVD once a day. It knows closed-source
+            products that OSV does not, such as 1Password or Zoom. Off unless you turn it on.
+          </span>
+        </span>
+      </label>
+      <label className="check-row top">
         <input type="checkbox" checked={settings.codeScan} onChange={(e) => set({ codeScan: e.target.checked })} />
         <span>
           Check your code for risky patterns
@@ -92,6 +104,27 @@ export function ChecksSettings() {
           )}
         </p>
       )}
+      <label className="check-row top">
+        <input type="checkbox" checked={settings.secretHistory} onChange={(e) => set({ secretHistory: e.target.checked })} />
+        <span>
+          Look for secrets in the git history
+          <span className="hint block">
+            Reads what every commit of your local folders added, on this computer, once each. A key that was committed and deleted later is still in every
+            clone.
+          </span>
+        </span>
+      </label>
+      <label className="check-row top">
+        <input type="checkbox" checked={settings.repoSettings} onChange={(e) => set({ repoSettings: e.target.checked })} />
+        <span>
+          Check the settings of your GitHub repositories
+          <span className="hint block">
+            Asks GitHub once a day about branch protection, workflow permissions, secret scanning, deploy keys and outside collaborators of the projects hosted
+            there. It only reads. Needs admin access to the repository, and a token with read access to Administration.
+            {settings.repoSettings && !github.login && " You are not signed in to GitHub yet: sign in under GitHub."}
+          </span>
+        </span>
+      </label>
       <label className="check-row top">
         <input type="checkbox" checked={settings.machine} onChange={(e) => set({ machine: e.target.checked })} />
         <span>

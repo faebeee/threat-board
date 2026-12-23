@@ -496,6 +496,7 @@ dialog.modal { margin: auto; width: min(880px, calc(100vw - 48px)); }
 dialog.confirm { margin: auto; width: min(440px, calc(100vw - 48px)); }
 dialog.confirm .modal-box { padding: 24px; gap: 12px; }
 dialog.confirm h1 { font-family: var(--display); font-size: 18px; }
+.choose-list { display: flex; flex-direction: column; gap: 10px; max-height: 40vh; overflow: auto; }
 dialog.confirm form { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
 
 /* settings */
@@ -503,7 +504,10 @@ dialog.confirm form { display: flex; justify-content: flex-end; gap: 8px; margin
 .settings nav { width: 200px; flex: none; padding: 16px 12px; background: var(--sunken); border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 4px; }
 .settings nav button { padding: 10px; border: 0; border-radius: 8px; background: transparent; color: var(--text-2); text-align: left; }
 .settings nav button[aria-current="page"] { background: var(--hover); color: var(--text); font-weight: 500; }
+.settings nav .settings-back { display: flex; margin-bottom: 8px; border-bottom: 1px solid var(--line); border-radius: 8px 8px 0 0; }
+.settings-count { margin-left: 8px; font-size: 12px; color: var(--muted); }
 .settings .content { flex: 1; min-width: 0; padding: 24px 28px; overflow: auto; display: flex; flex-direction: column; gap: 22px; }
+.settings .segmented { width: fit-content; }
 .settings h2 { font-size: 15px; font-weight: 600; }
 .settings .content > * { max-width: 860px; }
 .list-box { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }

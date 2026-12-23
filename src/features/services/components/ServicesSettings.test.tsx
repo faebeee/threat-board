@@ -5,33 +5,18 @@ import { makeService, makeSnapshot } from "@/test/fixtures";
 import { renderWithBoard } from "@/test/render";
 import { ServicesSettings } from "./ServicesSettings";
 
-const suggestions = [{ name: "Jira", url: "https://jira-software.status.atlassian.com" }];
-
 describe("ServicesSettings", () => {
-  it("adds a service by address and clears the field", async () => {
-    const add = vi.spyOn(api, "addService").mockResolvedValue();
-    const { user } = renderWithBoard(<ServicesSettings />);
-    expect(screen.getByText("No service watched yet.")).toBeInTheDocument();
-    const field = screen.getByRole("textbox", { name: "Add a service" });
-    await user.type(field, "status.acme.test{Enter}");
-    expect(add).toHaveBeenCalledWith("status.acme.test");
-    expect(field).toHaveValue("");
-  });
-
-  it("adds a common service with one click", async () => {
-    const add = vi.spyOn(api, "addService").mockResolvedValue();
-    const { user } = renderWithBoard(<ServicesSettings />, { snapshot: makeSnapshot({ services: { watched: [], suggestions } }) });
-    await user.click(screen.getByRole("button", { name: "Add Jira" }));
-    expect(add).toHaveBeenCalledWith("Jira");
-  });
-
-  it("keeps the input and says why a page can't be watched", async () => {
-    vi.spyOn(api, "addService").mockRejectedValue("example.com is not a status page the app can read");
-    const { user } = renderWithBoard(<ServicesSettings />);
-    await user.type(screen.getByRole("textbox", { name: "Add a service" }), "example.com");
-    await user.click(screen.getByRole("button", { name: "Add service" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("example.com is not a status page the app can read.");
-    expect(screen.getByRole("textbox", { name: "Add a service" })).toHaveValue("example.com");
+  it("chooses the projects of a service, or none", async () => {
+    const set = vi.spyOn(api, "setServiceProjects").mockResolvedValue();
+    const watched = [makeService({ folderIds: ["/work/shop"] }), makeService({ id: "npm", name: "npm" })];
+    const { user } = renderWithBoard(<ServicesSettings />, { snapshot: makeSnapshot({ services: { watched, suggestions: [] } }) });
+    const rows = screen.getAllByRole("listitem");
+    expect(rows[0]).toHaveTextContent("shop");
+    expect(rows[1]).toHaveTextContent("No project");
+    await user.click(screen.getByRole("button", { name: "Choose the projects of GitHub" }));
+    await user.click(screen.getByRole("checkbox", { name: "shop" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(set).toHaveBeenCalledWith("github", []);
   });
 
   it("shows how each service is doing and removes one after asking", async () => {

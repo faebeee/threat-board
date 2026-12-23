@@ -10,6 +10,10 @@ export type Severity = "critical" | "high" | "moderate" | "low" | "unknown";
 export interface Folder {
   id: string;
   name: string;
+  /** The name it has unless the user gave it another: its folder's, or `owner/name`. */
+  ownName: string;
+  importance: Importance;
+  checks: ProjectChecks;
   path: string;
   lastScan: number;
   error: string | null;
@@ -19,6 +23,24 @@ export interface Folder {
   uncovered: string[];
   /** Set when the project is a GitHub repository the app keeps a mirror of; `path` is then that mirror. */
   remote: Remote | null;
+}
+
+/** How much a project matters to the user. It decides the order of findings that are equally urgent. */
+export type Importance = "critical" | "normal" | "low";
+
+/** What a project says about its checks; null follows the general setting. Mirrors `model::Checks`. */
+export interface ProjectChecks {
+  codeScan: boolean | null;
+  secretHistory: boolean | null;
+  repoSettings: boolean | null;
+  packageHealth: boolean | null;
+}
+
+/** The settings of one project; an empty name brings back its own. Mirrors `projects::ProjectInput`. */
+export interface ProjectInput {
+  name: string;
+  importance: Importance;
+  checks: ProjectChecks;
 }
 
 /** A GitHub repository monitored through a mirror. */
@@ -209,6 +231,10 @@ export interface Settings {
   updates: boolean;
   /** Ask the US National Vulnerability Database which CVEs affect the versions of tracked software. */
   nvd: boolean;
+  /** Look for secrets in the commits of local folders, not only in the files as they are now. */
+  secretHistory: boolean;
+  /** Read the settings of the projects' GitHub repositories once a day. */
+  repoSettings: boolean;
 }
 
 /** Which findings a prompt for a coding agent asks to fix: packages to act on now and critical or high risks, or everything open. */
@@ -248,7 +274,11 @@ export type RiskKind =
   | "maintainer"
   | "software"
   | "code"
-  | "pipeline";
+  | "pipeline"
+  | "infra"
+  | "endpoint"
+  | "repo"
+  | "cooldown";
 
 export interface Place {
   path: string;
@@ -461,6 +491,10 @@ export interface Snapshot {
   /** The software you use: what is tracked, what was found, and the catalog. */
   software: SoftwareView;
   services: ServicesView;
+  /** Your own web addresses. */
+  endpoints: Endpoint[];
+  /** Possible ways into your projects, the most severe first. */
+  attackPaths: AttackPath[];
   histories: HistoryInfo[];
   github: GithubAccount;
   /** A device sign-in to GitHub in progress. */
@@ -573,15 +607,14 @@ export interface Coverage {
   blind: string[];
 }
 
-/** Where tracked software is used. */
-export type SoftwareScope = "computer" | "infrastructure" | "projects";
-
 /** What is checked for tracked software. */
 export type SoftwareCheck = "news" | "cisa" | "feed" | "osv" | "nvd" | "support";
 
 /** A piece of third-party software you track. Mirrors `software::ProductView`. */
 export interface TrackedSoftware {
   id: string;
+  /** The project it belongs to; empty while it is not connected to one. */
+  folderId: string;
   name: string;
   kind: "app" | "tool" | "platform" | "service" | "custom";
   /** The version that is checked: the one set, else the one found on this computer. */
@@ -590,7 +623,6 @@ export interface TrackedSoftware {
   foundVersion: string;
   /** The app bundle or command it was found as. */
   foundAt: string;
-  scope: SoftwareScope;
   /** Projects whose files show they use it. */
   projects: string[];
   covers: SoftwareCheck[];
@@ -612,7 +644,9 @@ export interface SoftwareSuggestion {
   name: string;
   kind: TrackedSoftware["kind"];
   version: string;
+  /** Where it was found on this computer; empty when it is not there or tracked somewhere. */
   place: string;
+  /** Projects whose files show they use it and that do not track it. */
   projects: string[];
 }
 
@@ -642,6 +676,8 @@ export interface Service {
   name: string;
   /** The status page's address. */
   url: string;
+  /** The projects that rely on it; empty for a service that concerns none in particular. */
+  folderIds: string[];
   /** Where an UptimeRobot page lists its monitors; empty for other pages. */
   feed: string;
   status: ServiceStatus;
@@ -666,6 +702,71 @@ export interface ServicesView {
   suggestions: { name: string; url: string }[];
 }
 
+/** Something in an endpoint's setup that gives an attacker a hold. Mirrors `model::EndpointIssue`. */
+export interface EndpointIssue {
+  rule: string;
+  what: string;
+}
+
+/** One of your own web addresses. Mirrors `model::Endpoint`. */
+export interface Endpoint {
+  id: string;
+  name: string;
+  url: string;
+  /** The project it belongs to. */
+  folderId: string;
+  /** The status a good answer has; 0 for any success or redirect. */
+  expectStatus: number;
+  /** Text a good answer contains; empty for any. */
+  expectText: string;
+  /** Empty until it was asked for the first time. */
+  status: "ok" | "down" | "";
+  /** When `status` last changed. */
+  since: number;
+  checked: number;
+  /** Failed requests in a row. */
+  fails: number;
+  /** Time to the last answer, in milliseconds. */
+  latency: number;
+  /** What was wrong the last time. */
+  error: string | null;
+  /** When the certificate ends; 0 without one. */
+  certExpires: number;
+  /** When its setup was last looked at. */
+  audited: number;
+  issues: EndpointIssue[];
+}
+
+/** What is needed to watch an address. Mirrors `endpoints::Input`. */
+export interface EndpointInput {
+  url: string;
+  folderId: string;
+  /** Empty for the host's name. */
+  name: string;
+  expectStatus: number;
+  expectText: string;
+  /** You confirmed that the address is yours to check. */
+  own: boolean;
+}
+
+/** One step of an attack path; `link` is `package:<key>`, `risk:<key>` or empty. */
+export interface AttackStep {
+  text: string;
+  link: string;
+}
+
+/** A possible way into a project, made of several findings. Mirrors `paths::AttackPath`. */
+export interface AttackPath {
+  id: string;
+  folderId: string;
+  severity: "critical" | "high" | "moderate";
+  title: string;
+  steps: AttackStep[];
+  /** The one change that breaks it. */
+  fix: string;
+  fixLink: string;
+}
+
 export interface SoftwareView {
   products: TrackedSoftware[];
   suggestions: SoftwareSuggestion[];
@@ -674,13 +775,14 @@ export interface SoftwareView {
 
 /** What to track: an entry of the catalog, or software of your own by name. Mirrors `software::TrackInput`. */
 export interface TrackSoftware {
+  /** The project that uses it. */
+  folderId: string;
   /** A catalog id; empty for software of your own. */
   catalog: string;
   name: string;
   /** More words that name it in news, for software of your own. */
   names: string[];
   version: string;
-  scope: SoftwareScope;
 }
 
 /** One installed package, for the exposure globe and the dependency rings. */

@@ -1,8 +1,9 @@
 import { act, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api, type Folder, type PackageRow } from "@/shared/api";
-import { makeFolder, makePackage, makeSnapshot } from "@/test/fixtures";
+import { makeEndpoint, makeFolder, makePackage, makeSnapshot } from "@/test/fixtures";
 import { renderWithBoard } from "@/test/render";
+import { openUrl } from "@/test/tauri";
 import { MACHINE_ID } from "@/shared/lib/folders";
 import { ExposureMap } from "./ExposureMap";
 import type { MapFilter } from "../model/exposureMap";
@@ -111,6 +112,27 @@ describe("ExposureMap", () => {
     expect(screen.getByRole("img", { name: "This computer: 12 packages, 1 high" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^This computer/ })).toBeNull();
     expect(screen.getByRole("button", { name: "tool 4.17.15, high, This computer" })).toBeInTheDocument();
+  });
+
+  it("puts your endpoints round the globe, only the project's own when it is focused", async () => {
+    const endpoints = [makeEndpoint(), makeEndpoint({ id: "https://panel.example/", name: "panel.example", folderId: panel.id })];
+    const map = (scope: string | null) => (
+      <ExposureMap scope={scope} busy={false} callouts={[]} filter="vulnerable" newKeys={new Set()} onOpen={vi.fn()} onScope={vi.fn()} />
+    );
+    const snapshot = makeSnapshot({ folders: [shop, panel], endpoints });
+    const { user, unmount } = renderWithBoard(map(null), { snapshot });
+    expect(screen.getByText("Your endpoint")).toBeInTheDocument();
+    expect(screen.queryByText("Service")).toBeNull();
+    expect(screen.getByRole("button", { name: /^panel\.example/ })).toBeInTheDocument();
+    const button = screen.getByRole("button", { name: "shop.example: Up · 120 ms, shop, open it" });
+    act(() => button.focus());
+    expect(screen.getByRole("tooltip")).toHaveTextContent("shop.exampleUp · 120 ms · shop · click to open it");
+    await user.click(button);
+    expect(openUrl).toHaveBeenCalledWith("https://shop.example/");
+    unmount();
+    renderWithBoard(map(shop.id), { snapshot });
+    expect(screen.getByRole("button", { name: /^shop\.example/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^panel\.example/ })).toBeNull();
   });
 
   it("says when nothing needs action", () => {

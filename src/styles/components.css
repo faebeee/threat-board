@@ -55,12 +55,8 @@ input.intel-search { height: 32px; flex: 1; }
 .branch-input { max-width: 140px; }
 .repo-list { max-height: 280px; overflow-y: auto; }
 
-/* Your software: the version field in Settings and the overview list. */
+/* Software: the version field in the project settings. */
 .software-version { width: 9em; }
-.software-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.software-list > li { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.software-list .grow { flex: 1; min-width: 0; }
-.software-list > li > :last-child { max-width: 55%; }
 
 /* Services: the overview's list of problems, and names in a line. */
 .service-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
@@ -68,6 +64,8 @@ input.intel-search { height: 32px; flex: 1; }
 .service-list p { margin: 0; padding-left: 18px; }
 .service-head { display: flex; align-items: baseline; gap: 10px; }
 .service-head > a { font-weight: 500; }
+/* A host name stays whole; a long state goes under it. */
+.endpoint-list .service-head { flex-wrap: wrap; gap: 2px 10px; }
 .service-event { font-size: 13px; }
 .service-chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 16px; }
 
@@ -88,3 +86,18 @@ input.intel-search { height: 32px; flex: 1; }
 .theme-dots [data-severity="moderate"] { background: var(--med); }
 .appearance-mode { display: flex; align-items: center; gap: 14px; }
 .appearance-mode > span { font-weight: 500; }
+
+/* possible attack paths: the steps run down a line, from what anyone can reach to what they would get */
+.attack-paths { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 18px; }
+.attack-paths > li { --sev: var(--med); display: flex; flex-direction: column; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
+.attack-paths > li[data-level="critical"] { --sev: var(--crit); }
+.attack-paths > li[data-level="high"] { --sev: var(--high); }
+.attack-path-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; }
+.attack-path-head strong { font-weight: 500; }
+.attack-paths ol { list-style: none; margin: 0; padding: 0; font-size: 13px; }
+.attack-paths ol > li { position: relative; padding: 0 0 8px 20px; }
+.attack-paths ol > li::before { content: ""; position: absolute; left: 3px; top: 6px; width: 7px; height: 7px; border-radius: 50%; background: var(--sev); }
+.attack-paths ol > li:not(:last-child)::after { content: ""; position: absolute; left: 6px; top: 15px; bottom: -4px; width: 1px; background: color-mix(in srgb, var(--sev) 50%, transparent); }
+.attack-paths ol .link-btn { text-align: left; white-space: normal; }
+.attack-path-fix { margin: 0; font-size: 13px; }
+.attack-path-fix .section-label { margin-right: 6px; }

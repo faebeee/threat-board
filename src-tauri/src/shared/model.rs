@@ -84,7 +84,8 @@ pub struct State {
     pub github: Option<GithubAccount>,
     /// Third-party software the user tracks: apps, tools, platforms and services outside the lockfiles.
     pub products: Vec<Product>,
-    /// Product id -> what the vulnerability databases said about its version at the last lookup.
+    /// `id@version` of tracked software -> what the vulnerability databases said about it at the last lookup. Projects
+    /// that use the same version share the answer.
     pub product_checks: HashMap<String, ProductCheck>,
     /// Software of the catalog found on this computer at the last check, tracked or not.
     pub found: Vec<FoundProduct>,
@@ -92,6 +93,12 @@ pub struct State {
     pub ignored_products: BTreeSet<String>,
     /// Services whose status page is watched, such as GitHub or Jira.
     pub services: Vec<Service>,
+    /// The user's own web addresses, checked for being up and safely set up (README "Your endpoints").
+    pub endpoints: Vec<Endpoint>,
+    /// Folder id -> secrets found in its git history (README "Secrets in the git history").
+    pub past_secrets: BTreeMap<String, PastSecrets>,
+    /// Folder id -> what its GitHub repository's settings leave open (README "Repository settings").
+    pub repo_settings: BTreeMap<String, RepoSettings>,
     /// Open vulnerable packages by row key, with when each was first seen open (README "Security posture").
     pub opened: BTreeMap<String, Opened>,
     /// Vulnerable packages that were fixed, for the time it took; kept for 400 days.
@@ -109,6 +116,8 @@ pub struct Service {
     pub name: String,
     /// The status page's address.
     pub url: String,
+    /// The projects that rely on it; none for a service that concerns no project in particular.
+    pub folder_ids: Vec<String>,
     /// Where an UptimeRobot page lists its monitors; empty for pages with the summary most of them share.
     pub feed: String,
     /// ok, minor, major, critical, maintenance or unknown
@@ -126,6 +135,83 @@ pub struct Service {
     /// When the page last answered; `status` is from then.
     pub reached: i64,
     /// Why the page could not be read the last time.
+    pub error: Option<String>,
+}
+
+/// One of the user's own web addresses, with what the last checks found (`features::endpoints`).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Endpoint {
+    /// The address, which is also its id.
+    pub id: String,
+    pub name: String,
+    pub url: String,
+    /// The project it belongs to.
+    pub folder_id: String,
+    /// The status it has to answer with; 0 for any success or redirect.
+    pub expect_status: u16,
+    /// Text its page has to contain; empty for any.
+    pub expect_text: String,
+    /// ok, down, or empty before the first check
+    pub status: String,
+    /// When it changed to this status.
+    pub since: i64,
+    pub checked: i64,
+    /// Failed checks in a row. It counts as down from the second on.
+    pub fails: u32,
+    /// How long the last answer took, in milliseconds.
+    pub latency: u64,
+    /// Why the last check failed.
+    pub error: Option<String>,
+    /// When its TLS certificate ends; 0 while not known.
+    pub cert_expires: i64,
+    /// When its setup was last looked at.
+    pub audited: i64,
+    pub issues: Vec<EndpointIssue>,
+}
+
+/// Something about an endpoint's setup that helps an attacker.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct EndpointIssue {
+    /// git | env | actuator | server-status | pprof | phpinfo | source-map | headers | cookie | cors | http | takeover
+    pub rule: String,
+    /// What was found: a path, a header or a cookie's name. Never a value.
+    pub what: String,
+}
+
+/// Secrets found in the git history of a folder.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PastSecrets {
+    /// Tips of the branches that were read; only newer commits are read next time.
+    pub tips: Vec<String>,
+    pub scanned: i64,
+    pub secrets: Vec<PastSecret>,
+    /// Why the history was not read, or not all of it.
+    pub error: Option<String>,
+}
+
+/// A secret that a commit added. Never holds the secret itself.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PastSecret {
+    pub secret: Secret,
+    pub commit: String,
+    pub at: i64,
+}
+
+/// What the settings of a GitHub repository leave open.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RepoSettings {
+    pub checked: i64,
+    /// `owner/name`
+    pub repo: String,
+    /// (rule, what was found)
+    pub issues: Vec<(String, String)>,
+    /// Settings the sign-in may not read.
+    pub unread: Vec<String>,
     pub error: Option<String>,
 }
 
@@ -264,22 +350,23 @@ pub struct Listing {
 /// Id that findings about this computer, rather than a project, carry as their folder.
 pub const MACHINE: &str = "this-computer";
 
-/// Id that findings about tracked software carry as their folder.
+/// Id that findings about tracked software carry as their folder while it is not connected to a project.
 pub const SOFTWARE: &str = "your-software";
 
-/// A piece of third-party software the user tracks.
+/// A piece of third-party software a project uses. The same product can be tracked in several projects, each with
+/// its own version.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Product {
     /// The catalog id, or `custom:` and a slug of the name.
     pub id: String,
+    /// The project it belongs to; empty for software tracked before projects had their own, until it is connected.
+    pub folder_id: String,
     pub name: String,
     /// Words news has to use to be about it. Catalog entries bring their own; these are the user's.
     pub names: Vec<String>,
     /// The version the user set; empty to use the one found on this computer.
     pub version: String,
-    /// computer | infrastructure | projects
-    pub scope: String,
     pub added: i64,
 }
 
@@ -331,9 +418,14 @@ pub struct ProductUse {
 }
 
 impl State {
-    /// The tracked software as a folder, so its risks are listed and ranked like a project's.
+    /// The tracked software without a project as a folder, so its risks are listed and ranked like a project's.
     pub fn software_folder(&self) -> Option<Folder> {
-        (!self.products.is_empty()).then(|| Folder { id: SOFTWARE.into(), name: "Your software".into(), baselined: true, ..Default::default() })
+        self.products.iter().any(|p| p.folder_id.is_empty()).then(|| Folder {
+            id: SOFTWARE.into(),
+            name: "Your software".into(),
+            baselined: true,
+            ..Default::default()
+        })
     }
 
     /// The name of a folder, of this computer or of the tracked software; empty if it is gone.
@@ -343,6 +435,22 @@ impl State {
             SOFTWARE => "Your software".into(),
             _ => self.folders.iter().find(|f| f.id == id).map_or(String::new(), |f| f.name.clone()),
         }
+    }
+
+    /// How much a project matters to the user; normal for anything that is no project.
+    pub fn importance(&self, id: &str) -> Importance {
+        self.folders.iter().find(|f| f.id == id).map_or(Importance::Normal, |f| f.importance)
+    }
+
+    /// Whether a check runs for a project: what the project says, else the general setting.
+    pub fn checks(&self, f: &Folder, check: Check) -> bool {
+        let (own, general) = match check {
+            Check::Code => (f.checks.code_scan, self.settings.code_scan),
+            Check::SecretHistory => (f.checks.secret_history, self.settings.secret_history),
+            Check::RepoSettings => (f.checks.repo_settings, self.settings.repo_settings),
+            Check::PackageHealth => (f.checks.package_health, self.settings.package_health),
+        };
+        own.unwrap_or(general)
     }
 
     /// This computer as a folder, so its tools are ranked like a project's packages.
@@ -547,6 +655,10 @@ pub struct Settings {
     pub updates: bool,
     /// Ask the US National Vulnerability Database which CVEs affect the versions of tracked software.
     pub nvd: bool,
+    /// Look for secrets in the git history of local folders.
+    pub secret_history: bool,
+    /// Ask GitHub about the settings of the projects' repositories: branch protection, tokens, keys, collaborators.
+    pub repo_settings: bool,
 }
 
 impl Default for Settings {
@@ -565,6 +677,8 @@ impl Default for Settings {
             extension_lookup: false,
             updates: true,
             nvd: false,
+            secret_history: true,
+            repo_settings: false,
         }
     }
 }
@@ -584,6 +698,53 @@ pub struct Folder {
     pub scan: Scan,
     /// False until the first complete check, so a new folder does not trigger a notification burst.
     pub baselined: bool,
+    /// How much it matters to the user, which decides the order of findings that are equally urgent.
+    pub importance: Importance,
+    /// Checks the user turned on or off for this project only.
+    pub checks: Checks,
+}
+
+impl Folder {
+    /// The name it has unless the user gave it another: its folder's, or `owner/name` on GitHub.
+    pub fn own_name(&self) -> String {
+        match &self.remote {
+            Some(r) => r.repo.clone(),
+            None => std::path::Path::new(&self.path).file_name().map_or(self.path.clone(), |n| n.to_string_lossy().into_owned()),
+        }
+    }
+}
+
+/// How much a project matters to the user, most first.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Importance {
+    Critical,
+    #[default]
+    Normal,
+    Low,
+}
+
+/// A check that can be turned on or off for one project.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Check {
+    /// Risky patterns in the project's own code.
+    Code,
+    /// Secrets in the git history.
+    SecretHistory,
+    /// The settings of its repository on GitHub.
+    RepoSettings,
+    /// Deprecations, maintainers and provenance of its packages.
+    PackageHealth,
+}
+
+/// What a project says about its checks; None follows the general setting.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Checks {
+    pub code_scan: Option<bool>,
+    pub secret_history: Option<bool>,
+    pub repo_settings: Option<bool>,
+    pub package_health: Option<bool>,
 }
 
 /// What the last scan of a folder found.
@@ -618,6 +779,26 @@ pub struct Threats {
     pub products: Vec<ProductUse>,
     /// Unsafe patterns in GitHub workflows: pull request code run with secrets, script injection, broad tokens.
     pub pipeline: Vec<PipelineIssue>,
+    /// `owner/name` of the folder's repository when its origin is on github.com.
+    pub repo: String,
+    /// Unsafe settings in Dockerfiles, Compose files, Kubernetes manifests and Terraform.
+    pub infra: Vec<InfraIssue>,
+    /// What the same files put on the internet on purpose, such as an ingress. Not findings: attack paths start here.
+    pub entries: Vec<InfraIssue>,
+    /// Package managers that install releases the moment they appear: (name, lockfile).
+    pub cooldown: Vec<(String, String)>,
+}
+
+/// An unsafe setting in an infrastructure file (README "Infrastructure").
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct InfraIssue {
+    /// The rule's id, explained in `features::infra`.
+    pub rule: String,
+    /// What it is about: the resource, service or variable. Never a secret's value.
+    pub what: String,
+    pub path: String,
+    pub line: usize,
 }
 
 /// An unsafe pattern in a GitHub workflow or action (README "Pipeline").
@@ -702,7 +883,7 @@ pub struct Runtime {
 }
 
 /// Never holds the secret itself.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Secret {
     pub rule: String,
